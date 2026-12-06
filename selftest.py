@@ -279,6 +279,51 @@ def t_verify_advert():
     return "podpis anonsu: prawidlowy tak, podrobiony nie"
 
 
+def t_profile():
+    """Po polaczeniu program sam czyta z radia pelna konfiguracje (profil)."""
+    end = time.time() + 60
+    while time.time() < end:
+        devs = [x for x in ok("state")["devices"] if x["status"] == "connected"]
+        if devs and all(x.get("profile") for x in devs):
+            break
+        time.sleep(3)
+    bad = [x["id"] for x in devs if not x.get("profile")]
+    assert not bad, f"brak profilu: {bad}"
+    p = devs[0]["profile"]
+    assert p["firmware"] and p["radio"][0] and p["channels"] and p["contacts"] > 0, p
+    return ", ".join(f"{x['id']}: fw {x['profile']['firmware']}, kanaly {len(x['profile']['channels'])}, kontakty {x['profile']['contacts']}/{x['profile']['max_contacts']}" for x in devs)
+
+
+def t_bot_reply():
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "server.py"), encoding="utf-8").read()
+    ns = {"re": re}
+    exec(src[src.index("ROUTE_RE = "):src.index("def find_reply")], ns)
+    p = ns["parse_bot_reply"]("@[\U0001F4A3DemoNode] 477b,2d8c,cafe (3 hops) | 5.6s | 32.0km")
+    assert p == {"route": "477b,2d8c,cafe", "bot_hops": 3, "bot_time_s": 5.6, "bot_km": 32.0}, p
+    q = ns["parse_bot_reply"]("@[X] brak trasy")
+    assert q["route"] is None and q["bot_hops"] is None
+    return "trasa, hopy, czas i dystans z odpowiedzi bota"
+
+
+def t_find_reply():
+    """Odpowiedz dla nas: wiadomosc z @[nasza nazwa] od kogos innego, takze gdy doszla tylko do drugiego radia."""
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "server.py"), encoding="utf-8").read()
+    class Dev:
+        def __init__(self, rc): self.id, self.recent_chan = rc[0], rc[1]
+    me = "💣DemoNode"
+    devs = {"a": Dev(("a", [(100.0, 1, "Inny: @[Ktos] 11,22 (2 hops) | 3.0s | 5.0km"), (101.0, 1, me + ": T")])),
+            "b": Dev(("b", [(102.0, 1, "Bot-X: @[" + me + "] 477b,2d8c,cafe (3 hops) | 5.6s | 32.0km"), (103.0, 0, "Bot-X: @[" + me + "] inny kanal")]))}
+    ns = {"re": re, "devices": devs}
+    exec(src[src.index("def split_sender"):src.index("async def store_message")], ns)
+    exec(src[src.index("def find_reply"):src.index("async def run_test")], ns)
+    r = ns["find_reply"](me, 1, 99.0)
+    assert r and r[1] == "b" and r[2] == "Bot-X" and "477b" in r[3], r      # znaleziona w odbiorze drugiego radia, od bota
+    assert ns["find_reply"](me, 1, 105.0) is None                          # starsze niz wyslanie testu: nie liczy sie
+    assert ns["find_reply"]("Nieobecny", 1, 99.0) is None                  # odpowiedz dla kogos innego: nie nasza
+    assert ns["find_reply"](me, 0, 99.0)[3].endswith("inny kanal") and ns["find_reply"](me, 2, 99.0) is None   # tylko wlasciwy kanal
+    return "odpowiedz tylko dla nas, z obu radi, tylko po wyslaniu"
+
+
 def t_scan():
     r = ok("devices_scan", {"timeout": 5}, timeout=30)
     return f"{len(r)} urzadzen MeshCore w zasiegu (polaczone z PC nie sa widoczne)"
@@ -323,6 +368,9 @@ def main():
     per_device("synchronizacja z tabela radia", t_sync)
     per_device("ochrona: przywracanie i usuwanie z bazy", t_readd_guards)
     check("weryfikacja podpisu anonsu", t_verify_advert)
+    check("odpowiedz bota: trasa, hopy, czas, dystans", t_bot_reply)
+    check("odpowiedz bota: wyszukiwanie odpowiedzi dla nas", t_find_reply)
+    check("profil radia odczytany przy polaczeniu", t_profile)
     check("wiadomosci i rozmowy", t_messages)
     check("probki i wykresy", t_samples)
     check("dziennik odbioru + hash pakietu", t_rxlog)

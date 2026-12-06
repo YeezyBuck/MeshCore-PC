@@ -6,6 +6,9 @@ data/
 *.db-shm
 remote.json
 config.json
+config.json.bak*
+datadir.txt
+upgrade_backup/
 *_KEY.json
 backups/
 

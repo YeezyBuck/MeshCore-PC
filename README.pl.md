@@ -55,15 +55,30 @@ Wszystkie zrzuty pokazują **zmyślone dane demonstracyjne** (`python tools/demo
 
 ## Instalacja i uruchomienie
 
-Windows:
+### Windows (instalator)
 
-```bat
-git clone https://github.com/YeezyBuck/MeshCore-PC.git
-cd MeshCore-PC
-start.bat
-```
+Pobierz repozytorium (Code → Download ZIP albo `git clone https://github.com/YeezyBuck/MeshCore-PC.git`), rozpakuj i kliknij dwukrotnie
+**`install.bat`**. Nie potrzeba praw administratora. Instalator:
 
-Linux / macOS (nieprzetestowane):
+- sprawdza **Pythona 3.11+ (64-bit)** i za twoją zgodą instaluje go dla bieżącego użytkownika (przez `winget` albo oficjalnym instalatorem
+  z python.org po sprawdzeniu sumy SHA256 i podpisu);
+- pozwala **wybrać folder instalacji** (domyślnie `%LOCALAPPDATA%\Programs\MeshCore-PC`);
+- tworzy środowisko Python i instaluje biblioteki;
+- opcjonalnie pobiera `cloudflared` (tylko do dostępu zdalnego; suma kontrolna i podpis są sprawdzane);
+- tworzy skrót w menu Start (opcjonalnie na pulpicie) i wpis w *Aplikacje i funkcje*.
+
+**Jeśli jest wcześniejsza instalacja**, instalator ją znajduje i aktualizuje w miejscu. Twoje dane (ustawienia, baza, kopie, klucze) leżą w
+folderze `data` i **zostają**. Przed zmianami sprawdza, czy **baza i konfiguracja wymagają aktualizacji**, pokazuje zmiany, robi kopię w
+`data\upgrade_backup`, wykonuje je i odmawia ruszania danych zapisanych przez *nowszą* wersję. Gdy znajdzie dane wcześniejszej instalacji, a
+wybierzesz nowy folder, pyta, czy użyć ich w miejscu, skopiować, czy zacząć od zera. Nowa instalacja tworzy świeże dane. Odinstalowanie:
+*Aplikacje i funkcje* albo `uninstall.bat`; dane zostają, chyba że poprosisz o ich usunięcie.
+
+Bez pytań: `install.bat -Silent -InstallDir D:\MeshCore [-DataDir D:\MeshCoreData] [-ReuseData inplace|copy|new] [-DesktopShortcut] [-InstallCloudflared]`.
+Szczegóły: `powershell Get-Help .\tools\install.ps1 -Detailed`.
+
+### Bez instalatora / Linux / macOS (nieprzetestowane)
+
+W Windows można też raz uruchomić `install.bat`, a potem `start.bat`. Ręcznie:
 
 ```sh
 python3 -m venv venv

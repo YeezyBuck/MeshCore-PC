@@ -3,29 +3,20 @@
 Uruchomienie: start.bat  ->  http://127.0.0.1:8765
 Wszystkie dane (historia, ustawienia, kopie) zostaja w folderze data/. Nic nie wychodzi poza komputer.
 """
-import asyncio, hashlib, json, math, os, re, sqlite3, time, traceback
+import asyncio, hashlib, json, math, os, re, sqlite3, sys, time, traceback
 from aiohttp import web, WSMsgType
 from meshcore import MeshCore, EventType
 from remote import Remote, IS_REMOTE, PUBLIC_PATHS
 from i18n import tr, set_from_request
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.environ.get("MESHCORE_DATA") or os.path.join(BASE, "data")
+from migrate import APP_VERSION, DEFAULT_CONFIG, NewerData, open_db, resolve_data_dir
+DATA = resolve_data_dir(BASE)  # MESHCORE_DATA, plik datadir.txt albo <program>/data
 WEB = os.path.join(BASE, "web")
 BACKUPS = os.path.join(DATA, "backups")
 os.makedirs(BACKUPS, exist_ok=True)
 CONFIG_PATH = os.path.join(DATA, "config.json")
 DB_PATH = os.path.join(DATA, "mesh.db")
-
-DEFAULT_CONFIG = {
-    "port": 8765,
-    "home": None,        # {"lat": .., "lon": ..} do liczenia odleglosci; None = pozycja wybranego urzadzenia
-    "rpt_name": "",      # domyslny repeater (nazwa kontaktu), opcjonalnie
-    "bot_channel": 1,
-    "sample_every_s": 300,
-    "rpt_poll": [],
-    "devices": [],       # companiony dodaje sie w aplikacji (karta Urzadzenia)
-}
 
 
 def load_config():
@@ -51,31 +42,11 @@ if os.environ.get("MESHCORE_PORT"):
     CFG["port"] = int(os.environ["MESHCORE_PORT"])
 REMOTE = Remote(BASE, DATA, CFG["port"])
 
-# ---------------------------------------------------------------- baza
-db = sqlite3.connect(DB_PATH, check_same_thread=False)
-db.execute("pragma journal_mode=wal")
-db.executescript("""
-create table if not exists messages(
-  id integer primary key, ts real, dkey text unique, kind text, chan integer, peer text,
-  sender text, text text, hops integer, snr real, direction text, devices text);
-create index if not exists ix_msg_ts on messages(ts);
-create table if not exists samples(
-  ts real, device text, noise real, rssi real, snr real, recv integer, errors integer, sent integer, bat integer);
-create index if not exists ix_samples on samples(device, ts);
-create table if not exists rxlog(ts real, device text, snr real, rssi real, info text);
-create index if not exists ix_rxlog on rxlog(ts);
-create table if not exists nodes(
-  key text primary key, name text, type integer, lat real, lon real, first_seen real, last_seen real,
-  adv_ts integer default 0, flags integer default 0, heard integer default 0);
-create table if not exists tests(
-  id integer primary key, ts real, device text, text text, result text);
-""")
-for _col in ("status text", "info text", "via text"):
-    try:
-        db.execute(f"alter table messages add column {_col}")
-    except sqlite3.OperationalError:
-        pass
-db.commit()
+# ---------------------------------------------------------------- baza (schemat i migracje: migrate.py)
+try:
+    db = open_db(DB_PATH)
+except NewerData as e:
+    raise SystemExit("Dane w " + DATA + " pochodza z nowszej wersji programu (" + str(e) + "). Zaktualizuj program.")
 
 
 def now():
@@ -316,6 +287,7 @@ class Device:
         self.last_stats = {}
         self.chan_names = []
         self.max_contacts = 350
+        self.profile = cfg.get("profile")  # ostatnio odczytana konfiguracja radia (pokazywana tez, gdy jest rozlaczone)
         self.last_sync = 0.0
         self.recent_chan = []
         self.rx_recent = []
@@ -342,6 +314,7 @@ class Device:
             "tx": si.get("tx_power"), "lat": si.get("adv_lat"), "lon": si.get("adv_lon"),
             "stats": self.last_stats,
             "channels": self.chan_names,
+            "profile": self.profile,
         }
 
     async def connect(self):
@@ -382,6 +355,7 @@ class Device:
             pass
         self.status = "connected"
         await self.push_status()
+        asyncio.create_task(read_profile(self))  # pelna konfiguracja radia w tle (kilka sekund)
 
     async def on_disc(self, ev):
         self.status = "disconnected"
@@ -403,7 +377,10 @@ class Device:
                     continue
                 if not self.connected():
                     await self.disconnect()  # po zerwaniu zamknij stary klient BLE, inaczej Windows trzyma uchwyt
-                    await self.connect()
+                    try:
+                        await asyncio.wait_for(self.connect(), 240)  # zawieszona proba laczenia nie moze blokowac na zawsze
+                    except asyncio.TimeoutError:
+                        raise TimeoutError("laczenie z radiem trwalo zbyt dlugo (przerwano, ponawiam)")
                 await asyncio.sleep(5)
             except asyncio.CancelledError:
                 raise
@@ -597,7 +574,7 @@ def resolve_path(hexpath, size):
 
 # ---------------------------------------------------------------- API: stan i urzadzenia
 async def op_state(body):
-    return {"devices": [d.info() for d in devices.values()], "rpt_name": CFG["rpt_name"],
+    return {"version": APP_VERSION, "devices": [d.info() for d in devices.values()], "rpt_name": CFG["rpt_name"],
             "bot_channel": CFG["bot_channel"], "home": CFG["home"]}
 
 
@@ -961,6 +938,31 @@ async def op_contact_import(body):
         raise ValueError(tr("urządzenie odrzuciło kontakt: {why} (lista pełna albo niepoprawna karta?)", why=r.type))
     await sync_contacts(d)  # pelny odczyt tabeli, nie przyrostowy
     return {"ok": True, "contacts": len(d.mc.contacts)}
+
+
+async def read_profile(d):
+    """Czyta z podlaczonego radia cala konfiguracje (bez kluczy) i zapamietuje ja w pamieci i w pliku konfiguracji."""
+    try:
+        async with d.lock:
+            cfg = await read_config(d)
+        si, di = cfg["self"], cfg.get("device_info") or {}
+        d.profile = {
+            "read_at": int(now()), "name": si.get("name"), "pubkey": (si.get("public_key") or cfg.get("pubkey") or "")[:16],
+            "radio": [si.get("radio_freq"), si.get("radio_bw"), si.get("radio_sf"), si.get("radio_cr")], "tx": si.get("tx_power"),
+            "lat": si.get("adv_lat"), "lon": si.get("adv_lon"), "firmware": di.get("ver"), "build": di.get("fw_build"), "model": di.get("model"),
+            "max_contacts": di.get("max_contacts"), "max_channels": di.get("max_channels"),
+            "autoadd": (cfg.get("autoadd") or {}).get("config") if isinstance(cfg.get("autoadd"), dict) else cfg.get("autoadd"),
+            "scope": (cfg.get("scope") or {}).get("scope_name") if isinstance(cfg.get("scope"), dict) else cfg.get("scope"),
+            "path_hash_mode": cfg.get("path_hash_mode") if not isinstance(cfg.get("path_hash_mode"), dict) else cfg["path_hash_mode"].get("mode"),
+            "manual_add": bool(si.get("manual_add_contacts")), "multi_acks": si.get("multi_acks"), "adv_loc_policy": si.get("adv_loc_policy"),
+            "custom_vars": cfg.get("custom_vars") or {}, "channels": [c["name"] for c in cfg["channels"] if c["name"]], "contacts": len(d.mc.contacts)}
+        for e in CFG["devices"]:
+            if e.get("id") == d.id:
+                e["profile"] = d.profile
+        save_config()
+        await d.push_status()
+    except Exception:
+        traceback.print_exc()
 
 
 async def sync_contacts(d, timeout=60):
@@ -1588,6 +1590,42 @@ async def op_rxlog_stats(body):
 ROUTE_RE = re.compile(r"\b((?:[0-9a-f]{2}){1,3}(?:,(?:[0-9a-f]{2}){1,3})+)\b", re.I)
 
 
+def parse_bot_reply(text):
+    """Odpowiedz bota w stylu "@[nazwa] 477b,2d8c,cafe (3 hops) | 5.6s | 32.0km": trasa, liczba hopow, czas i dystans."""
+    out = {"route": None, "bot_hops": None, "bot_time_s": None, "bot_km": None}
+    m = ROUTE_RE.search(text)
+    if m:
+        out["route"] = m.group(1)
+    m = re.search(r"\((\d+)\s*hops?\)", text, re.I)
+    if m:
+        out["bot_hops"] = int(m.group(1))
+    m = re.search(r"\|\s*(\d+(?:[.,]\d+)?)\s*s\b", text)
+    if m:
+        out["bot_time_s"] = float(m.group(1).replace(",", "."))
+    m = re.search(r"(\d+(?:[.,]\d+)?)\s*km\b", text, re.I)
+    if m:
+        out["bot_km"] = float(m.group(1).replace(",", "."))
+    return out
+
+
+def find_reply(me, chan, t0):
+    """Najwczesniejsza wiadomosc na kanale od kogos innego, w ktorej jest @[nasza nazwa] (bot zawsze wskazuje adresata).
+    Szukamy w odbiorze wszystkich podlaczonych urzadzen, bo odpowiedz moze dojsc tylko do jednego z nich."""
+    best = None
+    if not me:
+        return None
+    for dv in devices.values():
+        for ts, ch, tx in list(dv.recent_chan):
+            if ts < t0 or ch != chan:
+                continue
+            sender, body = split_sender(tx)
+            if sender == me or f"@[{me}]" not in body:
+                continue
+            if best is None or ts < best[0]:
+                best = (ts, dv.id, sender, body)
+    return best
+
+
 async def run_test(d, body, tid):
     steps = body.get("steps", {})
     text = body.get("text", "T")
@@ -1615,24 +1653,32 @@ async def run_test(d, body, tid):
         t0 = now()
         async with d.lock:
             r = await d.mc.commands.send_chan_msg(chan, text)
-        await say(tr("wysłano '{text}' na kanał {chan}: {result}; nasłuch {s} s", text=text, chan=chan, result=r.type.name, s=listen))
+        await say(tr("wysłano '{text}' na kanał {chan}: {result}; nasłuch do {s} s", text=text, chan=chan, result=r.type.name, s=listen))
         me = d.mc.self_info.get("name", "")
         await store_message(d.id, "chan", chan, "", me, text, 0, None, "out", int(time.time()))
-        await asyncio.sleep(listen)
-        got = [(ts, ch, tx) for ts, ch, tx in d.recent_chan if ts >= t0]
-        bot = [tx for ts, ch, tx in got if ch == chan and "bot" in tx.split(":", 1)[0].lower() and me and f"@[{me}]" in tx]
-        route = None
-        if bot:
-            m = ROUTE_RE.search(bot[0])
-            route = m.group(1) if m else None
+        reply = None
+        while now() < t0 + listen:  # konczymy zaraz po odpowiedzi do nas
+            await asyncio.sleep(1)
+            reply = find_reply(me, chan, t0)
+            if reply:
+                await asyncio.sleep(1.5)
+                break
+        got = {tx for dv in devices.values() for ts, ch, tx in dv.recent_chan if ts >= t0 and ch == chan}
+        bot = [reply[2] + ": " + reply[3]] if reply else []
+        parsed = parse_bot_reply(reply[3]) if reply else {"route": None, "bot_hops": None, "bot_time_s": None, "bot_km": None}
+        route = parsed["route"]
         names = []
         if route:
             for h in route.split(","):
                 n = resolve_hash(h)
                 names.append(f"{h}={'/'.join(n) if n else '?'}")
         result = {"text": text, "listened": len(got), "bot_reply": bot[0] if bot else None, "route": route,
-                  "route_names": names, "hops": len(route.split(",")) if route else None, "log": log}
+                  "route_names": names, "hops": len(route.split(",")) if route else None, "log": log,
+                  "bot_hops": parsed["bot_hops"], "bot_time_s": parsed["bot_time_s"], "bot_km": parsed["bot_km"],
+                  "reply_after_s": round(reply[0] - t0, 1) if reply else None, "heard_by": reply[1] if reply else None}
         await say(tr("odpowiedź bota: {reply} | odebrano wiadomości: {n}", reply=bot[0][:120] if bot else tr("BRAK"), n=len(got)))
+        if reply:
+            await say(tr("odpowiedź po {s} s, usłyszało: {dev}", s=round(reply[0] - t0, 1), dev=reply[1]))
         if names:
             await say(tr("trasa: {route}", route=" > ".join(names)))
     except Exception as e:
@@ -1889,7 +1935,10 @@ def make_app():
 
 def main():
     app = make_app()
-    print(f"MeshCore PC: http://127.0.0.1:{CFG['port']}")
+    print(f"MeshCore PC {APP_VERSION}: http://127.0.0.1:{CFG['port']}  (dane: {DATA})")
+    if "--open" in sys.argv:  # start.bat: otworz strone w domyslnej przegladarce po uruchomieniu serwera
+        import threading, webbrowser
+        threading.Timer(2.0, lambda: webbrowser.open(f"http://127.0.0.1:{CFG['port']}")).start()
     web.run_app(app, host="127.0.0.1", port=CFG["port"], print=None)
 
 

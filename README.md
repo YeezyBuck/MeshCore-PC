@@ -55,15 +55,30 @@ All screenshots show **made-up demo data** (`python tools/demo_server.py`), not 
 
 ## Install and run
 
-Windows:
+### Windows (installer)
 
-```bat
-git clone https://github.com/YeezyBuck/MeshCore-PC.git
-cd MeshCore-PC
-start.bat
-```
+Download the repository (Code → Download ZIP, or `git clone https://github.com/YeezyBuck/MeshCore-PC.git`), unpack it and
+double-click **`install.bat`**. No administrator rights are needed. The installer:
 
-Linux / macOS (untested):
+- checks for **Python 3.11+ (64-bit)** and, with your consent, installs it for the current user (via `winget`, or the official
+  installer from python.org after checking its SHA256 and signature);
+- lets you **choose the install folder** (default `%LOCALAPPDATA%\Programs\MeshCore-PC`);
+- creates the Python environment and installs the libraries;
+- optionally downloads `cloudflared` (only for remote access; checksum and signature are verified);
+- creates a Start menu shortcut (optional desktop one) and an entry in *Apps & features*.
+
+**If a previous installation exists**, the installer finds it and updates it in place. Your data (settings, database, backups, keys) lives
+in the `data` folder and is **kept**. Before changing anything it checks whether the **database and configuration need updating**, shows the
+changes, makes a copy in `data\upgrade_backup`, applies them, and refuses to touch data written by a *newer* version. If it finds data of a
+previous installation but you pick a new folder, it asks whether to use that data in place, copy it, or start fresh. A new installation creates
+fresh data. Uninstall from *Apps & features* or with `uninstall.bat`; your data is kept unless you ask to delete it.
+
+Unattended: `install.bat -Silent -InstallDir D:\MeshCore [-DataDir D:\MeshCoreData] [-ReuseData inplace|copy|new] [-DesktopShortcut] [-InstallCloudflared]`.
+Details: `powershell Get-Help .\tools\install.ps1 -Detailed`.
+
+### Without the installer / Linux / macOS (untested)
+
+On Windows you can also run `install.bat` once and then `start.bat`. Manually:
 
 ```sh
 python3 -m venv venv
