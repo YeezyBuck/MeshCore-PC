@@ -467,5 +467,10 @@
  "Pokaż trasę na mapie": "Show route on map",
  "Potwierdzenie wróciło trasą: {route}": "The acknowledgement came back via: {route}",
  "Potwierdzenie wróciło trasą bezpośrednią (bez listy repeaterów)": "The acknowledgement came back directly (no repeater list)",
- "Pakiet ACK {hash} (dopasowany po kodzie ACK)": "ACK packet {hash} (matched by the ACK code)"
+ "Pakiet ACK {hash} (dopasowany po kodzie ACK)": "ACK packet {hash} (matched by the ACK code)",
+ "Wysłana trasą: {route}": "Sent via: {route}",
+ "Wysłana bezpośrednio": "Sent directly",
+ "Powtórzyli ją: {list}": "Repeated by: {list}",
+ "Wysłana (flood)": "Sent (flood)",
+ "Pakiet {hash} (rozpoznany po skrócie odbiorcy i czasie)": "Packet {hash} (recognised by the recipient hash and timing)"
 }
