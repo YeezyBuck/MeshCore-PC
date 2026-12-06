@@ -383,5 +383,8 @@
  "tunel się nie uruchomił: {log}": "the tunnel did not start: {log}",
  "tryb z kontem Cloudflare wymaga tokenu tunelu i nazwy hosta": "the Cloudflare account mode needs a tunnel token and a hostname",
  "Szukaj na liście (nazwa lub klucz)": "Search the list (name or key)",
- "brak pasujących": "no matches"
+ "brak pasujących": "no matches",
+ "połączone": "connected",
+ "łączenie": "connecting",
+ "rozłączone": "disconnected"
 }
