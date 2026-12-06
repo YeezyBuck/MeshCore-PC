@@ -48,7 +48,9 @@ for (const lang of ['en', 'pl']) {
   await js(`state.dm=state.contacts.length?null:null;api('dm_peers').then(p=>{state.dm=p[0].peer;state.dmName=p[0].name;showTab('msg')})`); await sleep(1500);
   await shot(`${lang}-messages-direct`);
   await js(`state.dm=null;showTab('con')`); await sleep(1500);
+  await js(`(()=>{const s=document.querySelector('#csrc');s.value='only';s.dispatchEvent(new Event('input'))})()`); await sleep(1200);
   await shot(`${lang}-contacts`, {full: true, maxH: 900});
+  await js(`(()=>{const s=document.querySelector('#csrc');s.value='';s.dispatchEvent(new Event('input'))})()`);
   await js(`localStorage.removeItem('mc_map')`);
   await js(`state.mapSel=state.contacts.find(c=>c.name==='Old-Tower-RPT').key;showTab('map')`); await sleep(2500);
   await js(`[...document.querySelectorAll('#mpanel button')].find(b=>/zapisaną trasę|stored path/i.test(b.textContent)).click()`); await sleep(1200);

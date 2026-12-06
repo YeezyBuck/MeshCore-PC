@@ -151,9 +151,12 @@ canvas{width:100%;height:170px;display:block}
       <select id="ctype"><option value="">Wszystkie typy</option><option value="1">Companion</option><option value="2">Repeater</option><option value="3">Room</option></select>
       <label><input type="checkbox" id="cfav"> tylko ulubione</label>
       <label><input type="checkbox" id="cchat"> tylko rozmowy</label>
+      <select id="csrc"><option value="">w radiu i tylko u nas</option><option value="radio">tylko w radiu</option><option value="only">tylko u nas (poza radiem)</option></select>
       <button class="b" id="cref">Odśwież</button>
+      <button class="b" id="csync" title="Czyta całą tabelę kontaktów z radia i usuwa z pamięci programu te, które radio już nadpisało">Synchronizuj z radiem</button>
       <span class="mute" id="ccount"></span>
     </div>
+    <div class="mute" id="csummary"></div>
     <div class="row">
       <span class="mute">Kopiuj ulubione do:</span><select id="ccopyto"></select>
       <button class="b" id="ccopy">Kopiuj</button>
@@ -171,6 +174,7 @@ canvas{width:100%;height:170px;display:block}
       <label><span class="sw" style="background:#d29922"></span><input type="checkbox" id="mt3"> Room <span class="mute" id="mn3"></span></label>
       <label><span class="sw" style="background:#bc8cff"></span><input type="checkbox" id="mt4"> Sensor <span class="mute" id="mn4"></span></label>
       <select id="mage"><option value="0">wszystkie</option><option value="1">słyszane w ciągu 24 h</option><option value="7">słyszane w ciągu 7 dni</option><option value="30">słyszane w ciągu 30 dni</option></select>
+      <select id="msrc"><option value="">w radiu i tylko u nas</option><option value="radio">tylko w radiu</option><option value="only">tylko u nas (poza radiem)</option></select>
       <label><input type="checkbox" id="mfav"> tylko ulubione</label>
       <label><input type="checkbox" id="mchat"> tylko rozmowy</label>
       <input type="search" id="mfind" placeholder="Szukaj na mapie (nazwa lub klucz)" autocomplete="off">
@@ -598,18 +602,34 @@ async function sendMsg() {
 }
 
 // ---------- kontakty
+// przywraca do radia węzeł znany tylko programowi (nadpisany w radiu); przy pełnej tabeli pyta, co usunąć
+async function restoreNode(c, after) {
+  const d = curDev(); let r = await api('contact_readd', {device: d.id, key: c.key});
+  if (r.needs_room) {
+    if (!confirm(t('Tabela radia jest pełna. Usunąć z radia najstarszy nieulubiony kontakt „{victim}”, żeby zrobić miejsce? Zostanie w bazie programu i będzie można go przywrócić.', {victim: r.needs_room.name}))) return;
+    r = await api('contact_readd', {device: d.id, key: c.key, make_room: true});
+  }
+  toast(t('Przywrócono do radia: {name}', {name: r.name}) + (r.removed ? ' · ' + t('usunięto z radia: {name}', {name: r.removed}) : ''));
+  await (after || loadContacts)();
+}
 async function loadContacts() {
-  const d = curDev(); const list = await api('contacts', {device: d.id}); state.contacts = list;
-  const q = $('#cfilter').value.toLowerCase(), ty = $('#ctype').value, fav = $('#cfav').checked, chat = $('#cchat').checked;
+  const d = curDev(); const res = await api('nodes', {device: d.id}), list = res.nodes; state.contacts = list.filter(n => n.in_radio);
+  const q = $('#cfilter').value.toLowerCase(), ty = $('#ctype').value, fav = $('#cfav').checked, chat = $('#cchat').checked, src = $('#csrc').value;
   const peers = chat ? (await api('dm_peers').catch(() => [])).map(p => p.peer) : [];  // rozmowy = kontakty z historią wiadomości prywatnych
-  const rows = list.filter(c => (!q || (c.name||'').toLowerCase().includes(q)) && (!ty || String(c.type) === ty) && (!fav || c.fav) && (!chat || peers.some(p => c.key.startsWith(p)))).sort((a, b) => (b.fav - a.fav) || ((b.last_advert||0) - (a.last_advert||0)));
+  const rows = list.filter(c => (!q || (c.name||'').toLowerCase().includes(q)) && (!ty || String(c.type) === ty) && (!fav || c.fav) && (!chat || peers.some(p => c.key.startsWith(p)))
+    && (!src || (src === 'radio') === c.in_radio)).sort((a, b) => (b.fav - a.fav) || ((b.last_advert||b.last_seen||0) - (a.last_advert||a.last_seen||0)));
   $('#ccount').textContent = t('{n} z {total}', {n: rows.length, total: list.length});
+  $('#csummary').textContent = t('W radiu: {n} z {max} · baza programu: {known} · tylko u nas: {only}', {n: res.in_radio, max: res.max, known: list.length, only: list.filter(c => !c.in_radio).length});
   const tb = $('#ctab'); tb.innerHTML = '';
   rows.forEach(c => {
-    const star = el('span', {textContent: c.fav ? '★' : '☆', style: 'cursor:pointer;font-size:16px'});
-    star.onclick = () => act(star, async () => { await api('contact_fav', {device: d.id, key: c.key, fav: !c.fav}); loadContacts(); });
+    const star = el('span', {textContent: c.fav ? '★' : '☆', style: 'font-size:16px' + (c.in_radio ? ';cursor:pointer' : ';opacity:.5')});
+    if (c.in_radio) star.onclick = () => act(star, async () => { await api('contact_fav', {device: d.id, key: c.key, fav: !c.fav}); loadContacts(); });
     const del = el('button', {className: 'b d s', textContent: t('Usuń')});
     del.onclick = () => { if (confirm(t('Usunąć kontakt {name}?', {name: c.name}))) act(del, async () => { await api('contact_remove', {device: d.id, key: c.key}); loadContacts(); }); };
+    const forget = el('button', {className: 'b d s', textContent: t('Usuń z bazy'), title: t('Usuwa węzeł z bazy programu (do czasu, aż znów da znać o sobie)')});
+    forget.onclick = () => { if (confirm(t('Usunąć {name} z bazy programu?', {name: c.name}))) act(forget, async () => { await api('node_forget', {key: c.key, device: d.id}); loadContacts(); }); };
+    const back = el('button', {className: 'b s', textContent: t('Przywróć do radia'), title: t('Dopisuje ten węzeł z powrotem do tabeli kontaktów radia, żeby można było do niego pisać')});
+    back.onclick = () => act(back, () => restoreNode(c));
     const dm = el('button', {className: 'b s', textContent: t('Napisz')});
     dm.onclick = () => { state.dm = c.key.slice(0,12); state.dmName = c.name; showTab('msg'); };
     const net = el('button', {className: 'b s', textContent: t('Ping/trasa')});
@@ -620,9 +640,13 @@ async function loadContacts() {
     const rad = el('button', {className: 'b s', textContent: t('Wyślij radiem')});
     rad.title = t('Rozgłasza ten kontakt do sąsiadów (zero-hop)');
     rad.onclick = () => act(rad, async () => { await api('contact_share_radio', {device: d.id, key: c.key}); toast(t('Kontakt {name} wysłany radiem', {name: c.name}) + ' ' + new Date().toLocaleTimeString(I18N.locale())); });
-    tb.append(el('tr', {}, el('td', {}, star), el('td', {textContent: c.name}), el('td', {textContent: typeName(c.type)}),
-      el('td', {textContent: c.last_advert ? fmtT(c.last_advert) : '-'}), el('td', {textContent: c.dist != null ? c.dist.toFixed(1) + ' km / ' + Math.round(c.az) + '°' : '-'}),
-      el('td', {textContent: c.path < 0 ? 'flood' : c.path + ' hop'}), el('td', {}, dm, ' ', net, ' ', onmap, ' ', qr, ' ', rad, ' ', linkEl(liteUrl(c.key), 'Litescope'), ' ', del)));
+    const name = el('td', {textContent: c.name}); if (!c.in_radio) name.append(' ', el('span', {className: 'mute', textContent: t('(tylko u nas)')}));
+    const lastA = c.last_advert || c.last_seen;
+    const acts = c.in_radio ? [dm, net, onmap, qr, rad, linkEl(liteUrl(c.key), 'Litescope'), del] : [back, onmap, linkEl(liteUrl(c.key), 'Litescope'), forget];
+    const cell = el('td'); acts.forEach((x, k) => { if (k) cell.append(' '); cell.append(x); });
+    tb.append(el('tr', {}, el('td', {}, star), name, el('td', {textContent: typeName(c.type)}),
+      el('td', {textContent: lastA ? fmtT(lastA) : '-'}), el('td', {textContent: c.dist != null ? c.dist.toFixed(1) + ' km / ' + Math.round(c.az) + '°' : '-'}),
+      el('td', {textContent: !c.in_radio ? '-' : c.path < 0 ? 'flood' : c.path + ' hop'}), cell));
   });
   loadPending().catch(() => {});
 }
@@ -917,7 +941,10 @@ async function init() {
   const B = (id, fn) => { $(id).onclick = e => act(e.target, fn); };
   $('#msgtext').addEventListener('input', limitInput); $('#msgtext').addEventListener('compositionend', () => limitInput()); updateCounter();
   B('#msgsend', sendMsg); $('#msgtext').onkeydown = e => { if (e.key === 'Enter') act($('#msgsend'), sendMsg); };
-  B('#cref', loadContacts); ['#cfilter', '#ctype', '#cfav', '#cchat'].forEach(i => $(i).oninput = () => loadContacts().catch(() => {}));
+  B('#cref', loadContacts);
+  B('#csync', async () => { toast(t('Czytam tabelę kontaktów z radia…')); const r = await api('contacts_sync', {device: curDev().id});
+    toast(t('W radiu: {n} z {max} · usunięto z pamięci programu: {pruned} · baza programu: {known}', {n: r.in_radio, max: r.max, pruned: r.pruned, known: r.known})); loadContacts(); });
+  ['#cfilter', '#ctype', '#cfav', '#cchat', '#csrc'].forEach(i => $(i).oninput = () => loadContacts().catch(() => {}));
   B('#ccopy', async () => { const r = await api('contacts_copy', {from: state.sel, to: $('#ccopyto').value, only_fav: true}); toast(t('Skopiowano ulubionych: {n}', {n: r.copied})); });
   B('#scanbtn', scan); B('#hlinks', openLinks);
   B('#rstart', async () => { toast(t('Uruchamiam tunel (do 40 s)…')); await api('remote_start'); toast(t('Dostęp zdalny włączony')); loadRemote(); });
