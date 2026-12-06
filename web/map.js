@@ -9,7 +9,7 @@ const MAP = (() => {
     dark: {url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', sub: 'abcd', max: 20, attr: '© OpenStreetMap contributors © CARTO', link: 'https://carto.com/attributions', native: 'dark'},
   };
   const PL_MAP = 'https://mapa.meshcorepolska.org/';
-  const dark = () => window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+  const dark = () => { const t = document.documentElement.dataset.theme || 'dark'; return t === 'dark' || (t === 'auto' && !!window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); };
   const saved = (() => { try { return JSON.parse(localStorage.getItem('mc_map') || '{}'); } catch (e) { return {}; } })();
   const S = Object.assign({lat: 52, lon: 19, z: 6}, saved.view || {});
   const opt = Object.assign({types: {1: true, 2: true, 3: true, 4: true}, age: 0, src: '', fav: false, chat: false, q: '', bg: 'off', dim: dark()}, saved, {view: undefined});

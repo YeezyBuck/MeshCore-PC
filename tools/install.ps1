@@ -64,7 +64,12 @@ function Say([string]$text, [string]$color = '') {
     Add-Content -Path $Log -Value $text -ErrorAction SilentlyContinue
 }
 function Step([string]$text) { Say ''; Say ('== ' + $text) 'Cyan' }
-function Fail([string]$text, [int]$code = 1) { Say ((T 'BLAD: ' 'ERROR: ') + $text) 'Red'; Say ((T 'Dziennik instalacji: ' 'Install log: ') + $Log); exit $code }
+function Fail([string]$text, [int]$code = 1) {
+    Say ((T 'BLAD: ' 'ERROR: ') + $text) 'Red'
+    if ($script:Rb -and $script:Rb.Armed) { Restore-Program }
+    Say ((T 'Dziennik instalacji: ' 'Install log: ') + $Log)
+    exit $code
+}
 
 function Ask-YesNo([string]$pl, [string]$en, [bool]$default = $true) {
     if ($Silent) { return $default }
@@ -194,6 +199,59 @@ function Stop-Instances([string]$installDir, [string[]]$dataDirs) {
     Start-Sleep -Seconds 2
 }
 
+# ---------------------------------------------------------------- kopia poprzedniej wersji i cofanie przy bledzie
+$ProgFiles = @('server.py', 'remote.py', 'i18n.py', 'migrate.py', 'requirements.txt', 'VERSION', 'LICENSE', 'README.md', 'README.pl.md', 'SECURITY.md',
+               'THIRD_PARTY_NOTICES.md', 'start.bat', 'uninstall.bat', 'selftest.py', 'selftest_remote.py')
+$ProgDirs = @('web', 'tools', 'assets')
+$script:Rb = $null   # punkt cofania: Dir (kopia programu), Armed, DataBackup, FinalData, VenvOld, PipTouched
+
+function New-ProgramBackup([string]$oldVersion) {
+    $root = Join-Path $Target 'upgrade_backup_program'
+    $dir = Join-Path $root ((Get-Date -Format 'yyyyMMdd-HHmmss') + '-v' + $(if ($oldVersion) { $oldVersion } else { 'x' }))
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    foreach ($f in ($ProgFiles + 'datadir.txt')) { $s = Join-Path $Target $f; if (Test-Path $s) { Copy-Item $s (Join-Path $dir $f) -Force } }
+    foreach ($d in $ProgDirs) { $s = Join-Path $Target $d; if (Test-Path $s) { Copy-Item $s (Join-Path $dir $d) -Recurse -Force } }
+    $vp = Join-Path $Target 'venv\Scripts\python.exe'
+    if (Test-Path $vp) { try { & $vp -m pip freeze 2>$null | Set-Content (Join-Path $dir 'pip-freeze.txt') -Encoding ASCII } catch {} }
+    Get-ChildItem $root -Directory | Sort-Object Name -Descending | Select-Object -Skip 3 | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue   # zostaja 3 ostatnie
+    return $dir
+}
+
+function Restore-Program {
+    $rb = $script:Rb
+    if (-not $rb -or -not $rb.Armed) { return }
+    $rb.Armed = $false
+    Say ''
+    Say (T 'COFAM AKTUALIZACJE: przywracam poprzednia wersje programu...' 'ROLLING BACK: restoring the previous version of the program...') 'Yellow'
+    try {
+        foreach ($d in $ProgDirs) { $p = Join-Path $Target $d; if (Test-Path $p) { Remove-Item $p -Recurse -Force -ErrorAction SilentlyContinue } }
+        foreach ($f in ($ProgFiles + 'datadir.txt')) { $p = Join-Path $Target $f; if (Test-Path $p) { Remove-Item $p -Force -ErrorAction SilentlyContinue } }
+        foreach ($f in ($ProgFiles + 'datadir.txt')) { $s = Join-Path $rb.Dir $f; if (Test-Path $s) { Copy-Item $s (Join-Path $Target $f) -Force } }
+        foreach ($d in $ProgDirs) { $s = Join-Path $rb.Dir $d; if (Test-Path $s) { Copy-Item $s (Join-Path $Target $d) -Recurse -Force } }
+        $venvDir = Join-Path $Target 'venv'
+        if (Test-Path "$venvDir.new") { Remove-Item "$venvDir.new" -Recurse -Force -ErrorAction SilentlyContinue }
+        if ($rb.VenvOld -and (Test-Path $rb.VenvOld)) {   # srodowisko zostalo podmienione: wracamy do poprzedniego
+            if (Test-Path $venvDir) { Remove-Item $venvDir -Recurse -Force -ErrorAction SilentlyContinue }
+            Rename-Item -Path $rb.VenvOld -NewName 'venv'
+        } elseif ($rb.PipTouched) {   # biblioteki zmieniane w miejscu: przywracamy wersje z kopii
+            $fz = Join-Path $rb.Dir 'pip-freeze.txt'; $vp = Join-Path $venvDir 'Scripts\python.exe'
+            if ((Test-Path $fz) -and (Test-Path $vp)) {
+                Say (T 'Przywracam poprzednie wersje bibliotek (wymaga internetu)...' 'Restoring the previous library versions (needs internet)...')
+                try { & $vp -m pip install -q --disable-pip-version-check -r $fz 2>$null | Out-Null } catch { Say (T 'Nie udalo sie przywrocic bibliotek automatycznie: uruchom install.bat ponownie.' 'Could not restore the libraries automatically: run install.bat again.') 'Yellow' }
+            }
+        }
+        if ($rb.DataBackup -and (Test-Path $rb.DataBackup) -and $rb.FinalData) {   # migracja danych juz ruszyla: wracamy do stanu sprzed niej
+            foreach ($x in 'mesh.db-wal', 'mesh.db-shm') { $q = Join-Path $rb.FinalData $x; if (Test-Path $q) { Remove-Item $q -Force -ErrorAction SilentlyContinue } }
+            foreach ($x in 'mesh.db', 'config.json', 'remote.json') { $q = Join-Path $rb.DataBackup $x; if (Test-Path $q) { Copy-Item $q (Join-Path $rb.FinalData $x) -Force } }
+            Say (T 'Dane (baza, konfiguracja) przywrocone z kopii sprzed zmian.' 'Data (database, configuration) restored from the pre-change backup.')
+        }
+        Say (T 'Przywrocono poprzednia wersje programu. Twoje dane sa nienaruszone.' 'The previous version of the program was restored. Your data is intact.') 'Green'
+    } catch {
+        Say ((T 'Nie udalo sie w pelni cofnac zmian: ' 'Could not fully roll back: ') + $_.Exception.Message) 'Red'
+        Say ((T 'Kopia poprzedniej wersji: ' 'Previous version backup: ') + $rb.Dir) 'Yellow'
+    }
+}
+
 # ---------------------------------------------------------------- start
 Start-Transcript -Path ($Log + '.transcript') -ErrorAction SilentlyContinue | Out-Null
 Say ''
@@ -316,17 +374,23 @@ if ($dataMode -ne 'new' -or (Test-HasData $chkDir)) {
 # 6. zatrzymanie dzialajacego programu
 Stop-Instances $Target @($chkDir, $finalData)
 
+# 7-11: od tego miejsca wszystko jest cofane do kopii poprzedniej wersji, gdy cos sie nie powiedzie
+if ($isUpdate) {
+    $bk = New-ProgramBackup $oldVer
+    $script:Rb = @{ Dir = $bk; Armed = $true; DataBackup = $null; FinalData = $finalData; VenvOld = $null; PipTouched = $false }
+    Say ((T 'Kopia poprzedniej wersji: ' 'Previous version backup: ') + $bk)
+}
+try {
 # 7. pliki programu
 Step (T 'Kopiuje pliki programu' 'Copying program files')
 if ($inPlace) { Say (T 'Instalator uruchomiony w folderze docelowym: pomijam kopiowanie.' 'Installer runs from the target folder: skipping copy.') }
 else {
-    foreach ($d in 'web', 'tools', 'assets') { $p = Join-Path $Target $d; if (Test-Path $p) { Remove-Item $p -Recurse -Force } }
-    foreach ($f in 'server.py', 'remote.py', 'i18n.py', 'migrate.py', 'requirements.txt', 'VERSION', 'LICENSE', 'README.md', 'README.pl.md', 'SECURITY.md',
-                   'THIRD_PARTY_NOTICES.md', 'start.bat', 'uninstall.bat', 'selftest.py', 'selftest_remote.py') {
+    foreach ($d in $ProgDirs) { $p = Join-Path $Target $d; if (Test-Path $p) { Remove-Item $p -Recurse -Force } }
+    foreach ($f in $ProgFiles) {
         $s = Join-Path $Src $f
         if (Test-Path $s) { Copy-Item $s (Join-Path $Target $f) -Force }
     }
-    foreach ($d in 'web', 'tools', 'assets') {
+    foreach ($d in $ProgDirs) {
         $s = Join-Path $Src $d
         if (Test-Path $s) { Copy-Item $s (Join-Path $Target $d) -Recurse -Force }
     }
@@ -343,20 +407,31 @@ if (Test-Path $venvPy) {
     if ($vv -and $vv -eq $py.Version) { $needVenv = $false }
     elseif ($vv) { Say (T 'Srodowisko jest w innej wersji Pythona: tworze od nowa.' 'The environment uses a different Python version: recreating.') }
     else { Say (T 'Srodowisko jest uszkodzone: tworze od nowa.' 'The environment is broken: recreating.') }
-}
+} elseif (Test-Path (Join-Path $Target 'venv')) { Say (T 'Srodowisko jest uszkodzone (brak python.exe): tworze od nowa.' 'The environment is broken (python.exe missing): recreating.') }
+$venvDir = Join-Path $Target 'venv'
+$buildPy = $venvPy; $swapVenv = $false
 if ($needVenv) {
-    $venvDir = Join-Path $Target 'venv'
-    if (Test-Path $venvDir) { Remove-Item $venvDir -Recurse -Force }
-    $p = Start-Process -FilePath $py.Exe -ArgumentList '-m', 'venv', ('"' + $venvDir + '"') -Wait -PassThru -NoNewWindow
-    if ($p.ExitCode -ne 0 -or -not (Test-Path $venvPy)) { Fail (T 'Nie udalo sie utworzyc srodowiska Python (venv).' 'Could not create the Python environment (venv).') }
+    $createAt = $venvDir
+    if (Test-Path $venvDir) { $createAt = "$venvDir.new"; $swapVenv = $true }   # istniejace srodowisko zostaje nietkniete, dopoki nowe nie bedzie gotowe
+    if (Test-Path $createAt) { Remove-Item $createAt -Recurse -Force }
+    $p = Start-Process -FilePath $py.Exe -ArgumentList '-m', 'venv', ('"' + $createAt + '"') -Wait -PassThru -NoNewWindow
+    $buildPy = Join-Path $createAt 'Scripts\python.exe'
+    if ($p.ExitCode -ne 0 -or -not (Test-Path $buildPy)) { Fail (T 'Nie udalo sie utworzyc srodowiska Python (venv).' 'Could not create the Python environment (venv).') }
 }
 Say (T 'Instaluje biblioteki (wymaga internetu, moze potrwac kilka minut)...' 'Installing libraries (needs internet, may take a few minutes)...')
 $pipOut = Join-Path $Work 'pip.out.txt'; $pipErr = Join-Path $Work 'pip.err.txt'
 New-Item -ItemType Directory -Force $Work | Out-Null
-$p = Start-Process -FilePath $venvPy -ArgumentList '-m', 'pip', 'install', '--disable-pip-version-check', '-r', ('"' + (Join-Path $Target 'requirements.txt') + '"') `
+if ($script:Rb -and -not $swapVenv) { $script:Rb.PipTouched = $true }
+$p = Start-Process -FilePath $buildPy -ArgumentList '-m', 'pip', 'install', '--disable-pip-version-check', '-r', ('"' + (Join-Path $Target 'requirements.txt') + '"') `
     -Wait -PassThru -NoNewWindow -RedirectStandardOutput $pipOut -RedirectStandardError $pipErr
 Get-Content $pipOut, $pipErr -ErrorAction SilentlyContinue | ForEach-Object { Add-Content $Log $_ }
 if ($p.ExitCode -ne 0) { Say ((Get-Content $pipErr -ErrorAction SilentlyContinue | Select-Object -Last 8) -join "`n") 'Red'; Fail (T 'Instalacja bibliotek nie powiodla sie (czy jest internet?).' 'Installing the libraries failed (is there an internet connection?).') }
+if ($swapVenv) {   # nowe srodowisko gotowe: podmieniamy je za stare (stare zostaje do konca instalacji)
+    if (Test-Path "$venvDir.old") { Remove-Item "$venvDir.old" -Recurse -Force }
+    Rename-Item -Path $venvDir -NewName 'venv.old'
+    if ($script:Rb) { $script:Rb.VenvOld = "$venvDir.old" }
+    Rename-Item -Path "$venvDir.new" -NewName 'venv'
+}
 Say (T 'Biblioteki zainstalowane.' 'Libraries installed.')
 
 # 9. dane: kopiowanie, wskaznik folderu danych, migracja
@@ -372,11 +447,17 @@ if ($dataMode -eq 'copy') {
 $ptr = Join-Path $Target 'datadir.txt'
 if (Same-Path $finalData (Join-Path $Target 'data')) { if (Test-Path $ptr) { Remove-Item $ptr -Force } }
 else { [IO.File]::WriteAllText($ptr, $finalData + "`r`n", (New-Object Text.UTF8Encoding($false))) }
+$t9 = Get-Date
 $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
 $out = & $venvPy (Join-Path $Target 'migrate.py') --data $finalData 2>&1 | ForEach-Object { "$_" }
 $code = $LASTEXITCODE
 $ErrorActionPreference = $eap
 $out | ForEach-Object { Say ('  ' + $_) }
+$ub = Join-Path $finalData 'upgrade_backup'
+if ($script:Rb -and (Test-Path $ub)) {
+    $nb = Get-ChildItem $ub -Directory | Where-Object { $_.CreationTime -ge $t9.AddSeconds(-2) } | Sort-Object CreationTime | Select-Object -Last 1
+    if ($nb) { $script:Rb.DataBackup = $nb.FullName }   # migracja zrobila kopie: do niej cofniemy dane przy bledzie
+}
 if ($code -eq 3) { Fail (T 'Dane pochodza z nowszej wersji programu.' 'The data comes from a newer version of the program.') 3 }
 if ($code -ne 0) { Fail (T 'Aktualizacja danych nie powiodla sie. Kopia przed zmianami jest w folderze upgrade_backup.' 'Updating the data failed. A pre-change backup is in the upgrade_backup folder.') }
 
@@ -402,8 +483,8 @@ if (-not (Test-Path $cfExe) -and ($InstallCloudflared -or -not $cfSystem)) {
                 $expected = if ($asset.digest -match '^sha256:(.+)$') { $Matches[1].ToUpper() } else { $null }
                 $actual = (Get-FileHash $tmp -Algorithm SHA256).Hash
                 if (-not $expected) { Remove-Item $tmp -Force; Say (T 'GitHub nie podal sumy kontrolnej pliku: nie instaluje cloudflared.' 'GitHub gave no checksum for the file: not installing cloudflared.') 'Yellow' }
-                elseif ($expected -ne $actual) { Remove-Item $tmp -Force; Fail (T 'Suma kontrolna cloudflared sie nie zgadza. Przerywam.' 'The cloudflared checksum does not match. Aborting.') }
-                elseif (((Get-AuthenticodeSignature $tmp).Status -ne 'Valid') -or ((Get-AuthenticodeSignature $tmp).SignerCertificate.Subject -notlike '*Cloudflare*')) { Remove-Item $tmp -Force; Fail (T 'Podpis cloudflared jest nieprawidlowy. Przerywam.' 'The cloudflared signature is not valid. Aborting.') }
+                elseif ($expected -ne $actual) { Remove-Item $tmp -Force; Say (T 'Suma kontrolna cloudflared sie nie zgadza: nie instaluje go.' 'The cloudflared checksum does not match: not installing it.') 'Yellow' }
+                elseif (((Get-AuthenticodeSignature $tmp).Status -ne 'Valid') -or ((Get-AuthenticodeSignature $tmp).SignerCertificate.Subject -notlike '*Cloudflare*')) { Remove-Item $tmp -Force; Say (T 'Podpis cloudflared jest nieprawidlowy: nie instaluje go.' 'The cloudflared signature is not valid: not installing it.') 'Yellow' }
                 else { Move-Item $tmp $cfExe -Force; Say ((T 'cloudflared zainstalowany (suma SHA256 zgodna): ' 'cloudflared installed (SHA256 matches): ') + $rel.tag_name) 'Green' }
             }
         }
@@ -452,10 +533,24 @@ New-ItemProperty -Path $UninstKey -Name NoModify -Value 1 -PropertyType DWord -F
 New-ItemProperty -Path $UninstKey -Name NoRepair -Value 1 -PropertyType DWord -Force | Out-Null
 Say (T 'Zarejestrowano w "Aplikacje i funkcje".' 'Registered in "Apps & features".')
 
+
+} catch {
+    Say ((T 'BLAD: ' 'ERROR: ') + $_.Exception.Message) 'Red'
+    if ($script:Rb -and $script:Rb.Armed) { Restore-Program }
+    Say ((T 'Dziennik instalacji: ' 'Install log: ') + $Log)
+    Stop-Transcript | Out-Null
+    exit 1
+}
+if ($script:Rb) {
+    $script:Rb.Armed = $false   # sukces: nie cofamy; stare srodowisko juz niepotrzebne
+    if ($script:Rb.VenvOld -and (Test-Path $script:Rb.VenvOld)) { Remove-Item $script:Rb.VenvOld -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
 # 12. koniec
 Step (T 'Gotowe' 'Done')
 Say ("MeshCore PC $Version " + (T 'zainstalowany w: ' 'installed in: ') + $Target) 'Green'
 Say ((T 'Dane: ' 'Data: ') + $finalData)
+if ($script:Rb) { Say ((T 'Kopia poprzedniej wersji programu: ' 'Previous program version backup: ') + $script:Rb.Dir) }
 Say (T 'Uruchomienie: skrot "MeshCore PC" w menu Start albo start.bat w folderze instalacji.' 'Start it from the "MeshCore PC" Start menu shortcut or start.bat in the install folder.')
 Stop-Transcript | Out-Null
 if (-not $NoLaunch -and -not $Silent) {

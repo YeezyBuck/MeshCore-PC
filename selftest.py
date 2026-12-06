@@ -324,6 +324,17 @@ def t_find_reply():
     return "odpowiedz tylko dla nas, z obu radi, tylko po wyslaniu"
 
 
+def t_channels_known(dev):
+    chans = ok("channels_known", {"device": dev})
+    s = ok("settings_get", {"device": dev})
+    on = [c for c in chans if c["on_radio"]]
+    names = {c["name"] for c in s["channels"] if c["name"]}
+    assert {c["name"] for c in on} == names, (sorted(names), [c["name"] for c in on])
+    e1 = fails("channel_restore", {"device": dev, "secret": "ab" * 16})
+    e2 = fails("channel_restore", {"device": dev, "secret": on[0]["secret"]})
+    return f"znane programowi: {len(chans)}, w radiu: {len(on)} | nieznany: {e1} | juz w radiu: {e2}"
+
+
 def t_scan():
     r = ok("devices_scan", {"timeout": 5}, timeout=30)
     return f"{len(r)} urzadzen MeshCore w zasiegu (polaczone z PC nie sa widoczne)"
@@ -365,6 +376,7 @@ def main():
     per_device("przywracanie: zla sciezka odrzucona", t_restore_bad)
     per_device("import: zly tekst odrzucony", t_import_bad)
     per_device("baza wezlow", t_nodes)
+    per_device("kanaly znane programowi", t_channels_known)
     per_device("synchronizacja z tabela radia", t_sync)
     per_device("ochrona: przywracanie i usuwanie z bazy", t_readd_guards)
     check("weryfikacja podpisu anonsu", t_verify_advert)

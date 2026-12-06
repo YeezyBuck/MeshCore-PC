@@ -445,5 +445,16 @@
  "kontaktów: {n}": "contacts: {n}",
  "odczyt: {time}": "read: {time}",
  "wysłano '{text}' na kanał {chan}: {result}; nasłuch do {s} s": "sent '{text}' on channel {chan}: {result}; listening up to {s} s",
- "odpowiedź po {s} s, usłyszało: {dev}": "reply after {s} s, heard by: {dev}"
+ "odpowiedź po {s} s, usłyszało: {dev}": "reply after {s} s, heard by: {dev}",
+ "Motyw": "Theme",
+ "ciemny": "dark",
+ "jasny": "light",
+ "systemowy": "system",
+ "Kanały znane programowi: {n}, w tym radiu: {m}": "Channels known to the program: {n}, in this radio: {m}",
+ "Dodaj do radia": "Add to the radio",
+ "Dodano kanał {name} (miejsce {slot})": "Added channel {name} (slot {slot})",
+ "Zaimportowano z radia {dev} nowe kanały: {list}": "Imported new channels from radio {dev}: {list}",
+ "nie ma takiego kanału": "no such channel",
+ "ten kanał jest już w radiu": "this channel is already in the radio",
+ "w radiu nie ma wolnego miejsca na kanał": "the radio has no free channel slot"
 }
