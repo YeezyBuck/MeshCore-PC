@@ -14,6 +14,10 @@ not add the usual forwarding headers would be treated as local.
 password (min. 12 characters, scrypt hash) and optionally TOTP, are rate limited, and some operations are always
 blocked. Prefer TOTP, the safe mode, and for a permanent address add Cloudflare Access in front.
 
+**Installer.** `install.bat` (Windows) downloads only: Python from python.org (pinned SHA256 and Python Software Foundation signature checked) or
+via `winget`, libraries from PyPI (`requirements.txt`), and, if you ask, `cloudflared` from GitHub (SHA256 from the release and Cloudflare signature checked).
+It needs no administrator rights and writes only to the install folder, your Start menu/desktop shortcuts and the `HKCU\Software\MeshCore-PC` registry keys.
+
 **Reporting.** Please report vulnerabilities privately through the repository's *Security → Report a vulnerability*
 page instead of a public issue.
 
@@ -30,5 +34,9 @@ które nie dodaje typowych nagłówków przekazywania, byłoby traktowane jak do
 **Dostęp zdalny** jest wyłączony, dopóki nie uruchomisz go z aplikacji. Żądania z tunelu Cloudflare wymagają
 hasła (min. 12 znaków, skrót scrypt) i opcjonalnie TOTP, mają limit prób, a część operacji jest zawsze
 zablokowana. Włącz TOTP i tryb bezpieczny, a przy stałym adresie dodaj Cloudflare Access.
+
+**Instalator.** `install.bat` (Windows) pobiera wyłącznie: Pythona z python.org (sprawdza przypiętą sumę SHA256 i podpis Python Software Foundation)
+albo przez `winget`, biblioteki z PyPI (`requirements.txt`) oraz, na twoją prośbę, `cloudflared` z GitHuba (sprawdza sumę SHA256 z wydania i podpis Cloudflare).
+Nie wymaga praw administratora i zapisuje tylko w folderze instalacji, w skrótach menu Start/pulpitu i w kluczach rejestru `HKCU\Software\MeshCore-PC`.
 
 **Zgłaszanie.** Luki zgłaszaj prywatnie przez *Security → Report a vulnerability* w repozytorium, nie publicznie.

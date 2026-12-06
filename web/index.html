@@ -684,6 +684,12 @@ async function scanCamera() {
 }
 
 // ---------- urządzenia
+function profileText(d) {  // ostatnio odczytana konfiguracja radia (z podłączenia)
+  const p = d.profile; if (!p) return ''; const r = p.radio || [];
+  return [p.firmware && 'firmware ' + p.firmware, r[0] && `${r[0]} MHz · SF${r[2]} · BW ${r[1]} · CR ${r[3]}`, p.tx != null && `TX ${p.tx} dBm`,
+    p.channels && p.channels.length && t('kanały: {list}', {list: p.channels.join(', ')}), t('kontaktów: {n}', {n: p.contacts}) + (p.max_contacts ? '/' + p.max_contacts : ''),
+    p.read_at && t('odczyt: {time}', {time: fmtT(p.read_at)})].filter(Boolean).join(' · ');
+}
 function renderDevTable() {
   const tb = $('#devtab'); tb.innerHTML = '';
   state.devices.forEach(d => {
@@ -692,7 +698,7 @@ function renderDevTable() {
     const pick = el('button', {className: 'b s', textContent: t('Wybierz')}); pick.onclick = () => { state.sel = d.id; renderDevs(); loadDevTab(); };
     const del = el('button', {className: 'b d s', textContent: t('Usuń z listy')}); del.onclick = () => { if (confirm(t('Usunąć {name} z aplikacji? (urządzenie nie jest kasowane)', {name: d.name}))) act(del, () => api('device_remove', {device: d.id})); };
     tb.append(el('tr', {}, el('td', {}, name), el('td', {textContent: d.address}), el('td', {textContent: stateName(d.status) + (d.err ? ' — ' + d.err : '')}),
-      el('td', {textContent: (d.node_name || '-') + (d.pubkey ? ' · ' + d.pubkey.slice(0, 8) : '')}), el('td', {}, pick, ' ', ten, ' ', del)));
+      el('td', {}, (d.node_name || '-') + (d.pubkey ? ' · ' + d.pubkey.slice(0, 8) : ''), el('div', {className: 'mute', style: 'font-size:11px', textContent: profileText(d)})), el('td', {}, pick, ' ', ten, ' ', del)));
   });
 }
 async function scan() {
@@ -883,7 +889,7 @@ async function loadTests() {
   rows.forEach(x => { const r = x.result || {};
     tb.append(el('tr', {}, el('td', {textContent: fmtT(x.ts)}), el('td', {textContent: x.device}), el('td', {textContent: x.text}),
       el('td', {textContent: r.error ? t('błąd: {why}', {why: r.error}) : (r.bot_reply || t('BRAK')), className: r.bot_reply ? 'okc' : 'err'}),
-      el('td', {textContent: (r.route_names && r.route_names.length ? r.route_names.join(' > ') : r.route) || '-'}), el('td', {textContent: r.listened ?? '-'}))); });
+      el('td', {textContent: ((r.route_names && r.route_names.length ? r.route_names.join(' > ') : r.route) || '-') + (r.bot_hops != null || r.bot_time_s != null || r.bot_km != null ? ' · ' + [r.bot_hops != null && r.bot_hops + ' hop', r.bot_time_s != null && r.bot_time_s + ' s', r.bot_km != null && r.bot_km + ' km'].filter(Boolean).join(' · ') : '')}), el('td', {textContent: r.listened ?? '-'}))); });
 }
 
 // ---------- dostęp zdalny

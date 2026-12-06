@@ -57,11 +57,13 @@ DEVICES = [
     {"id": "a", "name": "Heltec V4", "address": "AA:BB:CC:00:11:22", "enabled": True, "status": "connected", "err": "",
      "node_name": "DemoNode", "pubkey": key("demo")[:16], "pubkey_full": key("demo"), "radio": [869.618, 62.5, 8, 8], "tx": 20,
      "lat": HOME[0], "lon": HOME[1], "channels": ["Public", "#bot", "#test"],
-     "stats": {"noise_floor": -113, "recv": 4210, "recv_errors": 1180}},
+     "stats": {"noise_floor": -113, "recv": 4210, "recv_errors": 1180},
+     "profile": {"read_at": int(NOW) - 300, "firmware": "v1.18.0", "radio": [869.618, 62.5, 8, 8], "tx": 20, "channels": ["Public", "#bot", "#test"], "contacts": 21, "max_contacts": 350}},
     {"id": "b", "name": "LilyGo T3-S3", "address": "AA:BB:CC:00:11:33", "enabled": True, "status": "connected", "err": "",
      "node_name": "DemoNode", "pubkey": key("demo")[:16], "pubkey_full": key("demo"), "radio": [869.618, 62.5, 8, 8], "tx": 20,
      "lat": HOME[0], "lon": HOME[1], "channels": ["Public", "#bot", "#test"],
-     "stats": {"noise_floor": -115, "recv": 3890, "recv_errors": 410}},
+     "stats": {"noise_floor": -115, "recv": 3890, "recv_errors": 410},
+     "profile": {"read_at": int(NOW) - 300, "firmware": "v1.18.0", "radio": [869.618, 62.5, 8, 8], "tx": 20, "channels": ["Public", "#bot", "#test"], "contacts": 21, "max_contacts": 350}},
 ]
 
 

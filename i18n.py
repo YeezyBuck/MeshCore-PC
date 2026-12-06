@@ -29,7 +29,7 @@ def set_from_request(request):
     LANG.set(lang if lang in languages() else "en")
 
 
-def tr(text, **values):
+def tr(text, /, **values):  # tekst tylko pozycyjnie: w wartosciach moze byc pole o nazwie text
     lang = LANG.get()
     out = _dict(lang).get(text, text) if lang != "pl" else text
     return out.format(**values) if values else out

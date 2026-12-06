@@ -358,7 +358,6 @@
  "kontakty: {n}": "contacts: {n}",
  "klucz prywatny: {result} (po restarcie urządzenia)": "private key: {result} (after device reboot)",
  "brak kontaktu repeatera '{name}'": "repeater contact '{name}' not found",
- "wysłano '{text}' na kanał {chan}: {result}; nasłuch {s} s": "sent '{text}' on channel {chan}: {result}; listening {s} s",
  "odpowiedź bota: {reply} | odebrano wiadomości: {n}": "bot reply: {reply} | messages received: {n}",
  "dostęp zdalny jest wyłączony": "remote access is turned off",
  "niedozwolone źródło żądania": "request origin not allowed",
@@ -441,5 +440,10 @@
  "w radiu": "in the radio",
  "tylko u nas": "only here",
  "kontakt jest w radiu: najpierw usuń go z radia": "the contact is in the radio: remove it from the radio first",
- "tabela radia jest pełna i wszystkie kontakty są ulubione": "the radio's table is full and all contacts are favourites"
+ "tabela radia jest pełna i wszystkie kontakty są ulubione": "the radio's table is full and all contacts are favourites",
+ "kanały: {list}": "channels: {list}",
+ "kontaktów: {n}": "contacts: {n}",
+ "odczyt: {time}": "read: {time}",
+ "wysłano '{text}' na kanał {chan}: {result}; nasłuch do {s} s": "sent '{text}' on channel {chan}: {result}; listening up to {s} s",
+ "odpowiedź po {s} s, usłyszało: {dev}": "reply after {s} s, heard by: {dev}"
 }
