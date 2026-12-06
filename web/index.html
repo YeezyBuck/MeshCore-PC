@@ -254,6 +254,7 @@ canvas{width:100%;height:170px;display:block}
     <div id="vars" class="grid2" style="margin-top:6px"></div>
     <h3 style="margin-top:14px">Kanały</h3>
     <table><thead><tr><th>#</th><th>Nazwa</th><th>Klucz</th><th>Nowa nazwa</th><th>Klucz hex (puste = z nazwy #)</th><th></th></tr></thead><tbody id="chtab"></tbody></table>
+    <div class="row" style="margin-top:8px"><b>Dodaj kanał</b><input id="chaddname" size="16" placeholder="np. #bot"><input id="chaddkey" size="34" placeholder="klucz hex (puste = z nazwy #)"><button class="b s" id="chadd">Dodaj kanał</button><span class="mute">trafia w pierwsze wolne miejsce</span></div>
     <div id="chknown" style="margin-top:10px"></div>
     <div class="row" style="margin-top:6px"><span class="mute">Skopiuj wszystkie kanały do:</span><select id="chcopyto"></select><button class="b s" id="chcopy">Kopiuj kanały</button></div>
   </div>
@@ -1006,6 +1007,7 @@ async function init() {
   B('#advall', async () => { const r = await api('advert_all', {flood: true}); toast(t('Anons ze wszystkich') + ': ' + Object.entries(r).map(([k, v]) => k + ' ' + v).join(', ')); });
   $('#geo').onclick = () => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => { $('#s_lat').value = p.coords.latitude.toFixed(6); $('#s_lon').value = p.coords.longitude.toFixed(6); }, e => toast(t('Brak dostępu do lokalizacji: {why}', {why: e.message}), true)) : toast(t('Przeglądarka nie obsługuje lokalizacji'), true);
   $('#homebtn').onclick = () => { if (state.home) { $('#s_lat').value = state.home.lat; $('#s_lon').value = state.home.lon; } };
+  B('#chadd', async () => { const r = await api('channel_add', {device: state.sel, name: $('#chaddname').value, key: $('#chaddkey').value}); toast(t('Dodano kanał {name} (miejsce {slot})', {name: r.name, slot: r.slot})); $('#chaddname').value = ''; $('#chaddkey').value = ''; loadSettings(); });
   B('#chcopy', async () => { const r = await api('channels_copy', {from: state.sel, to: $('#chcopyto').value}); toast(t('Skopiowano kanałów: {n}', {n: r.copied})); });
   B('#bk_make', async () => { const r = await api('backup_create', {device: curDev().id, include_key: $('#bk_key').checked}); toast(t('Zapisano {file}\nkontakty {contacts}, kanały {channels}', r) + (r.has_key ? t(', z kluczem') : '')); loadBackups(); });
   $('#rsel').onchange = onRptSel; B('#rlist', loadRptTab); B('#rstat', rptStatus); B('#rneigh', rptNeigh); B('#rcfg', rptCfg);

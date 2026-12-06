@@ -104,7 +104,7 @@ async def main():
         # --- z sesja
         st, j, _ = await post(s, "state", headers=H("198.51.100.2", **cookie))
         rec("z sesja: API dziala", st == 200 and j.get("ok"), st)
-        for op in ("settings_set", "channel_set", "rpt_cmd", "contact_remove", "contacts_copy", "contact_readd", "node_forget"):
+        for op in ("settings_set", "channel_set", "channel_add", "rpt_cmd", "contact_remove", "contacts_copy", "contact_readd", "node_forget"):
             st, j, _ = await post(s, op, {}, H("198.51.100.2", **cookie))
             rec(f"tryb bezpieczny: {op} zablokowane", st == 403, st)
         for op in ("backup_restore", "backup_delete", "device_pair", "device_add", "device_remove", "remote_status",

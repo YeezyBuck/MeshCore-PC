@@ -456,5 +456,11 @@
  "Zaimportowano z radia {dev} nowe kanały: {list}": "Imported new channels from radio {dev}: {list}",
  "nie ma takiego kanału": "no such channel",
  "ten kanał jest już w radiu": "this channel is already in the radio",
- "w radiu nie ma wolnego miejsca na kanał": "the radio has no free channel slot"
+ "w radiu nie ma wolnego miejsca na kanał": "the radio has no free channel slot",
+ "Dodaj kanał": "Add channel",
+ "np. #bot": "e.g. #bot",
+ "klucz hex (puste = z nazwy #)": "hex key (empty = from the # name)",
+ "trafia w pierwsze wolne miejsce": "goes into the first free slot",
+ "wpisz nazwę kanału": "enter a channel name",
+ "odczyt kanałów z radia jest niepewny (słabe łącze); spróbuj ponownie": "reading the radio's channels is unreliable (weak link); try again"
 }

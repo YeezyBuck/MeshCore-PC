@@ -1129,22 +1129,29 @@ def g(r):
 
 async def read_channels(mc, limit):
     """Kanaly z radia: do jego limitu (zwykle 40 miejsc), konczymy po kilku pustych z rzedu albo po bledzie odczytu."""
-    out, empty = [], 0
+    out, empty, bad = [], 0, 0
     for i in range(max(8, int(limit or 8))):
-        p, failed = None, False
-        for _ in range(3):  # odpowiedz niesie numer kanalu: spozniona odpowiedz na poprzednie pytanie nie moze trafic pod zly numer
+        p, ended = None, False
+        for attempt in range(4):  # odpowiedz niesie numer kanalu: spozniona odpowiedz na poprzednie pytanie nie moze trafic pod zly numer
             r = await mc.commands.get_channel(i)
-            if r is None or r.type == EventType.ERROR:
-                failed = True
+            if r is None:  # brak odpowiedzi (slabe lacze BLE): ponawiamy, a nie uznajemy tego za koniec listy
+                await asyncio.sleep(0.4)
+                continue
+            if r.type == EventType.ERROR:  # tylko jednoznaczny blad od radia konczy liste
+                ended = True
                 break
             if (r.payload or {}).get("channel_idx", i) == i:
                 p = r.payload or {}
                 break
-        if failed:
+        if ended:
             break
-        if p is None:  # trzy razy zla odpowiedz: miejsce zostaje nieustalone (puste), a odczyt nie zgaduje
+        if p is None:  # kilka razy brak/zla odpowiedz: miejsce zostaje nieustalone (puste, oznaczone), a odczyt nie zgaduje i idzie dalej
             out.append({"idx": i, "name": "", "secret": "", "unreliable": True})
+            bad += 1
+            if bad >= 3:  # lacze praktycznie nie dziala: nie ciagniemy odczytu do konca tablicy
+                break
             continue
+        bad = 0
         sec = p.get("channel_secret")
         if isinstance(sec, (bytes, bytearray)):
             sec = sec.hex()
@@ -1286,6 +1293,43 @@ async def op_channel_set(body):
             db.commit()
         await d.push_status()
     return {"ok": ok_event(r)}
+
+
+async def op_channel_add(body):
+    """Dodaje kanal w pierwszym wolnym miejscu radia. Nazwa z # = klucz z nazwy; inne nazwy wymagaja klucza hex."""
+    d = dev_of(body)
+    name, key = (body.get("name") or "").strip(), (body.get("key") or "").strip().lower()
+    if not name:
+        raise ValueError(tr("wpisz nazwę kanału"))
+    if key:
+        try:
+            secret = bytes.fromhex(key)
+        except ValueError:
+            secret = b""
+        if len(secret) != 16:
+            raise ValueError(tr("klucz musi mieć 32 znaki hex (16 B)"))
+    elif name.startswith("#"):
+        secret = hashlib.sha256(name.encode()).digest()[:16]
+    else:
+        raise ValueError(tr("kanał bez # wymaga klucza hex (32 znaki)"))
+    async with d.lock:
+        chans = await read_channels(d.mc, d.max_channels)
+        if any(c["secret"] == secret.hex() and c["name"] for c in chans):
+            raise ValueError(tr("ten kanał jest już w radiu"))
+        if any(c.get("unreliable") for c in chans):  # nie ryzykujemy nadpisania zajetego miejsca, ktorego nie udalo sie odczytac
+            raise ValueError(tr("odczyt kanałów z radia jest niepewny (słabe łącze); spróbuj ponownie"))
+        free = next((c["idx"] for c in chans if not c["name"]), len(chans) if len(chans) < d.max_channels else None)
+        if free is None:
+            raise ValueError(tr("w radiu nie ma wolnego miejsca na kanał"))
+        r = await d.mc.commands.set_channel(free, name, secret)
+    if not ok_event(r):
+        raise ValueError(tr("błąd: {why}", why=r.type))
+    d.chan_names += [""] * (free + 1 - len(d.chan_names))
+    d.chan_names[free] = name
+    channel_upsert(secret.hex(), name)
+    db.commit()
+    await d.push_status()
+    return {"ok": True, "name": name, "slot": free}
 
 
 async def op_channels_known(body):
