@@ -13,6 +13,7 @@ The interface is available in **English and Polish** (selector in the top bar).
 - Channel and direct messages, unread and mention markers, byte-accurate length counter
 - Delivery information: ACK for direct messages (up to 5 tries), repeaters that repeated a channel message
 - **Several companions at once**, scan, PIN pairing, add and remove
+- **Node database:** remembers every node it hears (adverts are checked against their Ed25519 signature), so the list and the map are not limited to the radio's 350-contact table; shows which nodes are in the radio and which only in the program, syncs with the radio, and restores a node to the radio with one click
 - Contacts: favourites, adding by link or QR code, QR export, copying between devices
 - Device configuration, channels, GPS variables, backup and restore
 - Repeaters: status, neighbours, login, commands, configuration copy, noise and CRC error charts

@@ -13,6 +13,7 @@ Interfejs jest **po polsku i po angielsku** (wybór na górnym pasku).
 - Wiadomości na kanałach i prywatne, znaczniki nieprzeczytanych i wzmianek, licznik długości w bajtach
 - Informacja o doręczeniu: ACK dla prywatnych (do 5 prób), repeatery, które powtórzyły wiadomość na kanale
 - **Kilka companionów naraz**, skanowanie, parowanie PIN-em, dodawanie i usuwanie
+- **Baza węzłów:** program zapamiętuje każdy usłyszany węzeł (anonsy są sprawdzane podpisem Ed25519), więc lista i mapa nie są ograniczone do tabeli 350 kontaktów w radiu; pokazuje, które węzły są w radiu, a które tylko w programie, synchronizuje się z radiem i przywraca węzeł do radia jednym kliknięciem
 - Kontakty: ulubione, dodawanie z linku lub kodu QR, eksport QR, kopiowanie między urządzeniami
 - Konfiguracja urządzenia, kanały, zmienne GPS, kopie zapasowe i przywracanie
 - Repeatery: status, sąsiedzi, logowanie, komendy, kopia konfiguracji, wykresy szumu i błędów CRC

@@ -64,6 +64,9 @@ create table if not exists samples(
 create index if not exists ix_samples on samples(device, ts);
 create table if not exists rxlog(ts real, device text, snr real, rssi real, info text);
 create index if not exists ix_rxlog on rxlog(ts);
+create table if not exists nodes(
+  key text primary key, name text, type integer, lat real, lon real, first_seen real, last_seen real,
+  adv_ts integer default 0, flags integer default 0, heard integer default 0);
 create table if not exists tests(
   id integer primary key, ts real, device text, text text, result text);
 """)
@@ -77,6 +80,59 @@ db.commit()
 
 def now():
     return time.time()
+
+
+# ---------------------------------------------------------------- baza wezlow (wszystko, co kiedykolwiek uslyszano)
+ADV_STATS = {"seen": 0, "ok": 0, "bad": 0}
+_last_commit = [0.0]
+
+
+def verify_advert(payload):
+    """Anons MeshCore: klucz(32) + znacznik czasu(4) + podpis(64) + dane. Podpis Ed25519 obejmuje klucz, czas i dane."""
+    if not payload or len(payload) < 101:
+        return False
+    try:
+        from Crypto.Signature import eddsa
+        key = eddsa.import_public_key(bytes(payload[:32]))
+        eddsa.new(key, "rfc8032").verify(bytes(payload[:36]) + bytes(payload[100:]), bytes(payload[36:100]))
+        return True
+    except (ValueError, TypeError):
+        return False
+
+
+def valid_pos(lat, lon):
+    return lat is not None and lon is not None and (lat or lon) and -90 <= lat <= 90 and -180 <= lon <= 180
+
+
+def node_upsert(key, name=None, typ=None, lat=None, lon=None, adv_ts=None, flags=None, air=False):
+    """Dopisuje lub aktualizuje wezel w bazie programu. Starszy anons (powtorka) nie nadpisuje nowszych danych."""
+    key = str(key).lower()
+    if len(key) != 64 or key in own_keys():
+        return
+    t = now()
+    name = re.sub(r"[\x00-\x1f\x7f]", "", name or "").strip()[:40]
+    pos = valid_pos(lat, lon)
+    row = db.execute("select name,type,lat,lon,adv_ts,last_seen,heard,flags from nodes where key=?", (key,)).fetchone()
+    if row is None:
+        db.execute("insert into nodes(key,name,type,lat,lon,first_seen,last_seen,adv_ts,flags,heard) values(?,?,?,?,?,?,?,?,?,?)",
+                   (key, name, typ, lat if pos else None, lon if pos else None, t, t, adv_ts or 0, flags or 0, 1 if air else 0))
+    else:
+        o_name, o_type, o_lat, o_lon, o_ts, o_seen, o_heard, o_flags = row
+        newer = adv_ts is None or adv_ts > (o_ts or 0) or t - (o_seen or 0) > 3 * 86400  # zegar wezla moze sie cofnac
+        if newer:
+            db.execute("update nodes set name=?, type=?, lat=?, lon=?, adv_ts=?, last_seen=?, heard=?, flags=? where key=?",
+                       (name or o_name, typ if typ is not None else o_type, lat if pos else o_lat, lon if pos else o_lon,
+                        adv_ts or o_ts or 0, t, (o_heard or 0) + (1 if air and (adv_ts or 0) != (o_ts or 0) else 0),
+                        flags if flags is not None else o_flags, key))
+        else:
+            db.execute("update nodes set last_seen=? where key=?", (t, key))
+    if t - _last_commit[0] > 5:
+        db.commit()
+        _last_commit[0] = t
+
+
+def own_keys():
+    return {str(d.mc.self_info.get("public_key", "")).lower() for d in devices.values() if d.mc and getattr(d.mc, "self_info", None)}
 
 
 def hav(lat1, lon1, lat2, lon2):
@@ -259,6 +315,8 @@ class Device:
         self.lock = asyncio.Lock()
         self.last_stats = {}
         self.chan_names = []
+        self.max_contacts = 350
+        self.last_sync = 0.0
         self.recent_chan = []
         self.rx_recent = []
         self.task = None
@@ -299,7 +357,14 @@ class Device:
         mc.subscribe(EventType.RX_LOG_DATA, self.on_rxlog)
         mc.subscribe(EventType.DISCONNECTED, self.on_disc)
         await mc.start_auto_message_fetching()
-        await mc.ensure_contacts()
+        try:
+            await sync_contacts(self)  # pelny odczyt tabeli radia (nie tylko doklejanie do pamieci biblioteki)
+        except Exception:
+            await mc.ensure_contacts()
+        try:
+            self.max_contacts = int(((await mc.commands.send_device_query()).payload or {}).get("max_contacts") or self.max_contacts)
+        except Exception:
+            pass
         try:
             mc.set_decrypt_channel_logs(True)
             names = []
@@ -395,11 +460,21 @@ class Device:
                             p.get("path_len"), p.get("SNR"), "in", p.get("sender_timestamp"))
 
     async def on_adv(self, ev):
+        p = ev.payload or {}
+        if ev.type == EventType.NEW_CONTACT and p.get("public_key"):  # radio dodalo wezel do tabeli
+            node_upsert(p["public_key"], p.get("adv_name"), p.get("type"), p.get("adv_lat"), p.get("adv_lon"), p.get("last_advert"), p.get("flags"))
         await broadcast({"type": "advert", "device": self.id, "data": {
             k: v for k, v in (ev.payload or {}).items() if k in ("adv_name", "public_key", "type", "adv_lat", "adv_lon")}})
 
     async def on_rxlog(self, ev):
         p = ev.payload or {}
+        if p.get("payload_typename") == "ADVERT" and p.get("adv_key") and p.get("pkt_payload"):
+            ADV_STATS["seen"] += 1
+            if verify_advert(p["pkt_payload"]):  # tylko anonsy z poprawnym podpisem trafiaja do bazy
+                ADV_STATS["ok"] += 1
+                node_upsert(p["adv_key"], p.get("adv_name"), p.get("adv_type"), p.get("adv_lat"), p.get("adv_lon"), p.get("adv_timestamp"), air=True)
+            else:
+                ADV_STATS["bad"] += 1
         info = {k: v for k, v in p.items() if k not in ("payload", "raw_hex", "pkt_payload")}
         h8 = packet_hash8(p)
         if h8:
@@ -763,7 +838,8 @@ async def op_contact_remove(body):
     c = d.contact(body["key"])
     async with d.lock:
         r = await d.mc.commands.remove_contact(c)
-        await d.mc.ensure_contacts(follow=True)
+        if ok_event(r):
+            d.mc._contacts.pop(c["public_key"], None)  # biblioteka sama nie usuwa; wezel zostaje w bazie programu
     if not ok_event(r):
         raise ValueError(tr("błąd: {why}", why=r.type))
     return True
@@ -881,27 +957,103 @@ async def op_contact_import(body):
         ok = ok_event(r)
         if ok:
             await asyncio.sleep(1)
-            await d.mc.commands.get_contacts(lastmod=0, timeout=15)  # pelny odczyt, nie przyrostowy
     if not ok:
         raise ValueError(tr("urządzenie odrzuciło kontakt: {why} (lista pełna albo niepoprawna karta?)", why=r.type))
+    await sync_contacts(d)  # pelny odczyt tabeli, nie przyrostowy
     return {"ok": True, "contacts": len(d.mc.contacts)}
+
+
+async def sync_contacts(d, timeout=60):
+    """Czyta cala tabele kontaktow radia, usuwa z pamieci programu te, ktorych radio juz nie ma, i zapisuje wszystko w bazie wezlow."""
+    fresh, expected = {}, 0
+    for _ in range(3):  # radio zapowiada liczbe kontaktow; niepelny odczyt (zgubione ramki BLE) powtarzamy
+        async with d.lock:
+            r = await d.mc.commands.get_contacts(lastmod=0, timeout=timeout)
+            expected = getattr(d.mc._reader, "contact_nb", 0) or 0
+        if r is None or r.type == EventType.ERROR or not isinstance(r.payload, dict):
+            raise ValueError(tr("błąd: {why}", why=getattr(r, "type", "brak odpowiedzi")))
+        fresh = r.payload
+        if len(fresh) >= expected:
+            break
+    complete = len(fresh) >= expected
+    stale = [k for k in list(d.mc._contacts) if k not in fresh] if complete else []  # nic nie usuwamy na podstawie niepelnego odczytu
+    for k in stale:
+        d.mc._contacts.pop(k, None)
+    for k, c in fresh.items():
+        node_upsert(k, c.get("adv_name"), c.get("type"), c.get("adv_lat"), c.get("adv_lon"), c.get("last_advert"), c.get("flags"))
+    db.commit()
+    if complete:
+        d.last_sync = now()
+    return {"in_radio": len(fresh), "max": d.max_contacts, "pruned": len(stale), "complete": complete,
+            "known": db.execute("select count(*) from nodes").fetchone()[0]}
+
+
+async def op_contacts_sync(body):
+    return await sync_contacts(dev_of(body))
+
+
+async def op_nodes(body):
+    """Wszystkie wezly znane programowi, z oznaczeniem, czy sa teraz w tabeli radia wybranego urzadzenia."""
+    d = dev_of(body)
+    h, radio, out = d.home(), d.mc.contacts, []
+    for k, name, typ, lat, lon, ls, ts, flags, heard in db.execute("select key,name,type,lat,lon,last_seen,adv_ts,flags,heard from nodes"):
+        c = radio.get(k)
+        if c:
+            name, typ, flags = c.get("adv_name") or name, c.get("type", typ), c.get("flags", flags)
+            if valid_pos(c.get("adv_lat"), c.get("adv_lon")):
+                lat, lon = c["adv_lat"], c["adv_lon"]
+            ts = c.get("last_advert") or ts
+        dist = az = None
+        if h and valid_pos(lat, lon):
+            dist, az = hav(h["lat"], h["lon"], lat, lon)
+        out.append({"key": k, "name": name, "type": typ, "fav": bool((flags or 0) & 1), "last_advert": ts or None, "last_seen": ls,
+                    "lat": lat or 0, "lon": lon or 0, "path": c.get("out_path_len") if c else None, "dist": dist, "az": az,
+                    "in_radio": c is not None, "heard": heard})
+    return {"nodes": out, "in_radio": len(radio), "max": d.max_contacts, "last_sync": d.last_sync, "adverts": ADV_STATS}
+
+
+async def op_node_forget(body):
+    d = dev_of(body)
+    key = str(body["key"]).lower()
+    if key in d.mc.contacts:
+        raise ValueError(tr("kontakt jest w radiu: najpierw usuń go z radia"))
+    db.execute("delete from nodes where key=?", (key,))
+    db.commit()
+    return True
 
 
 async def op_contact_readd(body):
     """Dopisuje do radia kontakt znany z pamieci programu (np. nadpisany w radiu); stara trasa jest kasowana (flood)."""
     d = dev_of(body)
-    c = dict(d.contact(body["key"]))
-    c.update({"out_path_len": -1, "out_path": "", "out_path_hash_mode": 0})
+    key = str(body["key"]).lower()
+    row = db.execute("select name,type,lat,lon,adv_ts,flags from nodes where key=?", (key,)).fetchone()
+    if key in d.mc.contacts:
+        c = dict(d.mc.contacts[key])
+    elif row:
+        c = {"public_key": key, "adv_name": row[0] or key[:8], "type": row[1] or 1, "adv_lat": row[2] or 0.0, "adv_lon": row[3] or 0.0,
+             "last_advert": int(row[4] or time.time()), "flags": int(row[5] or 0)}
+    else:
+        raise ValueError(tr("nie ma takiego kontaktu"))
+    c.update({"out_path_len": -1, "out_path": "", "out_path_hash_mode": 0, "lastmod": int(time.time())})
     c.setdefault("flags", 0)
+    victim = None
+    if key not in d.mc.contacts and len(d.mc.contacts) >= d.max_contacts:  # pelna tabela: trzeba zwolnic miejsce
+        olds = sorted((v for k, v in d.mc.contacts.items() if not (v.get("flags") or 0) & 1), key=lambda v: v.get("last_advert") or 0)
+        if not olds:
+            raise ValueError(tr("tabela radia jest pełna i wszystkie kontakty są ulubione"))
+        victim = olds[0]
+        if not body.get("make_room"):
+            return {"needs_room": {"name": victim.get("adv_name"), "key": victim["public_key"]}}
     async with d.lock:
+        if victim:
+            await d.mc.commands.remove_contact(victim)
+            d.mc._contacts.pop(victim["public_key"], None)
         r = await d.mc.commands.add_contact(c)
         ok = ok_event(r)
-        if ok:
-            await asyncio.sleep(1)
-            await d.mc.commands.get_contacts(lastmod=0, timeout=15)
     if not ok:
         raise ValueError(tr("urządzenie odrzuciło kontakt: {why} (lista pełna albo niepoprawna karta?)", why=r.type))
-    return {"ok": True, "name": c.get("adv_name")}
+    d.mc._contacts[key] = c
+    return {"ok": True, "name": c.get("adv_name"), "removed": victim.get("adv_name") if victim else None}
 
 
 async def op_contact_share_radio(body):
@@ -1683,6 +1835,8 @@ async def sampler():
         for d in list(devices.values()):
             try:
                 await d.sample()
+                if d.connected() and now() - d.last_sync > 1800:  # co 30 min pelna zgodnosc z tabela radia
+                    await sync_contacts(d)
             except Exception:
                 traceback.print_exc()
         for p in list(CFG["rpt_poll"]):

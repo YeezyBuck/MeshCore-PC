@@ -235,6 +235,50 @@ def t_hash8():
     return h
 
 
+def t_nodes(dev):
+    r = ok("nodes", {"device": dev})
+    n = r["nodes"]
+    assert n and r["in_radio"] <= r["max"] + 1, (len(n), r["in_radio"], r["max"])
+    assert sum(1 for x in n if x["in_radio"]) == r["in_radio"]
+    assert all(len(x["key"]) == 64 for x in n)
+    return f"{len(n)} wezlow w bazie, {r['in_radio']}/{r['max']} w radiu, tylko u nas {sum(1 for x in n if not x['in_radio'])}"
+
+
+def t_sync(dev):
+    r = ok("contacts_sync", {"device": dev}, timeout=200)
+    assert r["complete"] and r["in_radio"] <= r["max"], r
+    return f"w radiu {r['in_radio']}/{r['max']}, usunieto z pamieci {r['pruned']}, baza {r['known']}"
+
+
+def t_readd_guards(dev):
+    e = fails("contact_readd", {"device": dev, "key": "ab" * 32})
+    n = ok("nodes", {"device": dev})["nodes"]
+    inr = next(x for x in n if x["in_radio"])
+    e2 = fails("node_forget", {"device": dev, "key": inr["key"]})
+    return f"nieznany klucz: {e} | wezel z radia nie do usuniecia z bazy: {e2}"
+
+
+def t_verify_advert():
+    import struct
+    from Crypto.PublicKey import ECC
+    from Crypto.Signature import eddsa
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "server.py"), encoding="utf-8").read()
+    ns = {}
+    exec(src[src.index("def verify_advert"):src.index("def valid_pos")], ns)
+    v = ns["verify_advert"]
+    key = ECC.generate(curve="Ed25519")
+    pub = key.public_key().export_key(format="raw")
+    app = bytes([0x92]) + struct.pack("<ii", 47050000, 8310000) + b"Test Node"
+    ts = struct.pack("<I", 1796600000)
+    sig = eddsa.new(key, "rfc8032").sign(pub + ts + app)
+    assert v(pub + ts + sig + app)
+    assert not v(pub + ts + sig + app.replace(b"Test", b"Evil")), "zmieniona nazwa nie moze przejsc"
+    assert not v(pub + struct.pack("<I", 1796600001) + sig + app), "zmieniony czas nie moze przejsc"
+    assert not v(ECC.generate(curve="Ed25519").public_key().export_key(format="raw") + ts + sig + app), "obcy klucz nie moze przejsc"
+    assert not v(b"") and not v(None) and not v((pub + ts + sig + app)[:60])
+    return "podpis anonsu: prawidlowy tak, podrobiony nie"
+
+
 def t_scan():
     r = ok("devices_scan", {"timeout": 5}, timeout=30)
     return f"{len(r)} urzadzen MeshCore w zasiegu (polaczone z PC nie sa widoczne)"
@@ -275,6 +319,10 @@ def main():
     per_device("kopia zapasowa (utworz/odczytaj/usun)", t_backup)
     per_device("przywracanie: zla sciezka odrzucona", t_restore_bad)
     per_device("import: zly tekst odrzucony", t_import_bad)
+    per_device("baza wezlow", t_nodes)
+    per_device("synchronizacja z tabela radia", t_sync)
+    per_device("ochrona: przywracanie i usuwanie z bazy", t_readd_guards)
+    check("weryfikacja podpisu anonsu", t_verify_advert)
     check("wiadomosci i rozmowy", t_messages)
     check("probki i wykresy", t_samples)
     check("dziennik odbioru + hash pakietu", t_rxlog)

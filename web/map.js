@@ -12,7 +12,7 @@ const MAP = (() => {
   const dark = () => window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
   const saved = (() => { try { return JSON.parse(localStorage.getItem('mc_map') || '{}'); } catch (e) { return {}; } })();
   const S = Object.assign({lat: 52, lon: 19, z: 6}, saved.view || {});
-  const opt = Object.assign({types: {1: true, 2: true, 3: true, 4: true}, age: 0, fav: false, chat: false, q: '', bg: 'off', dim: dark()}, saved, {view: undefined});
+  const opt = Object.assign({types: {1: true, 2: true, 3: true, 4: true}, age: 0, src: '', fav: false, chat: false, q: '', bg: 'off', dim: dark()}, saved, {view: undefined});
   if (!BG[opt.bg]) opt.bg = 'off';
   let cv, g, W = 0, H = 0, dpr = 1, items = [], hover = null, sel = null, route = null, raf = 0, ready = false, hadView = !!saved.view, dragged = false;
   const tiles = new Map();
@@ -40,6 +40,7 @@ const MAP = (() => {
 
   function visible(it) {
     if (!opt.types[it.type] && !(it.type > 4 && opt.types[1])) return false;
+    if (opt.src && (opt.src === 'radio') !== it.in_radio) return false;
     if (opt.fav && !it.fav) return false;
     if (opt.chat && !it.chat) return false;
     if (opt.age && (!it.last_advert || Date.now() / 1000 - it.last_advert > opt.age * 86400)) return false;
@@ -126,7 +127,8 @@ const MAP = (() => {
       const [x, y] = toScreen(it.lat, it.lon); it.sx = x; it.sy = y; it.on = x > -20 && x < W + 20 && y > -20 && y < H + 20;
       if (!it.on) return;
       const age = it.last_advert ? (now - it.last_advert) / 86400 : 99; g.globalAlpha = age < 1 ? 1 : age < 7 ? 0.8 : age < 30 ? 0.55 : 0.3;
-      g.fillStyle = COLOR[it.type] || COLOR[1]; shape(it.type, x, y, it.type === 2 ? 5 : 4.5); g.fill();
+      g.fillStyle = g.strokeStyle = COLOR[it.type] || COLOR[1]; shape(it.type, x, y, it.type === 2 ? 5 : 4.5);
+      if (it.in_radio) g.fill(); else { g.lineWidth = 1.6; g.stroke(); }  // pusty znacznik = tylko w bazie programu, nie ma go w radiu
       if (it.fav) { g.strokeStyle = ink; g.lineWidth = 1.5; g.stroke(); }
       g.globalAlpha = 1;
     });
@@ -205,14 +207,14 @@ const MAP = (() => {
     const when = it.last_advert ? fmtT(it.last_advert) : '-', dist = it.dist != null ? it.dist.toFixed(1) + ' km / ' + Math.round(it.az) + '°' : '-';
     box.append(el('h3', {textContent: (it.fav ? '★ ' : '') + it.name + ' (' + typeName(it.type) + ')'}),
       el('div', {className: 'mute', textContent: [t('klucz: {key}', {key: it.key.slice(0, 12)}), it.lat.toFixed(5) + ', ' + it.lon.toFixed(5), t('Odległość / azymut') + ': ' + dist,
-        t('Ostatni anons') + ': ' + when, t('Trasa') + ': ' + (it.path < 0 ? 'flood' : it.path + ' hop')].join(' · ')}));
+        t('Ostatni anons') + ': ' + when, t('Trasa') + ': ' + (!it.in_radio ? '-' : it.path < 0 ? 'flood' : it.path + ' hop'), it.in_radio ? t('w radiu') : t('tylko u nas')].join(' · ')}));
     const b = (txt, fn, cls = '') => { const x = el('button', {className: 'b s ' + cls, textContent: t(txt)}); x.onclick = () => act(x, fn); return x; };
     const row = el('div', {className: 'row', style: 'margin-top:8px'});
-    if (it.type === 1 || it.type === 2) row.append(b('Napisz', async () => { state.dm = it.key.slice(0, 12); state.dmName = it.name; showTab('msg'); }));
-    row.append(b('Ping/trasa', async () => { state.netTarget = it.key; showTab('net'); }),
-      b('Pokaż zapisaną trasę', () => drawSaved(it)),
-      b('Wyśrodkuj', async () => center(it.lat, it.lon, Math.max(S.z, 12))));
-    if (it.type === 2) row.append(b('Dodaj do trace', async () => { state.hops.push(it.key); toast(t('Dodano {name}', {name: it.name})); }));
+    if (!it.in_radio) row.append(b('Przywróć do radia', () => restoreNode(it, () => open())));
+    if (it.in_radio && (it.type === 1 || it.type === 2)) row.append(b('Napisz', async () => { state.dm = it.key.slice(0, 12); state.dmName = it.name; showTab('msg'); }));
+    if (it.in_radio) row.append(b('Ping/trasa', async () => { state.netTarget = it.key; showTab('net'); }), b('Pokaż zapisaną trasę', () => drawSaved(it)));
+    row.append(b('Wyśrodkuj', async () => center(it.lat, it.lon, Math.max(S.z, 12))));
+    if (it.in_radio && it.type === 2) row.append(b('Dodaj do trace', async () => { state.hops.push(it.key); toast(t('Dodano {name}', {name: it.name})); }));
     row.append(linkEl(liteUrl(it.key), 'Litescope'), linkEl(`${PL_MAP}?lat=${it.lat.toFixed(5)}&lon=${it.lon.toFixed(5)}&zoom=14`, t('Mapa MeshCore Polska'), t('Otwiera zewnętrzną stronę mapa.meshcorepolska.org z tą pozycją')));
     box.append(row);
   }
@@ -222,7 +224,7 @@ const MAP = (() => {
   // link do zewnętrznej mapy (bez pobierania jej danych): aktualny środek i przybliżenie
   const plLink = () => `${PL_MAP}?lat=${S.lat.toFixed(4)}&lon=${S.lon.toFixed(4)}&zoom=${Math.max(3, Math.min(18, Math.round(S.z)))}`;
   function syncUi() {
-    [1, 2, 3, 4].forEach(k => { $('#mt' + k).checked = !!opt.types[k]; }); $('#mage').value = String(opt.age); $('#mfav').checked = opt.fav; $('#mchat').checked = opt.chat; $('#mfind').value = opt.q;
+    [1, 2, 3, 4].forEach(k => { $('#mt' + k).checked = !!opt.types[k]; }); $('#mage').value = String(opt.age); $('#msrc').value = opt.src; $('#mfav').checked = opt.fav; $('#mchat').checked = opt.chat; $('#mfind').value = opt.q;
     $('#mbg').value = opt.bg; $('#mdim').checked = opt.dim; $('#mdimrow').hidden = !(BG[opt.bg] && !BG[opt.bg].native); bgNote();
   }
   function bgNote() {
@@ -259,6 +261,7 @@ const MAP = (() => {
     $('#mfit').onclick = fit; $('#mhome').onclick = () => { const o = own(); o ? center(o.lat, o.lon, Math.max(S.z, 11)) : toast(t('Brak własnej pozycji (ustaw ją w zakładce Urządzenia).'), true); };
     [1, 2, 3, 4].forEach(k => { $('#mt' + k).onchange = e => { opt.types[k] = e.target.checked; save(); redraw(); }; });
     $('#mage').onchange = e => { opt.age = +e.target.value; save(); redraw(); };
+    $('#msrc').onchange = e => { opt.src = e.target.value; save(); redraw(); };
     $('#mfav').onchange = e => { opt.fav = e.target.checked; save(); redraw(); };
     $('#mchat').onchange = e => { opt.chat = e.target.checked; save(); redraw(); };
     $('#mfind').oninput = e => { opt.q = e.target.value; save(); redraw(); };
@@ -273,11 +276,11 @@ const MAP = (() => {
   async function open() {
     if (!ready) { bind(); ready = true; }
     syncUi(); resize();
-    const list = await api('contacts', {device: curDev().id}), peers = (await api('dm_peers').catch(() => [])).map(p => p.peer);
+    const list = (await api('nodes', {device: curDev().id})).nodes, peers = (await api('dm_peers').catch(() => [])).map(p => p.peer);
     items = list.filter(c => c.lat || c.lon).map(c => ({...c, fl: fold(c.name) + ' ' + c.key.slice(0, 12), chat: peers.some(p => c.key.startsWith(p))}));
     if (!hadView) { fit(); hadView = true; }
     const want = state.mapSel && items.find(i => i.key === state.mapSel); state.mapSel = null;
-    if (want) { opt.q = ''; Object.keys(opt.types).forEach(k => { opt.types[k] = true; }); opt.age = 0; opt.fav = false; opt.chat = false; syncUi(); select(want, true); }
+    if (want) { opt.q = ''; Object.keys(opt.types).forEach(k => { opt.types[k] = true; }); opt.age = 0; opt.src = ''; opt.fav = false; opt.chat = false; syncUi(); select(want, true); }
     else { sel = sel && items.find(i => i.key === sel.key) || null; panel(sel); }
     redraw();
   }

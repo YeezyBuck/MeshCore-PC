@@ -42,6 +42,13 @@ for i, n in enumerate(CHAT):
 CONTACTS.append({"key": key("Demo Room"), "name": "Demo Room", "type": 3, "fav": False, "last_advert": NOW - 7200,
                  "lat": HOME[0] - 0.045, "lon": HOME[1] + 0.06, "path": -1, "dist": 6.2, "az": 140})
 BYNAME = {c["name"]: c for c in CONTACTS}
+# wezly, ktore program zna z anonsow, a ktorych nie ma (juz) w tabeli radia
+ONLY_HERE = [("Far-Peak-RPT", 2, 24.0, 9.0), ("Old-Mill-RPT", 2, -11.0, 7.5), ("Quarry-RPT", 2, 16.5, -12.0), ("Emma", 1, -6.0, 3.0),
+             ("Frodo T-Deck", 1, 9.5, 11.0), ("Garden-Sensor", 4, 3.0, -2.5)]
+NODES = [dict(c, in_radio=True, heard=R.randint(3, 80), last_seen=c["last_advert"]) for c in CONTACTS]
+for n, typ, dx, dy in ONLY_HERE:
+    NODES.append({"key": key(n), "name": n, "type": typ, "fav": False, "last_advert": NOW - R.randint(86400, 6 * 86400), "last_seen": NOW - R.randint(86400, 6 * 86400),
+                  "lat": HOME[0] + dy / 111, "lon": HOME[1] + dx / 75, "path": None, "dist": (dx * dx + dy * dy) ** 0.5, "az": R.random() * 360, "in_radio": False, "heard": R.randint(1, 9)})
 PENDING = [{"key": key("Newcomer"), "name": "Newcomer", "type": 1, "dist": 7.2},
            {"key": key("Hilltop-RPT"), "name": "Hilltop-RPT", "type": 2, "dist": 24.6}]
 RPT_KEY = BYNAME["Demo-Hill-RPT"]["key"]
@@ -181,6 +188,9 @@ OPS = {
     "messages": lambda b: [m for m in MESSAGES if (b.get("kind") != "chan" or (m["kind"] == "chan" and m["chan"] == b.get("chan", 0)))
                            and (b.get("kind") != "dm" or (m["kind"] == "dm" and m["peer"].startswith(b.get("peer") or "~")))],
     "dm_peers": lambda b: PEERS, "contacts": lambda b: CONTACTS, "pending_list": lambda b: PENDING,
+    "nodes": lambda b: {"nodes": NODES, "in_radio": len(CONTACTS), "max": 350, "last_sync": NOW, "adverts": {"seen": 120, "ok": 120, "bad": 0}},
+    "contacts_sync": lambda b: {"in_radio": len(CONTACTS), "max": 350, "pruned": 0, "complete": True, "known": len(NODES)},
+    "contact_readd": lambda b: {"ok": True, "name": next((n["name"] for n in NODES if n["key"] == b.get("key")), "?"), "removed": None},
     "rpt_list": lambda b: [dict(c, poll_min=30 if c["name"] == "Demo-Hill-RPT" else 0) for c in CONTACTS if c["type"] in (2, 3)],
     "settings_get": settings, "backup_list": lambda b: [
         {"file": "heltec_v4_20261201_193000.json", "created": "2026-12-01 19:30:00", "device": "Heltec V4", "kind": "companion", "contacts": 24, "has_key": False, "size": 9000},
