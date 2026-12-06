@@ -73,6 +73,11 @@ def msg(i, ago, kind, chan, peer, sender, text, hops, snr, direction, status=Non
             "peer_name": next((c["name"] for c in CONTACTS if c["key"].startswith(peer or "~")), peer) if kind == "dm" else None}
 
 
+def dm_route(names, h8):
+    """Trasa i hash przychodzacej wiadomosci prywatnej (tak jak ja dopasowuje serwer z dziennika odbioru)."""
+    return {"hash8": h8, "route": [{"hash": hashes(n), "name": n} for n in names]}
+
+
 def echo(names, further, echoes, snr):
     nm = lambda n: {"hash": hashes(n), "name": n}
     return {"hash8": "7CE756A1A5560217", "echoes": echoes, "first_hop": [nm(n) for n in names], "further": [nm(n) for n in further],
@@ -93,13 +98,15 @@ MESSAGES = [
     msg(9, 200, "chan", 0, "", "Eve", "Anyone tried the new firmware yet?", 2, 8.25, "in"),
     msg(20, 7000, "dm", None, key("Alice")[:12], "Alice", "Are we still on for Saturday?", 1, 10.0, "in"),
     msg(21, 6900, "dm", None, key("Alice")[:12], "DemoNode", "Yes, meeting at the hut at noon", 0, None, "out", "ack",
-        {"attempt": 1, "max": 5, "rtt_ms": 4200}, "a", "a"),
-    msg(22, 6000, "dm", None, key("Alice")[:12], "Alice", "Perfect, I will bring the spare antenna", 1, 9.0, "in"),
+        {"attempt": 1, "max": 5, "rtt_ms": 4200, **dm_route(["Church-Hill-RPT", "Demo-Hill-RPT"], "5B21C7E0A94D3F68"), "ack": True}, "a", "a"),
+    msg(22, 6000, "dm", None, key("Alice")[:12], "Alice", "Perfect, I will bring the spare antenna", 1, 9.0, "in", None,
+        dm_route(["Demo-Hill-RPT"], "3F9A41C07B52D8E6")),
     msg(23, 2400, "dm", None, key("Alice")[:12], "DemoNode", "Battery is at 70 percent, should be fine", 0, None, "out", "ack",
-        {"attempt": 2, "max": 5, "rtt_ms": 23800}, "a", "a"),
+        {"attempt": 2, "max": 5, "rtt_ms": 23800, "hash8": "C94E10B7283AFD05", "ack": True}, "a", "a"),
     msg(24, 600, "dm", None, key("Alice")[:12], "DemoNode", "Are you there? Radio check", 0, None, "out", "noack",
         {"attempt": 5, "max": 5}, "a", "a"),
-    msg(30, 3600, "dm", None, key("Bob ☕")[:12], "Bob ☕", "Hello from the valley", 2, 6.5, "in"),
+    msg(30, 3600, "dm", None, key("Bob ☕")[:12], "Bob ☕", "Hello from the valley", 2, 6.5, "in", None,
+        dm_route(["Valley-East-RPT", "Demo-Hill-RPT"], "A07C55D2193EB486")),
 ]
 PEERS = [{"peer": key("Alice")[:12], "ts": NOW - 600, "n": 5, "name": "Alice"},
          {"peer": key("Bob ☕")[:12], "ts": NOW - 3600, "n": 1, "name": "Bob ☕"}]

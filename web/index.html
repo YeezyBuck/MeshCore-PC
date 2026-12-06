@@ -569,8 +569,25 @@ function msgEl(m) {
   const dev = m.direction === 'out' ? (others.length ? t('słyszał też: {list}', {list: others.join(', ')}) : '') : (devs.length ? t('odebrano: {list}', {list: devs.map(dn).join(', ')}) : '');
   const meta = [who, fmtH(m.ts), m.hops != null && m.direction === 'in' ? m.hops + ' hop' : '', m.snr != null ? 'SNR ' + m.snr : '', dev, mention ? t('↩ do Ciebie') : ''].filter(Boolean).join(' · ');
   e.append(el('small', {textContent: meta}), m.text);
-  if (m.direction === 'out') applyStatus(e, m);
+  if (m.direction === 'out') { applyStatus(e, m); if (m.kind === 'dm' && m.status === 'ack') addDmRoute(e, m); }
+  else if (m.kind === 'dm') addDmRoute(e, m);
   return e;
+}
+// wiadomosc prywatna: trasa i hash pakietu z dziennika odbioru radia (tylko gdy dopasowanie jest pewne).
+// Przychodzaca: trasa samej wiadomosci. Wychodzaca z ACK: trasa, ktora wrocilo potwierdzenie (dopasowane dokladnie po kodzie ACK).
+function addDmRoute(node, m) {
+  const i = m.info || {}, old = node.querySelector('.rt-route'); if (old) old.remove();
+  if (!i.hash8) return;
+  const ack = !!i.ack, hops = i.route || [], names = hops.map(x => x.name && x.name !== '?' ? x.name : x.hash);
+  const peer = m.peer_name || m.sender || m.peer, route = [peer, ...names, t('ja')];
+  const r = {route: route.join(' → ')};
+  const text = hops.length ? (ack ? t('Potwierdzenie wróciło trasą: {route}', r) : t('Trasa: {route}', r))
+    : (ack ? t('Potwierdzenie wróciło trasą bezpośrednią (bez listy repeaterów)') : t('bezpośrednio, bez repeaterów'));
+  const s = el('div', {className: 'st rt-route', textContent: text});
+  s.append(' ', linkEl(meshUrl(i.hash8), '🔍 Letsmesh', ack ? t('Pakiet ACK {hash} (dopasowany po kodzie ACK)', {hash: i.hash8}) : t('Pakiet {hash} (hash policzony lokalnie)', {hash: i.hash8})));
+  const mb = el('button', {className: 'b s', textContent: t('Pokaż trasę na mapie'), style: 'margin-left:6px'});
+  mb.onclick = () => { state.msgRoute = {peer: m.peer, hops: hops.map(x => x.hash)}; showTab('map'); };
+  s.append(mb); node.append(s);
 }
 // limit tekstu jest w bajtach UTF-8: DM 158 (2 B rezerwy na próby 5+), kanał 160 minus "nazwa: "
 const byteLen = s => new TextEncoder().encode(s).length;
@@ -957,7 +974,9 @@ function connectWS() {
         if (state.tab === 'msg') api('dm_peers').then(renderSide).catch(() => {});
         if (x.kind === 'dm') toast('✉ ' + (x.sender || 'DM') + ': ' + x.text.slice(0, 80));
       } }
-    else if (m.type === 'msg_status') { const n = document.getElementById('m' + m.id); if (n) applyStatus(n, {id: m.id, kind: state.dm === null ? 'chan' : 'dm', status: m.status, info: m.info}); }
+    else if (m.type === 'msg_status') { const n = document.getElementById('m' + m.id);
+      if (n) { const mm = {id: m.id, kind: state.dm === null ? 'chan' : 'dm', status: m.status, info: m.info, peer: state.dm, peer_name: state.dmName}; applyStatus(n, mm); if (mm.kind === 'dm' && m.status === 'ack') addDmRoute(n, mm); } }
+    else if (m.type === 'msg_info') { const n = document.getElementById('m' + m.id); if (n && state.dm !== null) addDmRoute(n, {id: m.id, kind: 'dm', peer: state.dm, peer_name: state.dmName, info: m.info}); }
     else if (m.type === 'msg_heard_by') { const n = document.getElementById('m' + m.id), s = n && n.querySelector('small');
       if (s) { const nm = (state.devices.find(d => d.id === m.device) || {}).name || m.device; if (!s.textContent.includes(nm)) s.textContent += ' · ' + t('słyszał też: {list}', {list: nm + ' (' + (m.hops ?? '?') + ' hop, SNR ' + (m.snr ?? '?') + ')'}); } }
     else if (m.type === 'channels_imported') toast(t('Zaimportowano z radia {dev} nowe kanały: {list}', {dev: (state.devices.find(d => d.id === m.device) || {}).name || m.device, list: m.names.join(', ')}));
