@@ -10,7 +10,7 @@ Kody wyjscia: 0 = ok, 2 = blad, 3 = dane pochodza z NOWSZEJ wersji programu (nie
 import argparse, json, os, shutil, sqlite3, sys, time
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-SCHEMA_VERSION = 1   # zwiekszaj przy kazdej zmianie bazy i dopisz migracje do MIGRATIONS
+SCHEMA_VERSION = 2   # zwiekszaj przy kazdej zmianie bazy i dopisz migracje do MIGRATIONS
 CONFIG_VERSION = 1
 
 
@@ -49,10 +49,12 @@ create table if not exists nodes(
   adv_ts integer default 0, flags integer default 0, heard integer default 0);
 create table if not exists tests(
   id integer primary key, ts real, device text, text text, result text);
+create table if not exists channels(
+  secret text primary key, name text, first_seen real, last_seen real);
 """
 # kolumny dodane po pierwszych wersjach: (tabela, kolumna, definicja)
 LATE_COLUMNS = [("messages", "status", "text"), ("messages", "info", "text"), ("messages", "via", "text")]
-EXPECTED = {"messages": None, "samples": None, "rxlog": None, "nodes": None, "tests": None}
+EXPECTED = {"messages": None, "samples": None, "rxlog": None, "nodes": None, "tests": None, "channels": None}
 
 
 class NewerData(Exception):

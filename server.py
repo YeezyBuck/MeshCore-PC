@@ -102,6 +102,20 @@ def node_upsert(key, name=None, typ=None, lat=None, lon=None, adv_ts=None, flags
         _last_commit[0] = t
 
 
+def channel_upsert(secret, name):
+    """Zapamietuje kanal (klucz + nazwa) w bazie programu. Zwraca True, gdy kanal byl nowy."""
+    secret = str(secret or "").lower()
+    if not name or len(secret) != 32 or secret == "0" * 32:
+        return False
+    t = now()
+    row = db.execute("select name from channels where secret=?", (secret,)).fetchone()
+    if row is None:
+        db.execute("insert into channels(secret,name,first_seen,last_seen) values(?,?,?,?)", (secret, name, t, t))
+        return True
+    db.execute("update channels set name=?, last_seen=? where secret=?", (name, t, secret))
+    return False
+
+
 def own_keys():
     return {str(d.mc.self_info.get("public_key", "")).lower() for d in devices.values() if d.mc and getattr(d.mc, "self_info", None)}
 
@@ -287,7 +301,9 @@ class Device:
         self.last_stats = {}
         self.chan_names = []
         self.max_contacts = 350
+        self.max_channels = 8
         self.profile = cfg.get("profile")  # ostatnio odczytana konfiguracja radia (pokazywana tez, gdy jest rozlaczone)
+        self.chan_names = list((self.profile or {}).get("channels_idx") or [])  # ostatnio znana lista kanalow do czasu swiezego odczytu
         self.last_sync = 0.0
         self.recent_chan = []
         self.rx_recent = []
@@ -330,23 +346,31 @@ class Device:
         mc.subscribe(EventType.RX_LOG_DATA, self.on_rxlog)
         mc.subscribe(EventType.DISCONNECTED, self.on_disc)
         await mc.start_auto_message_fetching()
+        # przy kazdym podlaczeniu czytamy z radia wszystko, co ono trzyma: limity, kontakty, kanaly (nie polegamy na starej pamieci)
+        try:
+            di = (await mc.commands.send_device_query()).payload or {}
+            self.max_contacts = int(di.get("max_contacts") or self.max_contacts)
+            self.max_channels = int(di.get("max_channels") or self.max_channels)
+        except Exception:
+            pass
         try:
             await sync_contacts(self)  # pelny odczyt tabeli radia (nie tylko doklejanie do pamieci biblioteki)
         except Exception:
             await mc.ensure_contacts()
         try:
-            self.max_contacts = int(((await mc.commands.send_device_query()).payload or {}).get("max_contacts") or self.max_contacts)
-        except Exception:
-            pass
-        try:
-            mc.set_decrypt_channel_logs(True)
-            names = []
-            for i in range(8):  # biblioteka potrzebuje kluczy kanalow, zeby odszyfrowac dziennik
-                r = await mc.commands.get_channel(i)
-                names.append(str((r.payload or {}).get("channel_name") or ""))
+            mc.set_decrypt_channel_logs(True)  # biblioteka potrzebuje kluczy kanalow, zeby odszyfrowac dziennik
+            chans = await read_channels(mc, self.max_channels)
+            if any(c.get("unreliable") for c in chans) or (self.chan_names and not any(c["name"] for c in chans)):
+                await asyncio.sleep(2)  # podejrzany odczyt (slabe lacze BLE): jedna powtorka zamiast zapamietywania pustej listy
+                chans = await read_channels(mc, self.max_channels)
+            names = [c["name"] for c in chans]
             while names and not names[-1]:
                 names.pop()
             self.chan_names = names
+            new = [c["name"] for c in chans if channel_upsert(c["secret"], c["name"])]  # kanaly, ktorych program jeszcze nie znal
+            db.commit()
+            if new:
+                await broadcast({"type": "channels_imported", "device": self.id, "names": new})
         except Exception:
             pass
         try:
@@ -575,7 +599,7 @@ def resolve_path(hexpath, size):
 # ---------------------------------------------------------------- API: stan i urzadzenia
 async def op_state(body):
     return {"version": APP_VERSION, "devices": [d.info() for d in devices.values()], "rpt_name": CFG["rpt_name"],
-            "bot_channel": CFG["bot_channel"], "home": CFG["home"]}
+            "bot_channel": CFG["bot_channel"], "bot_channel_auto": bot_channel_for(next(iter(devices.values()))) if devices else CFG["bot_channel"], "home": CFG["home"]}
 
 
 async def op_devices_scan(body):
@@ -956,6 +980,9 @@ async def read_profile(d):
             "path_hash_mode": cfg.get("path_hash_mode") if not isinstance(cfg.get("path_hash_mode"), dict) else cfg["path_hash_mode"].get("mode"),
             "manual_add": bool(si.get("manual_add_contacts")), "multi_acks": si.get("multi_acks"), "adv_loc_policy": si.get("adv_loc_policy"),
             "custom_vars": cfg.get("custom_vars") or {}, "channels": [c["name"] for c in cfg["channels"] if c["name"]], "contacts": len(d.mc.contacts)}
+        d.profile["channels_idx"] = [c["name"] for c in cfg["channels"]]  # z zachowaniem numerow miejsc
+        while d.profile["channels_idx"] and not d.profile["channels_idx"][-1]:
+            d.profile["channels_idx"].pop()
         for e in CFG["devices"]:
             if e.get("id") == d.id:
                 e["profile"] = d.profile
@@ -1100,6 +1127,43 @@ def g(r):
     return getattr(r, "payload", r)
 
 
+async def read_channels(mc, limit):
+    """Kanaly z radia: do jego limitu (zwykle 40 miejsc), konczymy po kilku pustych z rzedu albo po bledzie odczytu."""
+    out, empty = [], 0
+    for i in range(max(8, int(limit or 8))):
+        p, failed = None, False
+        for _ in range(3):  # odpowiedz niesie numer kanalu: spozniona odpowiedz na poprzednie pytanie nie moze trafic pod zly numer
+            r = await mc.commands.get_channel(i)
+            if r is None or r.type == EventType.ERROR:
+                failed = True
+                break
+            if (r.payload or {}).get("channel_idx", i) == i:
+                p = r.payload or {}
+                break
+        if failed:
+            break
+        if p is None:  # trzy razy zla odpowiedz: miejsce zostaje nieustalone (puste), a odczyt nie zgaduje
+            out.append({"idx": i, "name": "", "secret": "", "unreliable": True})
+            continue
+        sec = p.get("channel_secret")
+        if isinstance(sec, (bytes, bytearray)):
+            sec = sec.hex()
+        name = str(p.get("channel_name") or "")
+        out.append({"idx": i, "name": name, "secret": sec or ""})
+        empty = 0 if name else empty + 1
+        if i >= 7 and empty >= 4:
+            break
+    return out
+
+
+def bot_channel_for(d):
+    """Kanal testowy: ten o nazwie #bot z radia; gdy go nie ma, numer z konfiguracji."""
+    for i, n in enumerate(d.chan_names):
+        if str(n).lower() == "#bot":
+            return i
+    return CFG["bot_channel"]
+
+
 async def read_config(d, with_secrets=False):
     c = d.mc.commands
     out = {}
@@ -1117,17 +1181,12 @@ async def read_config(d, with_secrets=False):
             out[k] = g(await f())
         except Exception:
             out[k] = None
-    chans = []
-    for i in range(8):
-        try:
-            r = await c.get_channel(i)
-            p = r.payload or {}
-            sec = p.get("channel_secret")
-            if isinstance(sec, (bytes, bytearray)):
-                sec = sec.hex()
-            chans.append({"idx": i, "name": p.get("channel_name") or "", "secret": sec or ""})
-        except Exception:
-            chans.append({"idx": i, "name": "", "secret": ""})
+    try:
+        chans = await read_channels(d.mc, d.max_channels)
+    except Exception:
+        chans = []
+    while len(chans) < 8:
+        chans.append({"idx": len(chans), "name": "", "secret": ""})
     out["channels"] = chans
     return out
 
@@ -1222,8 +1281,42 @@ async def op_channel_set(body):
     if ok_event(r):
         d.chan_names += [""] * (idx + 1 - len(d.chan_names))
         d.chan_names[idx] = name
+        if name:
+            channel_upsert(secret.hex(), name)
+            db.commit()
         await d.push_status()
     return {"ok": ok_event(r)}
+
+
+async def op_channels_known(body):
+    """Kanaly znane programowi (ze wszystkich radi) z informacja, czy sa w tym radiu."""
+    d = dev_of(body)
+    onradio = {c["secret"]: c["idx"] for c in await read_channels(d.mc, d.max_channels) if c["name"] and c["secret"]}
+    return [{"secret": s, "name": n, "slot": onradio.get(s), "on_radio": s in onradio}
+            for s, n in db.execute("select secret, name from channels order by name")]
+
+
+async def op_channel_restore(body):
+    """Dopisuje do radia kanal znany programowi, w pierwszym wolnym miejscu."""
+    d = dev_of(body)
+    secret = str(body["secret"]).lower()
+    row = db.execute("select name from channels where secret=?", (secret,)).fetchone()
+    if not row:
+        raise ValueError(tr("nie ma takiego kanału"))
+    chans = await read_channels(d.mc, d.max_channels)
+    if any(c["secret"] == secret for c in chans):
+        raise ValueError(tr("ten kanał jest już w radiu"))
+    free = next((c["idx"] for c in chans if not c["name"]), len(chans) if len(chans) < d.max_channels else None)
+    if free is None:
+        raise ValueError(tr("w radiu nie ma wolnego miejsca na kanał"))
+    async with d.lock:
+        r = await d.mc.commands.set_channel(free, row[0], bytes.fromhex(secret))
+    if not ok_event(r):
+        raise ValueError(tr("błąd: {why}", why=r.type))
+    d.chan_names += [""] * (free + 1 - len(d.chan_names))
+    d.chan_names[free] = row[0]
+    await d.push_status()
+    return {"ok": True, "name": row[0], "slot": free}
 
 
 async def op_channels_copy(body):
@@ -1231,13 +1324,11 @@ async def op_channels_copy(body):
     if not (src.connected() and dst.connected()):
         raise ValueError(tr("oba urządzenia muszą być połączone"))
     n = 0
-    for i in range(8):
-        r = await src.mc.commands.get_channel(i)
-        p = r.payload or {}
-        sec = p.get("channel_secret")
-        if p.get("channel_name") and sec and any(sec):
+    for ch in await read_channels(src.mc, src.max_channels):
+        sec = bytes.fromhex(ch["secret"]) if ch["secret"] else b""
+        if ch["name"] and sec and any(sec):
             async with dst.lock:
-                rr = await dst.mc.commands.set_channel(i, p["channel_name"], sec)
+                rr = await dst.mc.commands.set_channel(ch["idx"], ch["name"], sec)
             n += ok_event(rr)
     return {"copied": n}
 
@@ -1629,7 +1720,7 @@ def find_reply(me, chan, t0):
 async def run_test(d, body, tid):
     steps = body.get("steps", {})
     text = body.get("text", "T")
-    chan = CFG["bot_channel"]
+    chan = bot_channel_for(d)
     listen = int(body.get("listen", 90))
     log = []
 

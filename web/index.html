@@ -6,9 +6,11 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="alternate icon" href="/favicon.ico">
 <title>MeshCore PC</title>
+<script>(function(){var t="dark";try{t=localStorage.getItem("mc_theme")||"dark"}catch(e){}document.documentElement.dataset.theme=t})()</script>
 <style>
-:root{--bg:#f5f6f8;--panel:#fff;--ink:#1c2230;--mute:#6b7385;--line:#dde1e8;--acc:#1f6feb;--acc2:#e8f0fe;--ok:#1a7f37;--bad:#cf222e;--warn:#9a6700;--out:#dcebff;--in:#f0f2f5}
-@media (prefers-color-scheme:dark){:root{--bg:#10141b;--panel:#171c26;--ink:#e6e9ef;--mute:#8d96a8;--line:#2a3140;--acc:#58a6ff;--acc2:#1b2740;--ok:#3fb950;--bad:#f85149;--warn:#d29922;--out:#1d3557;--in:#212838}}
+:root{color-scheme:dark;--bg:#10141b;--panel:#171c26;--ink:#e6e9ef;--mute:#8d96a8;--line:#2a3140;--acc:#58a6ff;--acc2:#1b2740;--ok:#3fb950;--bad:#f85149;--warn:#d29922;--out:#1d3557;--in:#212838}
+:root[data-theme=light]{color-scheme:light;--bg:#f5f6f8;--panel:#fff;--ink:#1c2230;--mute:#6b7385;--line:#dde1e8;--acc:#1f6feb;--acc2:#e8f0fe;--ok:#1a7f37;--bad:#cf222e;--warn:#9a6700;--out:#dcebff;--in:#f0f2f5}
+@media (prefers-color-scheme:light){:root[data-theme=auto]{color-scheme:light;--bg:#f5f6f8;--panel:#fff;--ink:#1c2230;--mute:#6b7385;--line:#dde1e8;--acc:#1f6feb;--acc2:#e8f0fe;--ok:#1a7f37;--bad:#cf222e;--warn:#9a6700;--out:#dcebff;--in:#f0f2f5}}
 *{box-sizing:border-box}
 .grow,.card,main,.chat>*{min-width:0}
 button.b{min-width:60px}
@@ -73,6 +75,7 @@ a.b{text-decoration:none;display:inline-block}
 .grow{flex:1;min-width:0}
 table{border-collapse:collapse;width:100%;table-layout:auto}
 td input,td select{width:100%;min-width:90px}
+#devtab td:nth-child(3){white-space:nowrap;overflow-wrap:normal;word-break:keep-all}
 th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}
 th{color:var(--mute);font-weight:600}
 .kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
@@ -100,6 +103,7 @@ canvas{width:100%;height:170px;display:block}
 <header>
   <h1>MeshCore PC</h1>
   <select id="lang" aria-label="Język / Language" title="Język / Language"></select>
+  <select id="theme" aria-label="Motyw" title="Motyw"><option value="dark">ciemny</option><option value="light">jasny</option><option value="auto">systemowy</option></select>
   <div class="devs" id="devs"></div>
   <div class="row" style="margin:0">
     <button class="b s" id="hadvf" title="Anons rozsyłany przez repeatery (flood) z wybranego urządzenia">📣 Anons</button>
@@ -250,6 +254,7 @@ canvas{width:100%;height:170px;display:block}
     <div id="vars" class="grid2" style="margin-top:6px"></div>
     <h3 style="margin-top:14px">Kanały</h3>
     <table><thead><tr><th>#</th><th>Nazwa</th><th>Klucz</th><th>Nowa nazwa</th><th>Klucz hex (puste = z nazwy #)</th><th></th></tr></thead><tbody id="chtab"></tbody></table>
+    <div id="chknown" style="margin-top:10px"></div>
     <div class="row" style="margin-top:6px"><span class="mute">Skopiuj wszystkie kanały do:</span><select id="chcopyto"></select><button class="b s" id="chcopy">Kopiuj kanały</button></div>
   </div>
 
@@ -730,6 +735,7 @@ async function loadSettings() {
   Object.entries(s.custom_vars || {}).forEach(([k, v]) => { varsOrig[k] = String(v); const i = el('input', {value: v, id: 'var_' + k}); vb.append(el('label', {textContent: k}, i)); });
   if (!Object.keys(varsOrig).length) vb.append(el('span', {className: 'mute', textContent: t('Brak zmiennych (urządzenie ich nie udostępnia).')}));
   // kanały
+  loadKnownChannels().catch(() => {});
   const tb = $('#chtab'); tb.innerHTML = '';
   s.channels.forEach(c => {
     const nm = el('input', {size: 14, value: c.name}), key = el('input', {size: 34, placeholder: c.name ? t('bez zmiany') : '', id: 'chk' + c.idx});
@@ -737,6 +743,14 @@ async function loadSettings() {
     const clr = el('button', {className: 'b d s', textContent: t('Usuń')}); clr.onclick = () => { if (confirm(t('Usunąć kanał {idx}?', {idx: c.idx}))) act(clr, async () => { await api('channel_set', {device: d.id, idx: c.idx, name: ''}); loadSettings(); }); };
     tb.append(el('tr', {}, el('td', {textContent: c.idx}), el('td', {textContent: c.name || '—'}), el('td', {textContent: c.name ? (c.hashtag_ok ? t('z nazwy (#)') : c.secret) : ''}), el('td', {}, nm), el('td', {}, key), el('td', {}, save, ' ', clr)));
   });
+}
+async function loadKnownChannels() {  // kanały znane programowi (ze wszystkich radiów); brakujące w tym radiu można dopisać jednym kliknięciem
+  const d = curDev(), list = await api('channels_known', {device: d.id}), box = $('#chknown'); box.innerHTML = '';
+  const missing = list.filter(c => !c.on_radio);
+  box.append(el('div', {className: 'mute', textContent: t('Kanały znane programowi: {n}, w tym radiu: {m}', {n: list.length, m: list.length - missing.length})}));
+  missing.forEach(c => { const b = el('button', {className: 'b s', textContent: t('Dodaj do radia')});
+    b.onclick = () => act(b, async () => { const r = await api('channel_restore', {device: d.id, secret: c.secret}); toast(t('Dodano kanał {name} (miejsce {slot})', {name: r.name, slot: r.slot})); loadSettings(); });
+    box.append(el('div', {className: 'row', style: 'margin:4px 0'}, el('span', {textContent: c.name}), b)); });
 }
 async function saveSettings() {
   const d = curDev(), o = cfgOrig, v = id => $(id).value, S = {};
@@ -924,7 +938,15 @@ async function loadLog() {
 function connectWS() {
   const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
   ws.onmessage = ev => { const m = JSON.parse(ev.data);
-    if (m.type === 'device') { const i = state.devices.findIndex(d => d.id === m.device.id); if (i >= 0) state.devices[i] = m.device; else state.devices.push(m.device); renderDevs(); }
+    if (m.type === 'device') { const i = state.devices.findIndex(d => d.id === m.device.id), old = i >= 0 ? state.devices[i] : null;
+      if (i >= 0) state.devices[i] = m.device; else state.devices.push(m.device); renderDevs();
+      // radio dopiero co się podłączyło albo odczytano jego konfigurację: pokaż świeże dane (kanały, kontakty, ustawienia)
+      if (m.device.id === state.sel) {
+        const justConnected = m.device.status === 'connected' && (!old || old.status !== 'connected');
+        const newProfile = m.device.profile && (!old || !old.profile || old.profile.read_at !== m.device.profile.read_at);
+        if (justConnected && ['msg', 'con', 'map', 'net', 'rpt', 'test'].includes(state.tab)) showTab(state.tab);
+        else if (newProfile && state.tab === 'dev') loadDevTab().catch(() => {});
+      } }
     else if (m.type === 'devices_changed') { api('state').then(s => { state.devices = s.devices; if (!state.devices.find(d => d.id === state.sel)) state.sel = (state.devices[0] || {}).id; renderDevs(); }); }
     else if (m.type === 'message') { const x = m.msg; const here = state.tab === 'msg' && ((state.dm === null && x.kind === 'chan' && x.chan === state.chan) || (state.dm !== null && x.kind === 'dm' && x.peer && state.dm.startsWith(x.peer.slice(0, 8))));
       if (here) { const b = $('#msgs'); b.append(msgEl(x)); b.scrollTop = b.scrollHeight; }
@@ -937,11 +959,14 @@ function connectWS() {
     else if (m.type === 'msg_status') { const n = document.getElementById('m' + m.id); if (n) applyStatus(n, {id: m.id, kind: state.dm === null ? 'chan' : 'dm', status: m.status, info: m.info}); }
     else if (m.type === 'msg_heard_by') { const n = document.getElementById('m' + m.id), s = n && n.querySelector('small');
       if (s) { const nm = (state.devices.find(d => d.id === m.device) || {}).name || m.device; if (!s.textContent.includes(nm)) s.textContent += ' · ' + t('słyszał też: {list}', {list: nm + ' (' + (m.hops ?? '?') + ' hop, SNR ' + (m.snr ?? '?') + ')'}); } }
+    else if (m.type === 'channels_imported') toast(t('Zaimportowano z radia {dev} nowe kanały: {list}', {dev: (state.devices.find(d => d.id === m.device) || {}).name || m.device, list: m.names.join(', ')}));
     else if (m.type === 'test') showTestLog(m); };
   ws.onclose = () => setTimeout(connectWS, 3000);
 }
 async function init() {
   await I18N.init($('#lang'));
+  $('#theme').value = document.documentElement.dataset.theme || 'dark';
+  $('#theme').onchange = e => { try { localStorage.setItem('mc_theme', e.target.value); } catch (x) {} document.documentElement.dataset.theme = e.target.value; MAP.redraw(); if (state.tab === 'rpt') loadCharts().catch(() => {}); };
   const s = await api('state'); state.devices = s.devices; state.sel = (s.devices[0] || {}).id; state.home = s.home;
   renderDevs(); renderNav(); connectWS();
   const B = (id, fn) => { $(id).onclick = e => act(e.target, fn); };

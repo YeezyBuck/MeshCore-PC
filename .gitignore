@@ -9,6 +9,9 @@ config.json
 config.json.bak*
 datadir.txt
 upgrade_backup/
+upgrade_backup_program/
+venv.old/
+venv.new/
 *_KEY.json
 backups/
 

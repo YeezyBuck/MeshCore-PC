@@ -69,7 +69,9 @@ Pobierz repozytorium (Code → Download ZIP albo `git clone https://github.com/Y
 
 **Jeśli jest wcześniejsza instalacja**, instalator ją znajduje i aktualizuje w miejscu. Twoje dane (ustawienia, baza, kopie, klucze) leżą w
 folderze `data` i **zostają**. Przed zmianami sprawdza, czy **baza i konfiguracja wymagają aktualizacji**, pokazuje zmiany, robi kopię w
-`data\upgrade_backup`, wykonuje je i odmawia ruszania danych zapisanych przez *nowszą* wersję. Gdy znajdzie dane wcześniejszej instalacji, a
+`data\upgrade_backup`, wykonuje je i odmawia ruszania danych zapisanych przez *nowszą* wersję. Zachowuje też kopię **poprzedniej wersji programu** (3 ostatnie, w
+`upgrade_backup_program`), a gdy w trakcie aktualizacji coś się nie powiedzie, **sam cofa zmiany**: pliki programu, biblioteki i, jeśli
+migracja danych już ruszyła, bazę i konfigurację. Gdy znajdzie dane wcześniejszej instalacji, a
 wybierzesz nowy folder, pyta, czy użyć ich w miejscu, skopiować, czy zacząć od zera. Nowa instalacja tworzy świeże dane. Odinstalowanie:
 *Aplikacje i funkcje* albo `uninstall.bat`; dane zostają, chyba że poprosisz o ich usunięcie.
 

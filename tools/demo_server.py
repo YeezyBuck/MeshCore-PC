@@ -191,6 +191,8 @@ OPS = {
                            and (b.get("kind") != "dm" or (m["kind"] == "dm" and m["peer"].startswith(b.get("peer") or "~")))],
     "dm_peers": lambda b: PEERS, "contacts": lambda b: CONTACTS, "pending_list": lambda b: PENDING,
     "nodes": lambda b: {"nodes": NODES, "in_radio": len(CONTACTS), "max": 350, "last_sync": NOW, "adverts": {"seen": 120, "ok": 120, "bad": 0}},
+    "channels_known": lambda b: [{"secret": key(n)[:32], "name": n, "slot": i if i < 3 else None, "on_radio": i < 3} for i, n in enumerate(["Public", "#bot", "#test", "#warsaw-chat"])],
+    "channel_restore": lambda b: {"ok": True, "name": "#warsaw-chat", "slot": 3},
     "contacts_sync": lambda b: {"in_radio": len(CONTACTS), "max": 350, "pruned": 0, "complete": True, "known": len(NODES)},
     "contact_readd": lambda b: {"ok": True, "name": next((n["name"] for n in NODES if n["key"] == b.get("key")), "?"), "removed": None},
     "rpt_list": lambda b: [dict(c, poll_min=30 if c["name"] == "Demo-Hill-RPT" else 0) for c in CONTACTS if c["type"] in (2, 3)],

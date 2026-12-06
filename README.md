@@ -69,7 +69,9 @@ double-click **`install.bat`**. No administrator rights are needed. The installe
 
 **If a previous installation exists**, the installer finds it and updates it in place. Your data (settings, database, backups, keys) lives
 in the `data` folder and is **kept**. Before changing anything it checks whether the **database and configuration need updating**, shows the
-changes, makes a copy in `data\upgrade_backup`, applies them, and refuses to touch data written by a *newer* version. If it finds data of a
+changes, makes a copy in `data\upgrade_backup`, applies them, and refuses to touch data written by a *newer* version. It also keeps a copy of the **previous program version** (last 3, in
+`upgrade_backup_program`) and, if anything fails during the update, **rolls back automatically**: program files, libraries and, if the data
+migration had already started, the database and configuration. If it finds data of a
 previous installation but you pick a new folder, it asks whether to use that data in place, copy it, or start fresh. A new installation creates
 fresh data. Uninstall from *Apps & features* or with `uninstall.bat`; your data is kept unless you ask to delete it.
 
