@@ -381,5 +381,7 @@
  "brak programu cloudflared (wrzuć go do folderu bin albo zainstaluj w systemie)": "cloudflared not found (put it in the bin folder or install it on the system)",
  "najpierw ustaw hasło dostępu zdalnego": "set a remote access password first",
  "tunel się nie uruchomił: {log}": "the tunnel did not start: {log}",
- "tryb z kontem Cloudflare wymaga tokenu tunelu i nazwy hosta": "the Cloudflare account mode needs a tunnel token and a hostname"
+ "tryb z kontem Cloudflare wymaga tokenu tunelu i nazwy hosta": "the Cloudflare account mode needs a tunnel token and a hostname",
+ "Szukaj na liście (nazwa lub klucz)": "Search the list (name or key)",
+ "brak pasujących": "no matches"
 }
