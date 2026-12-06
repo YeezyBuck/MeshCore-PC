@@ -1,0 +1,891 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="alternate icon" href="/favicon.ico">
+<title>MeshCore PC</title>
+<style>
+:root{--bg:#f5f6f8;--panel:#fff;--ink:#1c2230;--mute:#6b7385;--line:#dde1e8;--acc:#1f6feb;--acc2:#e8f0fe;--ok:#1a7f37;--bad:#cf222e;--warn:#9a6700;--out:#dcebff;--in:#f0f2f5}
+@media (prefers-color-scheme:dark){:root{--bg:#10141b;--panel:#171c26;--ink:#e6e9ef;--mute:#8d96a8;--line:#2a3140;--acc:#58a6ff;--acc2:#1b2740;--ok:#3fb950;--bad:#f85149;--warn:#d29922;--out:#1d3557;--in:#212838}}
+*{box-sizing:border-box}
+.grow,.card,main,.chat>*{min-width:0}
+button.b{min-width:60px}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,Segoe UI,sans-serif;overflow-wrap:anywhere;word-break:break-word}
+.card,.msgs,.m,.kv div,.warn,#toast,.dev,main,.grow{overflow-wrap:anywhere;word-break:break-word}
+input,select,textarea{max-width:100%}
+td,th,label,.row>*,.dev,.side div,.kv b,.kv span,.mute,.st,small,pre,code{overflow-wrap:anywhere;word-break:break-word;white-space:normal}
+pre{white-space:pre-wrap}
+button.b{white-space:normal;text-align:left;max-width:100%}
+.dev{max-width:100%}
+.row>.mute{flex:1 1 200px}
+#msgleft,#msgfrom{flex:0 0 auto}
+header{display:flex;gap:12px;align-items:center;padding:8px 16px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;flex-wrap:wrap}
+h1{font-size:16px;margin:0 8px 0 0}
+.devs{display:flex;gap:8px;flex-wrap:wrap}
+.dev{border:1px solid var(--line);border-radius:8px;padding:4px 10px;cursor:pointer;display:flex;gap:6px;align-items:center;background:var(--panel)}
+.dev.sel{border-color:var(--acc);background:var(--acc2)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--mute)}
+.dot.connected{background:var(--ok)}.dot.connecting{background:var(--warn)}.dot.error,.dot.disconnected{background:var(--bad)}
+nav{display:flex;gap:2px;padding:0 16px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto}
+nav button{border:0;background:none;color:var(--mute);padding:10px 14px;cursor:pointer;font:inherit;border-bottom:2px solid transparent;white-space:nowrap}
+nav button.on{color:var(--acc);border-bottom-color:var(--acc)}
+main{padding:16px;max-width:1250px;margin:0 auto}
+.tab{display:none}.tab.on{display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.card h3{margin:0 0 10px;font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+label{display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap;max-width:100%}
+label>select{min-width:0}
+a.b{display:inline-block;color:var(--acc);text-decoration:none}
+.card{overflow-x:auto}
+input,select,textarea,button.b{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 9px}
+button.b{cursor:pointer;background:var(--acc2);border-color:var(--acc);color:var(--acc)}
+button.b.d{border-color:var(--bad);color:var(--bad);background:var(--panel)}
+button.b.s{padding:2px 8px;font-size:12px}
+button.b:disabled{opacity:.5;cursor:default}
+input.wide{flex:1;min-width:200px}
+.chat{display:flex;gap:14px}
+.side{width:200px;flex:none}
+.side div{padding:7px 10px;border-radius:6px;cursor:pointer}
+.side div.on{background:var(--acc2);color:var(--acc)}
+.msgs{height:55vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--panel)}
+.m{max-width:75%;padding:6px 10px;border-radius:10px;margin:4px 0;background:var(--in);word-break:break-word}
+.m.out{margin-left:auto;background:var(--out)}
+.m.mention{border-left:3px solid var(--acc);background:var(--acc2)}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
+#modal[hidden]{display:none}
+.mbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;max-width:460px;width:100%;max-height:92vh;overflow:auto}
+a.b{text-decoration:none;display:inline-block}
+.mbox select,.mbox input{width:100%;margin:2px 0}
+.mbox svg{display:block;width:min(100%,340px);height:auto;aspect-ratio:1/1;margin:8px auto;background:#fff;border-radius:6px}
+.mbox>div,#mbody{min-width:0;max-width:100%}
+.mbox video{width:100%;border-radius:8px;background:#000}
+.mbox textarea{width:100%}
+.ub{display:inline-block;min-width:18px;padding:0 6px;margin-left:6px;border-radius:9px;background:var(--bad);color:#fff;font-size:11px;text-align:center}
+.m small{color:var(--mute);display:block;font-size:11px}
+.m .st{font-size:11px;margin-top:3px;color:var(--mute)}
+.m .st.good{color:var(--ok)}.m .st.bad{color:var(--bad)}
+.grow{flex:1;min-width:0}
+table{border-collapse:collapse;width:100%;table-layout:auto}
+td input,td select{width:100%;min-width:90px}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}
+th{color:var(--mute);font-weight:600}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.kv div{background:var(--bg);border-radius:8px;padding:8px 10px}
+.kv b{display:block;font-size:17px}.kv span{color:var(--mute);font-size:12px}
+pre{background:var(--bg);padding:10px;border-radius:8px;overflow:auto;margin:0;white-space:pre-wrap}
+.err{color:var(--bad)}.okc{color:var(--ok)}.mute{color:var(--mute)}
+canvas{width:100%;height:170px;display:block}
+#toast{position:fixed;right:16px;bottom:16px;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:8px;display:none;max-width:460px;z-index:9;white-space:pre-wrap}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 12px}
+.grid2 label{flex-direction:column;align-items:stretch;gap:2px;font-size:12px;color:var(--mute)}
+.grid2 input,.grid2 select{width:100%}
+.warn{background:var(--bg);border-left:3px solid var(--warn);padding:6px 10px;border-radius:4px;margin:6px 0}
+@media(max-width:700px){#t-dev table:has(#devtab) thead{display:none}#devtab tr{display:flex;flex-wrap:wrap;gap:2px 8px;padding:8px 0;border-bottom:1px solid var(--line)}#devtab td{border:0;padding:2px 0}#devtab td:last-child{flex-basis:100%}}
+@media(max-width:700px){.chat{flex-direction:column}.side{width:auto;display:flex;gap:4px;overflow:auto}.m{max-width:92%}}
+</style>
+</head>
+<body>
+<header>
+  <h1>MeshCore PC</h1>
+  <select id="lang" aria-label="Język / Language" title="Język / Language"></select>
+  <div class="devs" id="devs"></div>
+  <div class="row" style="margin:0">
+    <button class="b s" id="hadvf" title="Anons rozsyłany przez repeatery (flood) z wybranego urządzenia">📣 Anons</button>
+    <button class="b s" id="hadvz" title="Anons tylko do bezpośrednich sąsiadów (zero-hop)">Anons zero-hop</button>
+    <button class="b s" id="hadva" title="Anons (flood) ze wszystkich połączonych urządzeń">Anons ze wszystkich</button>
+    <button class="b s" id="hlinks" title="Litescope i Letsmesh">🔗 Analizatory</button>
+  </div>
+  <span class="mute" id="hstat"></span>
+</header>
+<nav id="nav"></nav>
+<main>
+
+<!-- WIADOMOŚCI -->
+<section class="tab" id="t-msg">
+  <div class="chat">
+    <div class="side" id="chlist"></div>
+    <div class="grow">
+      <div class="msgs" id="msgs"></div>
+      <div class="row" style="margin-top:8px">
+        <input class="wide" id="msgtext" placeholder="Napisz wiadomość i naciśnij Enter">
+        <span class="mute" id="msgleft" aria-live="polite" title="Limit liczony w bajtach: polska litera to 2, emoji zwykle 4"></span>
+        <button class="b" id="msgsend">Wyślij</button>
+        <span class="mute" id="msgfrom"></span>
+      </div>
+      <div class="mute">Kanał: pokazuję, ile repeaterów powtórzyło wiadomość (z dziennika odbioru). Prywatna: potwierdzenie ACK.</div>
+    </div>
+  </div>
+</section>
+
+<!-- KONTAKTY -->
+<section class="tab" id="t-con">
+  <div class="card">
+    <h3>Dodaj kontakt i udostępnij (urządzenie: <span id="cvia" class="mute"></span>)</h3>
+    <div class="row">
+      <textarea id="cimp" class="wide" rows="2" placeholder="Wklej link meshcore://… lub kartę kontaktu (hex)"></textarea>
+      <button class="b" id="cimpbtn">Dodaj kontakt</button>
+    </div>
+    <div class="row">
+      <label class="b" style="cursor:pointer">Odczytaj QR z obrazu<input type="file" id="cqrfile" accept="image/*" hidden></label>
+      <button class="b" id="cqrcam">Skanuj QR aparatem</button>
+      <button class="b" id="cmyqr">Mój kod QR / link (to urządzenie)</button>
+    </div>
+    <div class="mute" id="cpendinfo"></div>
+    <table><thead><tr><th>Oczekujące (nowo usłyszane)</th><th>Typ</th><th>Odległość</th><th></th></tr></thead><tbody id="cpend"></tbody></table>
+  </div>
+  <div class="card">
+    <div class="row">
+      <input id="cfilter" placeholder="Szukaj kontaktu">
+      <select id="ctype"><option value="">Wszystkie typy</option><option value="1">Czat</option><option value="2">Repeater</option><option value="3">Room</option></select>
+      <label><input type="checkbox" id="cfav"> tylko ulubione</label>
+      <button class="b" id="cref">Odśwież</button>
+      <span class="mute" id="ccount"></span>
+    </div>
+    <div class="row">
+      <span class="mute">Kopiuj ulubione do:</span><select id="ccopyto"></select>
+      <button class="b" id="ccopy">Kopiuj</button>
+    </div>
+    <table><thead><tr><th>★</th><th>Nazwa</th><th>Typ</th><th>Ostatni anons</th><th>Odległość / azymut</th><th>Trasa</th><th></th></tr></thead><tbody id="ctab"></tbody></table>
+  </div>
+</section>
+
+<!-- URZĄDZENIA -->
+<section class="tab" id="t-dev">
+  <div class="card">
+    <h3>Lista companionów</h3>
+    <table><thead><tr><th>Nazwa w aplikacji</th><th>Adres BLE</th><th>Stan</th><th>Węzeł / klucz</th><th></th></tr></thead><tbody id="devtab"></tbody></table>
+  </div>
+  <div class="card">
+    <h3>Dodaj companion</h3>
+    <div class="row"><button class="b" id="scanbtn">Szukaj urządzeń BLE (7 s)</button><span class="mute">Urządzenie musi być włączone i nie połączone z telefonem.</span></div>
+    <table><thead><tr><th>Nazwa BLE</th><th>Adres</th><th>Sygnał</th><th></th></tr></thead><tbody id="scantab"></tbody></table>
+    <div class="row" style="margin-top:8px">
+      <label>PIN z ekranu <input id="pairpin" size="18" placeholder="tylko do parowania"></label>
+      <span class="mute">Nowe urządzenie najpierw sparuj (PIN), potem dodaj. Przy błędzie „Unreachable” spróbuj sparować ponownie.</span>
+    </div>
+    <div class="row"><label>Ręcznie: adres <input id="man_addr" size="19" placeholder="AA:BB:CC:DD:EE:FF"></label><label>nazwa <input id="man_name" size="14"></label><button class="b" id="man_add">Dodaj</button></div>
+  </div>
+
+  <div class="card">
+    <h3>Konfiguracja: <span id="cfgname" class="mute"></span> <button class="b s" id="setload">Wczytaj</button></h3>
+    <div class="mute" id="devinfo"></div>
+    <div class="grid2" style="margin-top:8px">
+      <label>Nazwa węzła<input id="s_name"></label>
+      <label>Częstotliwość [MHz]<input id="s_f"></label>
+      <label>BW [kHz]<input id="s_bw"></label>
+      <label>SF<input id="s_sf"></label>
+      <label>CR<input id="s_cr"></label>
+      <label>Moc TX [dBm]<input id="s_tx"></label>
+      <label>Zakres (scope)<input id="s_scope"></label>
+      <label>Hash ścieżki<select id="s_ph"><option value="0">1 B</option><option value="1">2 B</option><option value="2">3 B</option></select></label>
+      <label>Autododawanie (config)<input id="s_auto"></label>
+      <label>Ręczne dodawanie kontaktów<select id="s_manual"><option value="0">wyłączone (auto)</option><option value="1">włączone (ręcznie)</option></select></label>
+      <label>Multi-ACK<input id="s_multi"></label>
+      <label>Pozycja w anonsie<select id="s_locpol"><option value="0">0 – brak</option><option value="1">1 – udostępniaj</option><option value="2">2 – zapisana</option></select></label>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label>Szerokość<input id="s_lat" size="11"></label><label>Długość<input id="s_lon" size="11"></label>
+      <button class="b s" id="geo">Weź z przeglądarki</button>
+      <button class="b s" id="homebtn">Wstaw „dom” z konfiguracji</button>
+    </div>
+    <div class="row"><button class="b" id="setsave">Zapisz zmienione</button><button class="b" id="synctime">Synchronizuj zegar</button><button class="b" id="advflood">Anons (flood)</button><button class="b" id="advzero">Anons (zero-hop)</button><button class="b" id="advall">Anons ze wszystkich</button><span class="mute" id="setres"></span></div>
+    <h3 style="margin-top:14px">Zmienne urządzenia (GPS i inne)</h3>
+    <div class="mute">Jeśli urządzenie ma GPS, włącz zmienną <b>gps</b> = 1 (interwał: <b>gps_interval</b>). Dostępne zmienne zależą od firmware.</div>
+    <div id="vars" class="grid2" style="margin-top:6px"></div>
+    <h3 style="margin-top:14px">Kanały</h3>
+    <table><thead><tr><th>#</th><th>Nazwa</th><th>Klucz</th><th>Nowa nazwa</th><th>Klucz hex (puste = z nazwy #)</th><th></th></tr></thead><tbody id="chtab"></tbody></table>
+    <div class="row" style="margin-top:6px"><span class="mute">Skopiuj wszystkie kanały do:</span><select id="chcopyto"></select><button class="b s" id="chcopy">Kopiuj kanały</button></div>
+  </div>
+
+  <div class="card">
+    <h3>Kopie zapasowe</h3>
+    <div class="warn">Kopia z kluczem prywatnym to cała tożsamość urządzenia. Trzymaj ją tylko lokalnie i nigdzie nie wysyłaj. Pliki: <code>data/backups/</code></div>
+    <div class="row"><label><input type="checkbox" id="bk_key"> dołącz klucz prywatny</label><button class="b" id="bk_make">Utwórz kopię wybranego urządzenia</button></div>
+    <table><thead><tr><th>Plik</th><th>Utworzono</th><th>Urządzenie</th><th>Kontakty</th><th>Klucz</th><th></th></tr></thead><tbody id="bktab"></tbody></table>
+    <div class="row" style="margin-top:8px"><span class="mute">Przywróć na wybrane urządzenie:</span>
+      <label><input type="checkbox" id="rs_set" checked> ustawienia</label><label><input type="checkbox" id="rs_ch" checked> kanały</label>
+      <label><input type="checkbox" id="rs_con"> kontakty</label><label><input type="checkbox" id="rs_fav" checked> tylko ulubione</label><label><input type="checkbox" id="rs_key"> klucz prywatny (restart)</label>
+    </div>
+  </div>
+</section>
+
+<!-- REPEATERY -->
+<section class="tab" id="t-rpt">
+  <div class="card">
+    <h3>Repeater (przez urządzenie: <span id="rvia" class="mute"></span>)</h3>
+    <div class="row">
+      <select id="rsel" style="min-width:260px"></select>
+      <button class="b s" id="rlist">Odśwież listę</button>
+      <span id="rlinks"></span>
+      <label>zbieraj status co <select id="rpoll"><option value="0">wyłączone</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label>
+    </div>
+    <div class="row">
+      <button class="b" id="radv" title="Wysyła do wybranego repeatera komendę advert (musisz być zalogowany lub znany repeaterowi)">Anons repeatera</button>
+      <button class="b" id="rstat">Status</button>
+      <button class="b" id="rneigh">Sąsiedzi</button>
+      <button class="b" id="rcfg">Odczytaj konfigurację + zapisz kopię</button>
+      <input type="password" id="rpwd" placeholder="hasło (nie zapisywane)" autocomplete="off">
+      <button class="b" id="rlogin">Zaloguj</button>
+    </div>
+    <div class="row">
+      <input class="wide" id="rcmd" placeholder="komenda, np. advert, get radio, set tx 20, time">
+      <button class="b" id="rsend">Wyślij komendę</button>
+    </div>
+    <div class="mute">Odpowiedzi tekstowe na komendy bywają gubione przy ruchu na kanałach; po zmianie sprawdź przez „Odczytaj konfigurację”.</div>
+    <div id="rout" style="margin-top:8px"></div>
+  </div>
+  <div class="card">
+    <h3>Szum i odbiór w czasie <select id="rhours"><option value="6">6 h</option><option value="24" selected>24 h</option><option value="72">3 dni</option><option value="168">7 dni</option></select></h3>
+    <div class="mute">Szum tła [dBm]</div><canvas id="ch_noise"></canvas>
+    <div class="mute" style="margin-top:8px">Odsetek błędów CRC w przedziale [%]</div><canvas id="ch_err"></canvas>
+    <div class="mute" style="margin-top:8px">Poprawne pakiety na godzinę</div><canvas id="ch_rate"></canvas>
+    <div class="row mute" id="legend"></div>
+  </div>
+</section>
+
+<!-- TRASY I PING -->
+<section class="tab" id="t-net">
+  <div class="card">
+    <h3>Ping i trasa do kontaktu (z urządzenia: <span id="nvia" class="mute"></span>)</h3>
+    <div class="row">
+      <select id="ntarget" style="min-width:280px"></select>
+      <label>prób <select id="ncount"><option>1</option><option selected>3</option><option>5</option></select></label>
+      <button class="b" id="nping">Ping</button>
+      <button class="b" id="ndisc">Odkryj trasę</button>
+      <button class="b" id="ndet">Zapisana trasa</button>
+      <button class="b d" id="nreset">Resetuj trasę (flood)</button>
+    </div>
+    <div class="mute">Ping do repeatera mierzy czas odpowiedzi na zapytanie o status (wymaga, by znał Twoją tożsamość). Do zwykłego kontaktu używa wykrywania trasy.</div>
+    <div id="nout" style="margin-top:8px"></div>
+  </div>
+  <div class="card">
+    <h3>Trace: sprawdź drogę przez wybrane repeatery</h3>
+    <div class="row">
+      <select id="hopsel" style="min-width:260px"></select>
+      <button class="b s" id="hopadd">Dodaj hop</button><button class="b s" id="hopclr">Wyczyść</button>
+      <label>skrót <select id="hopsize"><option value="1">1 B</option><option value="2" selected>2 B</option><option value="3">3 B</option></select></label>
+      <button class="b" id="trace">Uruchom trace</button>
+    </div>
+    <div id="hoplist" class="mute"></div>
+    <div id="tout" style="margin-top:8px"></div>
+  </div>
+</section>
+
+<!-- TESTY -->
+<section class="tab" id="t-test">
+  <div class="card">
+    <h3>Test jednym przyciskiem (z wybranego urządzenia)</h3>
+    <div class="row">
+      <label><input type="checkbox" id="t_rpt" checked> anons repeatera</label>
+      <select id="t_rptsel"></select>
+      <label><input type="checkbox" id="t_self" checked> anons urządzenia</label>
+      <label>wiadomość <input id="t_text" list="t_textlist" value="T" size="6"><datalist id="t_textlist"><option value="T"><option value="P"><option value="Mt"></datalist></label>
+      <label>nasłuch <input id="t_listen" value="90" size="3"> s</label>
+      <button class="b" id="t_run">Uruchom test</button>
+    </div>
+    <pre id="t_log">Brak uruchomionego testu.</pre>
+  </div>
+  <div class="card"><h3>Historia testów</h3>
+    <table><thead><tr><th>Czas</th><th>Urządzenie</th><th>Wiad.</th><th>Odpowiedź bota</th><th>Trasa</th><th>Odebrano</th></tr></thead><tbody id="t_hist"></tbody></table>
+  </div>
+</section>
+
+<!-- DOSTĘP ZDALNY -->
+<section class="tab" id="t-rem">
+  <div class="card">
+    <h3>Dostęp zdalny na żądanie (tunel Cloudflare)</h3>
+    <div class="mute">Włączasz go tylko wtedy, gdy go potrzebujesz. Serwer nadal słucha tylko lokalnie, a tunel wychodzi z komputera do Cloudflare. Każde wejście z internetu wymaga hasła (i kodu, jeśli włączysz), a po wyłączeniu tunelu wszystkie zdalne sesje są kończone. Komputer musi być włączony i w zasięgu BLE urządzeń.</div>
+    <div class="row" style="margin-top:10px"><b id="rstate">…</b></div>
+    <div class="row"><span id="rurl"></span></div>
+    <div class="row">
+      <button class="b" id="rstart">Włącz dostęp zdalny</button>
+      <button class="b d" id="rstop">Wyłącz</button>
+      <button class="b s" id="rlogoutall">Zakończ wszystkie sesje zdalne</button>
+      <span class="mute" id="rinfo"></span>
+    </div>
+    <div id="rqr"></div>
+  </div>
+  <div class="card">
+    <h3>Zabezpieczenia</h3>
+    <div class="row">
+      <label>Hasło (min. 12 znaków)<input type="password" id="rem_pw" autocomplete="new-password"></label>
+      <button class="b" id="rem_setpw">Ustaw hasło</button>
+      <span class="mute" id="rem_pwst"></span>
+    </div>
+    <div class="row">
+      <button class="b" id="rem_totp_on">Włącz kod z aplikacji (TOTP)</button>
+      <button class="b d" id="rem_totp_off">Wyłącz TOTP</button>
+      <span class="mute" id="rem_totpst"></span>
+    </div>
+    <div id="rem_totpbox"></div>
+    <div class="row">
+      <label>Tryb zdalny<select id="rem_safe"><option value="1">bezpieczny: wiadomości, kontakty, anonsy, status, ping</option><option value="0">rozszerzony: także ustawienia, kanały, komendy repeatera</option></select></label>
+      <label>Auto-wyłączenie po [min] (0 = nie)<input id="rem_auto" size="5"></label>
+    </div>
+    <div class="warn">Zawsze zablokowane zdalnie: klucz prywatny w kopii, przywracanie i usuwanie kopii, parowanie, dodawanie i usuwanie urządzeń oraz ta karta.</div>
+  </div>
+  <div class="card">
+    <h3>Rodzaj tunelu</h3>
+    <div class="row">
+      <label>Rodzaj<select id="rem_mode"><option value="quick">szybki: bez konta, losowy adres trycloudflare.com (zmienia się przy każdym włączeniu)</option><option value="named">stały adres: konto Cloudflare + domena (zalecane: dodatkowo Cloudflare Access)</option></select></label>
+    </div>
+    <div id="rem_named" hidden>
+      <div class="row"><label>Token tunelu<input type="password" id="rem_token" placeholder="wklej token z panelu Cloudflare" autocomplete="off"></label><span class="mute" id="rem_tokenst"></span></div>
+      <div class="row"><label>Adres (hostname)<input id="rem_host" placeholder="mesh.example.com"></label></div>
+    </div>
+    <div class="row"><button class="b" id="rem_save">Zapisz ustawienia</button></div>
+  </div>
+</section>
+
+<!-- DZIENNIK -->
+<section class="tab" id="t-log">
+  <div class="card">
+    <h3>Dziennik odbioru <button class="b s" id="lref">Odśwież</button></h3>
+    <div class="row mute" id="lstat"></div>
+    <table><thead><tr><th>Czas</th><th>Urządzenie</th><th>SNR</th><th>RSSI</th><th>Szczegóły</th></tr></thead><tbody id="ltab"></tbody></table>
+  </div>
+</section>
+
+</main>
+<div id="modal" hidden>
+  <div class="mbox">
+    <div class="row"><b id="mtitle"></b><span style="flex:1"></span><button class="b s" id="mclose">Zamknij</button></div>
+    <div id="mbody"></div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script src="/static/i18n.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const state = {devices: [], sel: null, tab: 'msg', chan: 0, dm: null, chans: ['Public'], home: null, hops: [], cfg: null, contacts: []};
+const REMOTE_VIEW = location.protocol === 'https:';  // lokalnie jest http://127.0.0.1, przez tunel https
+const TABS = [['msg','Wiadomości'],['con','Kontakty'],['dev','Urządzenia'],['rpt','Repeatery'],['net','Trasy i ping'],['test','Testy'],['log','Dziennik odbioru'],['rem','Dostęp zdalny']]
+  .filter(t => !(REMOTE_VIEW && t[0] === 'rem'));
+const PTYPE = {1:'Czat',2:'Repeater',3:'Room',4:'Sensor'};
+const typeName = v => PTYPE[v] ? t(PTYPE[v]) : v;
+
+async function api(op, body={}) {
+  const r = await fetch('/api/'+op, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  if (r.status === 401) { location.href = '/login'; throw new Error(t('wymagane logowanie')); }
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || t('błąd'));
+  return j.data;
+}
+function toast(t, bad) {
+  const e = $('#toast'); e.textContent = t; e.style.display = 'block'; e.style.background = bad ? 'var(--bad)' : '';
+  e.style.color = bad ? '#fff' : ''; clearTimeout(toast.t); toast.t = setTimeout(()=>e.style.display='none', 5000);
+}
+async function act(btn, fn) {
+  btn.disabled = true;
+  try { await fn(); } catch(e) { toast(e.message, true); } finally { btn.disabled = false; }
+}
+const fmtT = ts => new Date(ts*1000).toLocaleString(I18N.locale(), {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const fmtH = ts => new Date(ts*1000).toLocaleTimeString(I18N.locale(), {hour:'2-digit',minute:'2-digit'});
+const el = (tag, props={}, ...kids) => { const e = document.createElement(tag); Object.assign(e, props); kids.forEach(k => e.append(k)); return e; };
+const curDev = () => { const d = state.devices.find(x => x.id === state.sel); if (!d) throw new Error(t('wybierz urządzenie')); return d; };
+const hopName = h => h.names && h.names.length ? h.names.join(' / ') : '?';
+
+// ---------- nawigacja i urządzenia
+function renderNav() {
+  const nav = $('#nav'); nav.innerHTML = '';
+  const total = Object.values(state.unread || {}).reduce((a, b) => a + b, 0);
+  TABS.forEach(([id, name]) => { const b = el('button', {textContent: t(name), className: state.tab === id ? 'on' : ''}); if (id === 'msg' && total) b.append(el('span', {className: 'ub', textContent: total})); b.onclick = () => showTab(id); nav.append(b); });
+}
+function showTab(id) {
+  state.tab = id; renderNav();
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 't-'+id));
+  const f = {msg: loadMsgs, con: loadContacts, dev: loadDevTab, rpt: loadRptTab, net: loadNetTab, test: loadTestTab, log: loadLog, rem: loadRemote}[id];
+  if (f) f().catch(e => { if (state.devices.length) toast(e.message, true); });  // bez urządzeń nie ma czego zgłaszać
+}
+function renderDevs() {
+  const box = $('#devs'); box.innerHTML = '';
+  state.devices.forEach(d => {
+    const e = el('div', {className: 'dev' + (d.id === state.sel ? ' sel' : ''), title: (d.err || d.status) + ' | ' + d.address});
+    e.append(el('span', {className: 'dot ' + d.status}), d.name);
+    e.onclick = () => { state.sel = d.id; renderDevs(); showTab(state.tab); }; box.append(e);
+  });
+  const s = state.devices.find(d => d.id === state.sel);
+  if (s && s.channels && s.channels.length && state.chans.join('\n') !== s.channels.join('\n')) { state.chans = [...s.channels]; if (state.tab === 'msg') loadMsgs().catch(() => {}); }
+  $('#hstat').textContent = s && s.stats && s.stats.noise_floor != null ? t('szum {noise} dBm · odebrano {recv} · błędy {err}', {noise: s.stats.noise_floor, recv: s.stats.recv ?? '-', err: s.stats.recv_errors ?? '-'}) : '';
+  $('#msgfrom').textContent = s ? t('z: {name}', {name: s.name}) : '';
+  ['#rvia', '#nvia', '#cfgname', '#cvia'].forEach(i => $(i).textContent = s ? s.name : '');
+  const others = state.devices.filter(d => d.id !== state.sel);
+  ['#ccopyto', '#chcopyto'].forEach(i => { const sel = $(i), cur = sel.value; sel.innerHTML = ''; others.forEach(d => sel.append(el('option', {value: d.id, textContent: d.name}))); if (cur) sel.value = cur; });
+  if (state.tab === 'dev') renderDevTable();
+  updateCounter();
+}
+
+// ---------- wiadomości
+state.unread = {};
+const curKey = () => state.dm === null ? 'c' + state.chan : 'dm:' + state.dm.slice(0, 12);
+function badge(key) { const n = state.unread[key]; return n ? el('span', {className: 'ub', textContent: n}) : ''; }
+function updateUnreadNav() {
+  const total = Object.values(state.unread).reduce((a, b) => a + b, 0);
+  renderNav(); document.title = (total ? '(' + total + ') ' : '') + 'MeshCore PC';
+}
+function renderSide(peers) {
+  const box = $('#chlist'); box.innerHTML = '';
+  state.chans.forEach((n, i) => { if (!n) return; const e = el('div', {className: (state.dm === null && state.chan === i) ? 'on' : ''}, '# ' + n, badge('c' + i)); e.onclick = () => { state.chan = i; state.dm = null; loadMsgs(); }; box.append(e); });
+  (peers || []).forEach(p => { const e = el('div', {className: state.dm === p.peer ? 'on' : ''}, '✉ ' + (p.name || p.peer), badge('dm:' + p.peer.slice(0, 12))); e.onclick = () => { state.dm = p.peer; state.dmName = p.name; loadMsgs(); }; box.append(e); });
+}
+async function loadMsgs() {
+  updateCounter();
+  if (state.unread[curKey()]) { delete state.unread[curKey()]; updateUnreadNav(); }
+  const peers = await api('dm_peers').catch(() => []);
+  if (state.dm && !peers.find(p => p.peer === state.dm)) peers.unshift({peer: state.dm, name: state.dmName || state.dm});
+  renderSide(peers);
+  const rows = await api('messages', state.dm === null ? {kind:'chan', chan: state.chan} : {kind:'dm', peer: state.dm});
+  const box = $('#msgs'); box.innerHTML = ''; rows.forEach(m => box.append(msgEl(m))); box.scrollTop = box.scrollHeight;
+}
+function statusText(m) {
+  const i = m.info || {};
+  if (m.kind === 'dm') {
+    const att = i.attempt ? t('próba {n}/{max}', {n: i.attempt, max: i.max || 5}) : '';
+    if (m.status === 'sent') return [t('⏳ wysłano ({att}), czekam na ACK…', {att: att + (i.flood ? ', flood' : '')}), ''];
+    if (m.status === 'ack') return [t('✓ ACK (doręczone, {att}) po {s} s od pierwszej próby', {att, s: (i.rtt_ms / 1000).toFixed(1)}), 'good'];
+    if (m.status === 'noack') return [t('✗ brak ACK po {n}/{max} próbach', {n: i.attempt || 5, max: i.max || 5}) + (i.err ? ' (' + i.err + ')' : ''), 'bad'];
+    return null;
+  }
+  if (m.status === 'sent') return [t('⏳ wysłano, nasłuchuję powtórzeń…'), ''];
+  if (m.status === 'noecho') return [t('✗ nie słyszałem żadnego powtórzenia (brak repeaterów w zasięgu lub brak echa)'), 'bad'];
+  if (m.status === 'heard') {
+    const f = i.first_hop || [], o = i.further || [];
+    return [t('📡 powtórzyło bezpośrednio ({n}): {list}', {n: f.length, list: f.map(x => x.name !== '?' ? x.name : x.hash).join(', ') || '-'}) +
+      (o.length ? ' · ' + t('dalej jeszcze {n}', {n: o.length}) : '') + ' · ' + t('ech: {n}', {n: i.echoes}) + (i.best_snr != null ? ` · SNR ${i.best_snr}` : ''), f.length ? 'good' : ''];
+  }
+  return null;
+}
+function applyStatus(node, m) {
+  let s = node.querySelector('.st'); const st = statusText(m);
+  if (!st) { if (s) s.remove(); return; }
+  if (!s) { s = el('div', {className: 'st'}); node.append(s); }
+  s.textContent = st[0]; s.className = 'st ' + st[1];
+  if (m.kind === 'chan' && m.info && m.info.hash8) s.append(' ', linkEl(meshUrl(m.info.hash8), '🔍 Letsmesh', t('Pakiet {hash} (hash policzony lokalnie)', {hash: m.info.hash8})));
+  if (m.kind === 'dm' && m.status === 'noack' && !node.querySelector('.rt')) {
+    const b = el('button', {className: 'b s rt', textContent: t('Ponów (flood)'), style: 'margin-left:8px'});
+    b.onclick = () => act(b, async () => { await api('msg_retry', {device: curDev().id, id: m.id}); toast(t('Wysłano ponownie')); }); s.append(b);
+  }
+}
+// ---------- analizatory (litescope, letsmesh)
+const LITE = 'https://litescope.riko.dev/nodes/', MESH = 'https://analyzer.letsmesh.net/packets?';
+const liteUrl = key => LITE + key;
+const meshUrl = h => { h = String(h).trim(); return /^[0-9a-fA-F]{16}$/.test(h) ? MESH + 'packet_hash=' + h.toUpperCase() : MESH + 'packet_id=' + encodeURIComponent(h); };
+const linkEl = (url, text, title) => el('a', {href: url, target: '_blank', rel: 'noopener noreferrer', className: 'b s', textContent: text, title: title || url});
+function safeAnalyzerUrl(t) { try { const u = new URL(t.trim()); return (u.protocol === 'https:' && ['litescope.riko.dev', 'analyzer.letsmesh.net'].includes(u.hostname)) ? u.href : null; } catch (e) { return null; } }
+async function openLinks() {
+  const nodes = []; state.devices.forEach(d => { if (d.pubkey_full) nodes.push([t('{name} (moje urządzenie)', {name: d.name}), d.pubkey_full]); });
+  try { (await api('contacts', {device: curDev().id})).forEach(c => nodes.push([`${c.name} (${typeName(c.type)})`, c.key])); } catch (e) {}
+  const seen = new Set(), uniq = nodes.filter(n => !seen.has(n[1] + n[0]) && seen.add(n[1] + n[0]));
+  const sel = el('select'); uniq.forEach(([n, k]) => sel.append(el('option', {value: k, textContent: n})));
+  const openNode = el('button', {className: 'b', textContent: t('Otwórz węzeł w Litescope')}); openNode.onclick = () => { if (sel.value) window.open(liteUrl(sel.value), '_blank', 'noopener'); };
+  const inp = el('input', {placeholder: t('hash pakietu (16 znaków), packet_id albo cały link')});
+  const openPkt = el('button', {className: 'b', textContent: t('Otwórz pakiet w Letsmesh')});
+  openPkt.onclick = () => { const v = inp.value.trim(); if (!v) return; const direct = safeAnalyzerUrl(v); window.open(direct || meshUrl(v), '_blank', 'noopener'); };
+  openModal(t('Analizatory'), el('div', {className: 'mute', textContent: t('Litescope: strona węzła po kluczu publicznym.')}), sel, openNode,
+    el('hr'), el('div', {className: 'mute', textContent: t('Letsmesh: pakiet po hashu lub packet_id. Dozwolone tylko litescope.riko.dev i analyzer.letsmesh.net.')}), inp, openPkt);
+}
+const myNames = () => state.devices.map(d => d.node_name).filter(Boolean);
+function msgEl(m) {
+  const mention = m.direction === 'in' && myNames().some(n => m.text.includes('@[' + n + ']'));
+  const e = el('div', {className: 'm' + (m.direction === 'out' ? ' out' : '') + (mention ? ' mention' : ''), id: 'm' + m.id});
+  const dn = id => (state.devices.find(d => d.id === id) || {}).name || id;
+  const devs = (m.devices || '').split(',').filter(Boolean);
+  const via = m.via ? dn(m.via) : null, others = devs.filter(x => x !== m.via).map(dn);
+  let who = m.sender || '';
+  if (m.kind === 'dm') who = m.direction === 'out' ? t('Ja') + (via ? ' (' + via + ')' : '') + ' → ' + (m.peer_name || m.peer) : (m.peer_name || m.sender || m.peer) + ' → ' + t('ja');
+  else if (m.direction === 'out') who = t('Ja') + (via ? ' (' + via + ')' : '') + ' → #' + (state.chans[m.chan] ?? m.chan);
+  const dev = m.direction === 'out' ? (others.length ? t('słyszał też: {list}', {list: others.join(', ')}) : '') : (devs.length ? t('odebrano: {list}', {list: devs.map(dn).join(', ')}) : '');
+  const meta = [who, fmtH(m.ts), m.hops != null && m.direction === 'in' ? m.hops + ' hop' : '', m.snr != null ? 'SNR ' + m.snr : '', dev, mention ? t('↩ do Ciebie') : ''].filter(Boolean).join(' · ');
+  e.append(el('small', {textContent: meta}), m.text);
+  if (m.direction === 'out') applyStatus(e, m);
+  return e;
+}
+// limit tekstu jest w bajtach UTF-8: DM 158 (2 B rezerwy na próby 5+), kanał 160 minus "nazwa: "
+const byteLen = s => new TextEncoder().encode(s).length;
+function msgLimit() {
+  if (state.dm !== null) return 158;
+  const d = state.devices.find(x => x.id === state.sel);
+  return 160 - byteLen(((d && (d.node_name || d.name)) || '') + ': ');
+}
+const graphemes = s => window.Intl && Intl.Segmenter ? Array.from(new Intl.Segmenter().segment(s), x => x.segment) : Array.from(s);
+function updateCounter() {
+  const max = msgLimit(), left = max - byteLen($('#msgtext').value), c = $('#msgleft');
+  c.textContent = left >= 0 ? t('zostało {left} z {max} B', {left, max}) : t('za długa o {over} B (limit {max} B)', {over: -left, max});
+  c.style.color = left < 0 ? 'var(--bad)' : '';
+}
+function limitInput(e) {
+  const i = $('#msgtext');
+  if (!(e && e.isComposing)) {
+    const max = msgLimit(), pos = i.selectionStart ?? i.value.length;
+    const head = graphemes(i.value.slice(0, pos)), tail = i.value.slice(pos);
+    if (byteLen(i.value) > max) {  // obcinamy to, co właśnie wpisano/wklejono (przed kursorem), reszta zostaje
+      while (head.length && byteLen(head.join('') + tail) > max) head.pop();
+      let v = head.join('') + tail; const at = head.join('').length;
+      if (byteLen(v) > max) { const g = graphemes(v); while (g.length && byteLen(g.join('')) > max) g.pop(); v = g.join(''); }
+      i.value = v; i.setSelectionRange(Math.min(at, v.length), Math.min(at, v.length));
+    }
+  }
+  updateCounter();
+}
+async function sendMsg() {
+  const text = $('#msgtext').value.trim(); if (!text) return;
+  const d = curDev();
+  if (byteLen(text) > msgLimit()) throw new Error(t('wiadomość za długa o {over} B', {over: byteLen(text) - msgLimit()}));
+  await (state.dm === null ? api('send_chan', {device: d.id, chan: state.chan, text}) : api('send_dm', {device: d.id, peer: state.dm, text}));
+  $('#msgtext').value = ''; updateCounter();
+}
+
+// ---------- kontakty
+async function loadContacts() {
+  const d = curDev(); const list = await api('contacts', {device: d.id}); state.contacts = list;
+  const q = $('#cfilter').value.toLowerCase(), ty = $('#ctype').value, fav = $('#cfav').checked;
+  const rows = list.filter(c => (!q || (c.name||'').toLowerCase().includes(q)) && (!ty || String(c.type) === ty) && (!fav || c.fav)).sort((a, b) => (b.fav - a.fav) || ((b.last_advert||0) - (a.last_advert||0)));
+  $('#ccount').textContent = t('{n} z {total}', {n: rows.length, total: list.length});
+  const tb = $('#ctab'); tb.innerHTML = '';
+  rows.forEach(c => {
+    const star = el('span', {textContent: c.fav ? '★' : '☆', style: 'cursor:pointer;font-size:16px'});
+    star.onclick = () => act(star, async () => { await api('contact_fav', {device: d.id, key: c.key, fav: !c.fav}); loadContacts(); });
+    const del = el('button', {className: 'b d s', textContent: t('Usuń')});
+    del.onclick = () => { if (confirm(t('Usunąć kontakt {name}?', {name: c.name}))) act(del, async () => { await api('contact_remove', {device: d.id, key: c.key}); loadContacts(); }); };
+    const dm = el('button', {className: 'b s', textContent: t('Napisz')});
+    dm.onclick = () => { state.dm = c.key.slice(0,12); state.dmName = c.name; showTab('msg'); };
+    const net = el('button', {className: 'b s', textContent: t('Ping/trasa')});
+    net.onclick = () => { state.netTarget = c.key; showTab('net'); };
+    const qr = el('button', {className: 'b s', textContent: 'QR'});
+    qr.onclick = () => act(qr, async () => showQR(await api('contact_uri', {device: d.id, key: c.key})));
+    const rad = el('button', {className: 'b s', textContent: t('Wyślij radiem')});
+    rad.title = t('Rozgłasza ten kontakt do sąsiadów (zero-hop)');
+    rad.onclick = () => act(rad, async () => { await api('contact_share_radio', {device: d.id, key: c.key}); toast(t('Kontakt {name} wysłany radiem', {name: c.name}) + ' ' + new Date().toLocaleTimeString(I18N.locale())); });
+    tb.append(el('tr', {}, el('td', {}, star), el('td', {textContent: c.name}), el('td', {textContent: typeName(c.type)}),
+      el('td', {textContent: c.last_advert ? fmtT(c.last_advert) : '-'}), el('td', {textContent: c.dist != null ? c.dist.toFixed(1) + ' km / ' + Math.round(c.az) + '°' : '-'}),
+      el('td', {textContent: c.path < 0 ? 'flood' : c.path + ' hop'}), el('td', {}, dm, ' ', net, ' ', qr, ' ', rad, ' ', linkEl(liteUrl(c.key), 'Litescope'), ' ', del)));
+  });
+  loadPending().catch(() => {});
+}
+async function loadPending() {
+  const d = curDev(); const list = await api('pending_list', {device: d.id}); const tb = $('#cpend'); tb.innerHTML = '';
+  $('#cpendinfo').textContent = list.length ? '' : t('Brak oczekujących. Pojawiają się tu nowo usłyszane węzły, gdy urządzenie ma włączone ręczne dodawanie kontaktów (Urządzenia → Ręczne dodawanie).');
+  list.forEach(c => { const add = el('button', {className: 'b s', textContent: t('Dodaj')}); add.onclick = () => act(add, async () => { await api('pending_add', {device: d.id, key: c.key}); toast(t('Dodano {name}', {name: c.name})); loadContacts(); });
+    tb.append(el('tr', {}, el('td', {textContent: c.name}), el('td', {textContent: typeName(c.type)}), el('td', {textContent: c.dist != null ? c.dist.toFixed(1) + ' km' : '-'}), el('td', {}, add))); });
+}
+// okno modalne, QR
+let camStream = null;
+function closeModal() { if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; } $('#modal').hidden = true; $('#mbody').innerHTML = ''; }
+function openModal(title, ...nodes) { $('#mtitle').textContent = title; const b = $('#mbody'); b.innerHTML = ''; nodes.forEach(n => b.append(n)); $('#modal').hidden = false; }
+function showQR(r) {
+  const holder = el('div'); holder.innerHTML = r.svg;
+  const ta = el('textarea', {rows: 4, value: r.uri, readOnly: true});
+  const cp = el('button', {className: 'b s', textContent: t('Kopiuj link')}); cp.onclick = () => navigator.clipboard.writeText(r.uri).then(() => toast(t('Skopiowano link')), () => { ta.select(); toast(t('Zaznaczone, skopiuj Ctrl+C')); });
+  openModal('QR: ' + (r.name || ''), holder, el('div', {className: 'mute', textContent: t('Zeskanuj w aplikacji MeshCore (Dodaj kontakt → QR) albo wklej link na innym urządzeniu.')}), ta, cp);
+}
+async function decodeQr(source) {
+  if (!('BarcodeDetector' in window)) throw new Error(t('Ta przeglądarka nie odczytuje QR (brak BarcodeDetector). Wklej link tekstem.'));
+  const det = new BarcodeDetector({formats: ['qr_code']}); const r = await det.detect(source);
+  if (!r.length) throw new Error(t('Nie znaleziono kodu QR')); return r[0].rawValue;
+}
+async function importText(text) {
+  const r = await api('contact_import', {device: curDev().id, text}); toast(t('Kontakt dodany (kontaktów: {n})', {n: r.contacts})); $('#cimp').value = ''; loadContacts();
+}
+async function scanCamera() {
+  const v = el('video', {autoplay: true, playsInline: true, muted: true}); const st = el('div', {className: 'mute', textContent: t('Skieruj aparat na kod QR…')});
+  openModal(t('Skanuj QR aparatem'), v, st);
+  camStream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}}); v.srcObject = camStream;
+  const det = new BarcodeDetector({formats: ['qr_code']});
+  const loop = async () => { if (!camStream) return; try { const r = await det.detect(v); if (r.length) { const raw = r[0].rawValue; closeModal(); $('#cimp').value = raw; await importText(raw); return; } } catch (e) {} setTimeout(loop, 300); };
+  v.onloadedmetadata = loop;
+}
+
+// ---------- urządzenia
+function renderDevTable() {
+  const tb = $('#devtab'); tb.innerHTML = '';
+  state.devices.forEach(d => {
+    const name = el('input', {value: d.name, size: 14}); name.onchange = () => api('device_update', {device: d.id, name: name.value}).catch(e => toast(e.message, true));
+    const ten = el('button', {className: 'b s', textContent: d.enabled ? t('Wyłącz') : t('Włącz')}); ten.onclick = () => act(ten, () => api('device_update', {device: d.id, enabled: !d.enabled}));
+    const pick = el('button', {className: 'b s', textContent: t('Wybierz')}); pick.onclick = () => { state.sel = d.id; renderDevs(); loadDevTab(); };
+    const del = el('button', {className: 'b d s', textContent: t('Usuń z listy')}); del.onclick = () => { if (confirm(t('Usunąć {name} z aplikacji? (urządzenie nie jest kasowane)', {name: d.name}))) act(del, () => api('device_remove', {device: d.id})); };
+    tb.append(el('tr', {}, el('td', {}, name), el('td', {textContent: d.address}), el('td', {textContent: d.status + (d.err ? ' — ' + d.err : '')}),
+      el('td', {textContent: (d.node_name || '-') + (d.pubkey ? ' · ' + d.pubkey.slice(0, 8) : '')}), el('td', {}, pick, ' ', ten, ' ', del)));
+  });
+}
+async function scan() {
+  const rows = await api('devices_scan', {timeout: 7}); const tb = $('#scantab'); tb.innerHTML = '';
+  if (!rows.length) tb.append(el('tr', {}, el('td', {colSpan: 4, textContent: t('Nic nie znaleziono (urządzenia połączone z innym klientem nie są widoczne).')})));
+  rows.forEach(r => {
+    const add = el('button', {className: 'b s', textContent: r.known ? t('Na liście') : t('Dodaj'), disabled: !!r.known});
+    add.onclick = () => act(add, async () => { await api('device_add', {address: r.address, name: r.name.replace('MeshCore-', '').slice(0, 24)}); toast(t('Dodano {name}', {name: r.name})); });
+    const pair = el('button', {className: 'b s', textContent: t('Paruj (PIN)')});
+    pair.onclick = () => act(pair, async () => { const pin = $('#pairpin').value.trim(); if (!pin) throw new Error(t('wpisz PIN z ekranu urządzenia')); await api('device_pair', {address: r.address, pin}); toast(t('Sparowano {name}', {name: r.name})); });
+    tb.append(el('tr', {}, el('td', {textContent: r.name}), el('td', {textContent: r.address}), el('td', {textContent: r.rssi + ' dBm'}), el('td', {}, pair, ' ', add)));
+  });
+}
+let cfgOrig = {}, varsOrig = {};
+async function loadDevTab() { renderDevTable(); if (!state.devices.length) return loadBackups(); await Promise.all([loadSettings().catch(e => toast(e.message, true)), loadBackups()]); }
+async function loadSettings() {
+  const d = curDev(); const s = await api('settings_get', {device: d.id}); state.cfg = s; const si = s.self || {};
+  const di = s.device_info || {};
+  $('#devinfo').textContent = [di.model && 'model: ' + di.model, di.ver && 'firmware: ' + di.ver, di.fw_build && 'build: ' + di.fw_build, t('klucz: {key}', {key: s.pubkey || ''})].filter(Boolean).join(' · ');
+  cfgOrig = {name: si.name, f: si.radio_freq, bw: si.radio_bw, sf: si.radio_sf, cr: si.radio_cr, tx: si.tx_power, scope: (s.scope && s.scope.scope_name) || '', ph: s.path_hash_mode,
+    auto: s.autoadd && s.autoadd.config, manual: si.manual_add_contacts ? 1 : 0, multi: si.multi_acks, locpol: si.adv_loc_policy, lat: si.adv_lat, lon: si.adv_lon};
+  const set = (id, v) => { $(id).value = v ?? ''; };
+  set('#s_name', cfgOrig.name); set('#s_f', cfgOrig.f); set('#s_bw', cfgOrig.bw); set('#s_sf', cfgOrig.sf); set('#s_cr', cfgOrig.cr); set('#s_tx', cfgOrig.tx);
+  set('#s_scope', cfgOrig.scope); set('#s_ph', cfgOrig.ph); set('#s_auto', cfgOrig.auto); set('#s_manual', cfgOrig.manual); set('#s_multi', cfgOrig.multi);
+  set('#s_locpol', cfgOrig.locpol); set('#s_lat', cfgOrig.lat); set('#s_lon', cfgOrig.lon);
+  state.chans = s.channels.map(c => c.name || '');
+  // zmienne
+  varsOrig = {}; const vb = $('#vars'); vb.innerHTML = '';
+  Object.entries(s.custom_vars || {}).forEach(([k, v]) => { varsOrig[k] = String(v); const i = el('input', {value: v, id: 'var_' + k}); vb.append(el('label', {textContent: k}, i)); });
+  if (!Object.keys(varsOrig).length) vb.append(el('span', {className: 'mute', textContent: t('Brak zmiennych (urządzenie ich nie udostępnia).')}));
+  // kanały
+  const tb = $('#chtab'); tb.innerHTML = '';
+  s.channels.forEach(c => {
+    const nm = el('input', {size: 14, value: c.name}), key = el('input', {size: 34, placeholder: c.name ? t('bez zmiany') : '', id: 'chk' + c.idx});
+    const save = el('button', {className: 'b s', textContent: t('Zapisz')}); save.onclick = () => act(save, async () => { await api('channel_set', {device: d.id, idx: c.idx, name: nm.value, key: key.value}); toast(t('Kanał zapisany')); loadSettings(); });
+    const clr = el('button', {className: 'b d s', textContent: t('Usuń')}); clr.onclick = () => { if (confirm(t('Usunąć kanał {idx}?', {idx: c.idx}))) act(clr, async () => { await api('channel_set', {device: d.id, idx: c.idx, name: ''}); loadSettings(); }); };
+    tb.append(el('tr', {}, el('td', {textContent: c.idx}), el('td', {textContent: c.name || '—'}), el('td', {textContent: c.name ? (c.hashtag_ok ? t('z nazwy (#)') : c.secret) : ''}), el('td', {}, nm), el('td', {}, key), el('td', {}, save, ' ', clr)));
+  });
+}
+async function saveSettings() {
+  const d = curDev(), o = cfgOrig, v = id => $(id).value, S = {};
+  if (v('#s_name') !== o.name) S.name = v('#s_name');
+  if (+v('#s_f') !== o.f || +v('#s_bw') !== o.bw || +v('#s_sf') !== o.sf || +v('#s_cr') !== o.cr) S.radio = [v('#s_f'), v('#s_bw'), v('#s_sf'), v('#s_cr')];
+  if (+v('#s_tx') !== o.tx) S.tx = v('#s_tx'); if (v('#s_scope') !== o.scope) S.scope = v('#s_scope');
+  if (+v('#s_ph') !== +o.ph) S.path_hash_mode = v('#s_ph'); if (+v('#s_auto') !== +o.auto) S.autoadd = v('#s_auto');
+  if (+v('#s_manual') !== o.manual) S.manual_add = +v('#s_manual') === 1; if (+v('#s_multi') !== +o.multi) S.multi_acks = v('#s_multi');
+  if (+v('#s_locpol') !== +o.locpol) S.adv_loc_policy = v('#s_locpol');
+  if (+v('#s_lat') !== +o.lat || +v('#s_lon') !== +o.lon) S.coords = [v('#s_lat'), v('#s_lon')];
+  const cv = {}; Object.keys(varsOrig).forEach(k => { const x = $('#var_' + k); if (x && x.value !== varsOrig[k]) cv[k] = x.value; }); if (Object.keys(cv).length) S.custom_vars = cv;
+  if (!Object.keys(S).length) return toast(t('Nic nie zmieniono'));
+  const r = await api('settings_set', {device: d.id, settings: S});
+  $('#setres').textContent = t('Zapisano: {list}', {list: r.applied.join(', ') || '-'}) + (r.failed.length ? ' · ' + t('błędy: {list}', {list: r.failed.join(', ')}) : ''); loadSettings();
+}
+async function loadBackups() {
+  const rows = await api('backup_list'); const tb = $('#bktab'); tb.innerHTML = '';
+  rows.forEach(b => {
+    const rs = el('button', {className: 'b s', textContent: t('Przywróć')}); rs.onclick = () => {
+      if (b.kind === 'repeater') return toast(t('To kopia repeatera (tylko odczyt konfiguracji); przywracanie zrób komendami set na karcie Repeatery.'), true);
+      const what = {settings: $('#rs_set').checked, channels: $('#rs_ch').checked, contacts: $('#rs_con').checked, only_fav: $('#rs_fav').checked, key: $('#rs_key').checked};
+      if (confirm(t('Przywrócić kopię {file} na {name}?', {file: b.file, name: curDev().name}) + '\n' + JSON.stringify(what))) act(rs, async () => { const r = await api('backup_restore', {device: curDev().id, file: b.file, what}); alert(r.log.join('\n') || t('Nic nie zrobiono')); loadSettings(); }); };
+    const dl = el('button', {className: 'b d s', textContent: t('Usuń')}); dl.onclick = () => { if (confirm(t('Usunąć plik kopii?'))) act(dl, async () => { await api('backup_delete', {file: b.file}); loadBackups(); }); };
+    tb.append(el('tr', {}, el('td', {textContent: b.file}), el('td', {textContent: b.created}), el('td', {textContent: b.device + (b.kind === 'repeater' ? ' (repeater)' : '')}), el('td', {textContent: b.contacts}), el('td', {textContent: b.has_key ? t('TAK') : '-'}), el('td', {}, rs, ' ', dl)));
+  });
+}
+
+// ---------- repeatery
+function out(h) { const b = $('#rout'); b.innerHTML = ''; b.append(h); }
+function kv(obj, labels) { const g = el('div', {className: 'kv'}); Object.entries(obj).forEach(([k, v]) => g.append(el('div', {}, el('b', {textContent: String(v)}), el('span', {textContent: labels[k] ? t(labels[k]) : k})))); return g; }
+const RL = {bat:'bateria [mV]', noise_floor:'szum [dBm]', last_rssi:'ostatni RSSI', last_snr:'ostatni SNR', nb_recv:'odebrane (poprawne)', nb_sent:'wysłane', uptime:'uptime [s]', recv_errors:'błędy CRC', sent_flood:'wysłane flood', recv_flood:'odebrane flood', flood_dups:'duplikaty flood', tx_queue_len:'kolejka TX', airtime:'czas nadawania [s]', rx_airtime:'czas odbioru [s]', pubkey_pre:'klucz (początek)', sent_direct:'wysłane direct', recv_direct:'odebrane direct', direct_dups:'duplikaty direct', full_evts:'przepełnienia kolejki'};
+const ago = s => s == null ? '' : s < 90 ? t('{n} s temu', {n: s}) : s < 5400 ? t('{n} min temu', {n: Math.round(s / 60)}) : s < 172800 ? t('{n} h temu', {n: (s / 3600).toFixed(1)}) : t('{n} dni temu', {n: (s / 86400).toFixed(1)});
+const rkey = () => $('#rsel').value;
+async function loadRptTab() {
+  const d = curDev(); const list = await api('rpt_list', {device: d.id}); const sel = $('#rsel'), cur = sel.value; sel.innerHTML = '';
+  list.forEach(r => { const o = el('option', {value: r.key, textContent: `${r.name} (${r.type === 3 ? 'room' : 'rpt'}${r.dist != null ? ', ' + r.dist.toFixed(1) + ' km' : ''})`});
+    o.dataset.poll = r.poll_min; sel.append(o); });  // dataset jest tylko do odczytu, nie można go przypisać przez el()
+  if (cur) sel.value = cur; if (!sel.value && sel.options.length) sel.selectedIndex = 0; onRptSel();
+  loadCharts();
+}
+function onRptSel() {
+  const o = $('#rsel').selectedOptions[0]; $('#rpoll').value = o ? (o.dataset.poll || '0') : '0';
+  const box = $('#rlinks'); box.innerHTML = ''; if (o && o.value) box.append(linkEl(liteUrl(o.value), t('Litescope tego repeatera')));
+}
+async function rptStatus() {
+  const r = await api('rpt_status', {device: curDev().id, key: rkey()}); const tot = r.nb_recv + r.recv_errors;
+  const box = el('div'); box.append(kv(r, RL)); box.append(el('p', {textContent: t('Błędy CRC: {p}% wszystkich odebranych ramek · uptime {h} h', {p: (100 * r.recv_errors / tot).toFixed(1), h: (r.uptime / 3600).toFixed(1)})})); out(box);
+}
+async function rptNeigh() {
+  const r = await api('rpt_neighbours', {device: curDev().id, key: rkey()}); const list = r.neighbours || [];
+  const tbl = el('table'); tbl.append(el('tr', {}, el('th', {textContent: t('Węzeł')}), el('th', {textContent: t('Nazwa')}), el('th', {textContent: 'SNR'}), el('th', {textContent: t('Ostatnio słyszany')})));
+  list.forEach(n => tbl.append(el('tr', {}, el('td', {textContent: n.pubkey}), el('td', {textContent: (n.names || []).join(' / ')}), el('td', {textContent: n.snr}), el('td', {textContent: ago(n.secs_ago)}))));
+  out(list.length ? tbl : el('p', {textContent: t('Lista sąsiadów jest pusta (żaden węzeł nie jest słyszany bezpośrednio, zero-hop).')}));
+}
+async function rptCfg() {
+  toast(t('Odczyt konfiguracji (ok. 1–3 min)…')); const r = await api('rpt_config_read', {device: curDev().id, key: rkey()});
+  const tbl = el('table'); Object.entries(r.values).forEach(([k, v]) => tbl.append(el('tr', {}, el('td', {textContent: k}), el('td', {textContent: v == null ? t('(brak odpowiedzi)') : v}))));
+  const box = el('div'); box.append(el('p', {textContent: t('Zapisano kopię: {file}', {file: r.file})}), tbl); out(box);
+}
+function drawLine(cv, series, opts={}) {
+  const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, H); const css = getComputedStyle(document.documentElement);
+  const all = series.flatMap(s => s.pts); if (!all.length) { g.fillStyle = css.getPropertyValue('--mute'); g.fillText(t('brak danych (próbki zbierane co 5 min)'), 10, 20); return; }
+  const x0 = Math.min(...all.map(p => p[0])), x1 = Math.max(...all.map(p => p[0])) || x0 + 1;
+  let y0 = Math.min(...all.map(p => p[1])), y1 = Math.max(...all.map(p => p[1])); if (opts.min != null) y0 = Math.min(y0, opts.min); if (opts.max != null) y1 = Math.max(y1, opts.max); if (y1 === y0) y1 = y0 + 1;
+  const pad = 36, px = x => pad + (x - x0) / (x1 - x0 || 1) * (W - pad - 6), py = y => H - 16 - (y - y0) / (y1 - y0) * (H - 24);
+  g.strokeStyle = css.getPropertyValue('--line'); g.fillStyle = css.getPropertyValue('--mute'); g.font = '11px sans-serif';
+  for (let i = 0; i <= 3; i++) { const y = y0 + (y1 - y0) * i / 3, yy = py(y); g.beginPath(); g.moveTo(pad, yy); g.lineTo(W - 6, yy); g.stroke(); g.fillText(Math.round(y * 10) / 10, 2, yy + 4); }
+  g.fillText(fmtH(x0), pad, H - 2); g.fillText(fmtH(x1), W - 44, H - 2);
+  series.forEach(s => { g.strokeStyle = g.fillStyle = s.color; g.lineWidth = 1.6; g.beginPath();
+    const gap = i => i <= 0 || i >= s.pts.length || s.pts[i][0] - s.pts[i-1][0] > 3600;  // przerwa w zbieraniu: nie łączymy linią
+    s.pts.forEach((p, i) => gap(i) ? g.moveTo(px(p[0]), py(p[1])) : g.lineTo(px(p[0]), py(p[1]))); g.stroke();
+    s.pts.forEach((p, i) => { if (gap(i) && gap(i + 1)) g.fillRect(px(p[0]) - 2, py(p[1]) - 2, 4, 4); }); });
+}
+const COL = ['#1f6feb', '#e5534b', '#2da44e', '#bf8700', '#8250df', '#0aa', '#d6336c'];
+async function loadCharts() {
+  const s = await api('samples', {hours: +$('#rhours').value}); const rows = s.rows, ids = [...new Set(rows.map(r => r.device))];
+  $('#legend').innerHTML = ''; ids.forEach((id, i) => $('#legend').append(el('span', {textContent: '■ ' + (s.names[id] || id), style: 'color:' + COL[i % COL.length]})));
+  const per = id => rows.filter(r => r.device === id);
+  drawLine($('#ch_noise'), ids.map((id, i) => ({color: COL[i % COL.length], pts: per(id).filter(r => r.noise != null).map(r => [r.ts, r.noise])})));
+  // próbki bliższe niż 2 min łączymy (inaczej dzielenie przez sekundy daje fałszywe piki)
+  const diffs = id => { const a = per(id), o = []; let b = a[0]; for (let i = 1; i < a.length; i++) { const dr = a[i].recv - b.recv, de = a[i].errors - b.errors, dt = a[i].ts - b.ts; if (dr < 0 || de < 0) { b = a[i]; continue; } if (dt < 120) continue; o.push({ts: a[i].ts, dr, de, dt}); b = a[i]; } return o; };
+  drawLine($('#ch_err'), ids.map((id, i) => ({color: COL[i % COL.length], pts: diffs(id).filter(x => x.dr + x.de > 0).map(x => [x.ts, 100 * x.de / (x.dr + x.de)])})), {min: 0, max: 100});
+  drawLine($('#ch_rate'), ids.map((id, i) => ({color: COL[i % COL.length], pts: diffs(id).map(x => [x.ts, x.dr * 3600 / x.dt])})), {min: 0});
+}
+
+// ---------- trasy i ping
+async function loadNetTab() {
+  const d = curDev(); const list = await api('contacts', {device: d.id}); state.contacts = list;
+  const sort = [...list].sort((a, b) => (b.fav - a.fav) || (a.name || '').localeCompare(b.name || ''));
+  const tg = $('#ntarget'), cur = state.netTarget || tg.value; tg.innerHTML = '';
+  sort.forEach(c => tg.append(el('option', {value: c.key, textContent: `${c.fav ? '★ ' : ''}${c.name} (${typeName(c.type)})`}))); if (cur) tg.value = cur;
+  const h = $('#hopsel'); h.innerHTML = ''; list.filter(c => c.type === 2).sort((a, b) => (a.dist ?? 1e9) - (b.dist ?? 1e9)).forEach(c => h.append(el('option', {value: c.key, textContent: `${c.name}${c.dist != null ? ' (' + c.dist.toFixed(1) + ' km)' : ''}`})));
+  renderHops();
+}
+function renderHops() { $('#hoplist').textContent = state.hops.length ? t('Trasa: {route}', {route: state.hops.map(k => (state.contacts.find(c => c.key === k) || {}).name || k.slice(0, 6)).join(' → ')}) : t('Dodaj repeatery w kolejności, którą chcesz sprawdzić.'); }
+function pathTable(path) {
+  const tbl = el('table'); tbl.append(el('tr', {}, el('th', {textContent: 'Hop'}), el('th', {textContent: t('Skrót')}), el('th', {textContent: t('Węzeł')}), el('th', {textContent: 'SNR'})));
+  path.forEach((h, i) => tbl.append(el('tr', {}, el('td', {textContent: i + 1}), el('td', {textContent: h.hash}), el('td', {textContent: hopName(h)}), el('td', {textContent: h.snr ?? ''})))); return tbl;
+}
+async function doPing() {
+  const r = await api('ping', {device: curDev().id, key: $('#ntarget').value, count: +$('#ncount').value});
+  const box = el('div'); box.append(el('p', {textContent: t('{name}: wysłano {sent}, odpowiedzi {received}', r) + (r.avg != null ? t(', czas min/śr/maks {min}/{avg}/{max} ms (metoda: {method})', r) : ' — ' + t('brak odpowiedzi')), className: r.received ? 'okc' : 'err'}));
+  box.append(el('pre', {textContent: r.tries.map((x, i) => `#${i + 1}: ` + (x.ok ? x.rtt_ms + ' ms' : t('brak odpowiedzi') + (x.err ? ' (' + x.err + ')' : ''))).join('\n')})); $('#nout').innerHTML = ''; $('#nout').append(box);
+}
+async function doDisc() {
+  const r = await api('path_discovery', {device: curDev().id, key: $('#ntarget').value}); const box = el('div');
+  ['out_path_resolved', 'in_path_resolved'].forEach(k => { if (r[k] && r[k].length) { box.append(el('p', {textContent: k === 'out_path_resolved' ? t('Trasa tam:') : t('Trasa z powrotem:')})); box.append(pathTable(r[k])); } });
+  box.append(el('pre', {textContent: JSON.stringify(r.raw, null, 1)})); $('#nout').innerHTML = ''; $('#nout').append(box);
+}
+async function doDetails() {
+  const c = await api('contact_raw', {device: curDev().id, key: $('#ntarget').value}); const box = el('div');
+  box.append(el('p', {textContent: t('Zapisana trasa: {path}', {path: c.out_path_len < 0 ? t('flood (brak zapisanej trasy)') : c.out_path_len + ' hop'})}));
+  if (c.path_resolved && c.path_resolved.length) box.append(pathTable(c.path_resolved)); $('#nout').innerHTML = ''; $('#nout').append(box);
+}
+async function doTrace() {
+  if (!state.hops.length) throw new Error(t('dodaj przynajmniej jeden repeater'));
+  const r = await api('trace', {device: curDev().id, hops: state.hops, hash_bytes: +$('#hopsize').value}); const box = el('div');
+  box.append(el('p', {textContent: t('Trace zakończony, hopów w odpowiedzi: {n}', {n: r.path.length}), className: 'okc'})); box.append(pathTable(r.path)); $('#tout').innerHTML = ''; $('#tout').append(box);
+}
+
+// ---------- testy
+async function loadTestTab() {
+  const d = curDev(); const list = (await api('rpt_list', {device: d.id})); const s = $('#t_rptsel'); s.innerHTML = '';
+  list.forEach(r => s.append(el('option', {value: r.key, textContent: r.name}))); await loadTests();
+}
+async function runTest() {
+  const d = curDev(); $('#t_log').textContent = 'Start...';
+  await api('run_test', {device: d.id, text: $('#t_text').value, listen: +$('#t_listen').value || 90, rpt_key: $('#t_rptsel').value || null, steps: {adv_rpt: $('#t_rpt').checked, adv_self: $('#t_self').checked}});
+}
+function showTestLog(m) { $('#t_log').textContent = m.log.map(l => `[${l.t}] ${l.s}`).join('\n') + (m.done ? '\n' + t('— koniec —') : '\n...'); if (m.done) loadTests(); }
+async function loadTests() {
+  const rows = await api('tests'); const tb = $('#t_hist'); tb.innerHTML = '';
+  rows.forEach(x => { const r = x.result || {};
+    tb.append(el('tr', {}, el('td', {textContent: fmtT(x.ts)}), el('td', {textContent: x.device}), el('td', {textContent: x.text}),
+      el('td', {textContent: r.error ? t('błąd: {why}', {why: r.error}) : (r.bot_reply || t('BRAK')), className: r.bot_reply ? 'okc' : 'err'}),
+      el('td', {textContent: (r.route_names && r.route_names.length ? r.route_names.join(' > ') : r.route) || '-'}), el('td', {textContent: r.listened ?? '-'}))); });
+}
+
+// ---------- dostęp zdalny
+let remTimer = null;
+async function loadRemote() {
+  const s = await api('remote_status');
+  $('#rstate').textContent = s.active ? t('🟢 Dostęp zdalny WŁĄCZONY') + (s.sessions ? ' ' + t('(sesje zdalne: {n})', {n: s.sessions}) : '') : t('⚪ Dostęp zdalny wyłączony');
+  const u = $('#rurl'); u.innerHTML = ''; $('#rqr').innerHTML = '';
+  if (s.active && s.url) { u.append(t('Adres:') + ' ', el('a', {href: s.url, target: '_blank', rel: 'noopener', textContent: s.url}));
+    api('qr', {text: s.url}).then(q => { $('#rqr').innerHTML = q.svg; $('#rqr').firstChild && ($('#rqr').firstChild.style.maxWidth = '220px'); }).catch(() => {}); }
+  $('#rinfo').textContent = s.active && s.expires ? t('wyłączy się o {time}', {time: new Date(s.expires * 1000).toLocaleTimeString(I18N.locale())}) : (s.error || '');
+  $('#rstart').disabled = s.active; $('#rstop').disabled = !s.active;
+  $('#rem_pwst').textContent = s.has_password ? t('hasło ustawione') : t('hasło NIE ustawione (bez niego nie włączysz tunelu)');
+  $('#rem_totpst').textContent = s.totp ? t('TOTP włączony') : t('TOTP wyłączony');
+  $('#rem_safe').value = s.safe ? '1' : '0'; $('#rem_auto').value = s.auto_stop_min; $('#rem_mode').value = s.mode;
+  $('#rem_named').hidden = s.mode !== 'named'; $('#rem_host').value = s.hostname || ''; $('#rem_tokenst').textContent = s.has_token ? t('token zapisany') : '';
+  if (!s.installed) $('#rinfo').textContent = t('Brak programu cloudflared (folder bin lub instalacja w systemie)');
+  clearTimeout(remTimer); if (state.tab === 'rem') remTimer = setTimeout(() => loadRemote().catch(() => {}), 10000);
+}
+
+// ---------- dziennik
+async function loadLog() {
+  const [rows, st] = await Promise.all([api('rxlog', {limit: 300}), api('rxlog_stats', {hours: 24})]);
+  $('#lstat').textContent = st.length ? '24 h: ' + st.map(s => t('{device}: {n} ramek, śr. SNR {snr}, śr. RSSI {rssi}', {device: s.device, n: s.n, snr: (s.snr ?? 0).toFixed(1), rssi: (s.rssi ?? 0).toFixed(0)})).join(' | ') : t('Brak danych.');
+  const tb = $('#ltab'); tb.innerHTML = '';
+  rows.forEach(r => { let h8 = null; try { h8 = JSON.parse(r.info).hash8; } catch (e) { const m = /"hash8": "([0-9A-F]{16})"/.exec(r.info || ''); h8 = m && m[1]; }
+    tb.append(el('tr', {}, el('td', {textContent: fmtT(r.ts)}), el('td', {textContent: r.device}), el('td', {textContent: r.snr}), el('td', {textContent: r.rssi}),
+      el('td', {}, h8 ? linkEl(meshUrl(h8), '🔍 Letsmesh') : '', el('span', {textContent: ' ' + r.info, style: 'font-size:11px;color:var(--mute)'})))); });
+}
+
+// ---------- zdarzenia i start
+function connectWS() {
+  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  ws.onmessage = ev => { const m = JSON.parse(ev.data);
+    if (m.type === 'device') { const i = state.devices.findIndex(d => d.id === m.device.id); if (i >= 0) state.devices[i] = m.device; else state.devices.push(m.device); renderDevs(); }
+    else if (m.type === 'devices_changed') { api('state').then(s => { state.devices = s.devices; if (!state.devices.find(d => d.id === state.sel)) state.sel = (state.devices[0] || {}).id; renderDevs(); }); }
+    else if (m.type === 'message') { const x = m.msg; const here = state.tab === 'msg' && ((state.dm === null && x.kind === 'chan' && x.chan === state.chan) || (state.dm !== null && x.kind === 'dm' && x.peer && state.dm.startsWith(x.peer.slice(0, 8))));
+      if (here) { const b = $('#msgs'); b.append(msgEl(x)); b.scrollTop = b.scrollHeight; }
+      else if (x.direction === 'in') {
+        const key = x.kind === 'chan' ? 'c' + x.chan : 'dm:' + (x.peer || '').slice(0, 12);
+        state.unread[key] = (state.unread[key] || 0) + 1; updateUnreadNav();
+        if (state.tab === 'msg') api('dm_peers').then(renderSide).catch(() => {});
+        if (x.kind === 'dm') toast('✉ ' + (x.sender || 'DM') + ': ' + x.text.slice(0, 80));
+      } }
+    else if (m.type === 'msg_status') { const n = document.getElementById('m' + m.id); if (n) applyStatus(n, {id: m.id, kind: state.dm === null ? 'chan' : 'dm', status: m.status, info: m.info}); }
+    else if (m.type === 'msg_heard_by') { const n = document.getElementById('m' + m.id), s = n && n.querySelector('small');
+      if (s) { const nm = (state.devices.find(d => d.id === m.device) || {}).name || m.device; if (!s.textContent.includes(nm)) s.textContent += ' · ' + t('słyszał też: {list}', {list: nm + ' (' + (m.hops ?? '?') + ' hop, SNR ' + (m.snr ?? '?') + ')'}); } }
+    else if (m.type === 'test') showTestLog(m); };
+  ws.onclose = () => setTimeout(connectWS, 3000);
+}
+async function init() {
+  await I18N.init($('#lang'));
+  const s = await api('state'); state.devices = s.devices; state.sel = (s.devices[0] || {}).id; state.home = s.home;
+  renderDevs(); renderNav(); connectWS();
+  const B = (id, fn) => { $(id).onclick = e => act(e.target, fn); };
+  $('#msgtext').addEventListener('input', limitInput); $('#msgtext').addEventListener('compositionend', () => limitInput()); updateCounter();
+  B('#msgsend', sendMsg); $('#msgtext').onkeydown = e => { if (e.key === 'Enter') act($('#msgsend'), sendMsg); };
+  B('#cref', loadContacts); ['#cfilter', '#ctype', '#cfav'].forEach(i => $(i).oninput = () => loadContacts().catch(() => {}));
+  B('#ccopy', async () => { const r = await api('contacts_copy', {from: state.sel, to: $('#ccopyto').value, only_fav: true}); toast(t('Skopiowano ulubionych: {n}', {n: r.copied})); });
+  B('#scanbtn', scan); B('#hlinks', openLinks);
+  B('#rstart', async () => { toast(t('Uruchamiam tunel (do 40 s)…')); await api('remote_start'); toast(t('Dostęp zdalny włączony')); loadRemote(); });
+  B('#rstop', async () => { await api('remote_stop'); toast(t('Dostęp zdalny wyłączony')); loadRemote(); });
+  B('#rlogoutall', async () => { await api('remote_logout_all'); toast(t('Sesje zdalne zakończone')); loadRemote(); });
+  B('#rem_setpw', async () => { await api('remote_set_password', {password: $('#rem_pw').value}); $('#rem_pw').value = ''; toast(t('Hasło ustawione')); loadRemote(); });
+  B('#rem_totp_on', async () => { const r = await api('remote_totp', {enable: true}); const box = $('#rem_totpbox'); box.innerHTML = '';
+    const h = el('div'); h.innerHTML = r.svg; box.append(el('div', {className: 'warn', textContent: t('Zeskanuj kod w aplikacji uwierzytelniającej (Google Authenticator, Aegis, 2FAS…) albo wpisz klucz: {secret}. Kod pokazuje się tylko teraz.', {secret: r.secret})}), h);
+    const sv = h.querySelector('svg'); if (sv) sv.style.maxWidth = '220px'; loadRemote(); });
+  B('#rem_totp_off', async () => { await api('remote_totp', {enable: false}); $('#rem_totpbox').innerHTML = ''; toast(t('TOTP wyłączony')); loadRemote(); });
+  $('#rem_mode').onchange = () => { $('#rem_named').hidden = $('#rem_mode').value !== 'named'; };
+  B('#rem_save', async () => { await api('remote_config', {mode: $('#rem_mode').value, token: $('#rem_token').value, hostname: $('#rem_host').value, auto_stop_min: +$('#rem_auto').value || 0, safe: $('#rem_safe').value === '1'}); $('#rem_token').value = ''; toast(t('Zapisano')); loadRemote(); });
+
+  $('#mclose').onclick = closeModal; $('#modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
+  B('#cimpbtn', () => importText($('#cimp').value));
+  B('#cmyqr', async () => showQR(await api('contact_uri', {device: curDev().id})));
+  B('#cqrcam', scanCamera);
+  $('#cqrfile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const raw = await decodeQr(await createImageBitmap(f)); $('#cimp').value = raw; await importText(raw); } catch (x) { toast(x.message, true); } };
+  B('#man_add', async () => { await api('device_add', {address: $('#man_addr').value.trim(), name: $('#man_name').value.trim()}); toast(t('Dodano')); $('#man_addr').value = ''; });
+  B('#setload', loadSettings); B('#setsave', saveSettings);
+  B('#synctime', async () => { await api('settings_set', {device: curDev().id, settings: {sync_time: true}}); toast(t('Zegar ustawiony')); });
+  B('#advflood', async () => { await api('advert', {device: curDev().id, flood: true}); toast(t('Anons (flood) wysłany') + ' ' + new Date().toLocaleTimeString(I18N.locale())); });
+  B('#advzero', async () => { await api('advert', {device: curDev().id, flood: false}); toast(t('Anons (zero-hop) wysłany') + ' ' + new Date().toLocaleTimeString(I18N.locale())); });
+  const advSend = flood => async () => { const d = curDev(); await api('advert', {device: d.id, flood}); toast(t('Anons {kind} z {name} wysłany', {kind: flood ? '(flood)' : '(zero-hop)', name: d.name}) + ' ' + new Date().toLocaleTimeString(I18N.locale())); };
+  B('#hadvf', advSend(true)); B('#hadvz', advSend(false));
+  B('#hadva', async () => { const r = await api('advert_all', {flood: true}); toast(t('Anons ze wszystkich') + ' ' + new Date().toLocaleTimeString(I18N.locale()) + ': ' + Object.entries(r).map(([k, v]) => k + ' ' + v).join(', ')); });
+  B('#radv', async () => { const r = await api('rpt_cmd', {device: curDev().id, key: rkey(), cmd: 'advert'}); toast(t('Komenda advert wysłana do repeatera') + ' ' + new Date().toLocaleTimeString(I18N.locale()) + '\n' + (r.reply || t('(brak odpowiedzi tekstowej, to normalne; sprawdź na monitorze)'))); });
+  B('#advall', async () => { const r = await api('advert_all', {flood: true}); toast(t('Anons ze wszystkich') + ': ' + Object.entries(r).map(([k, v]) => k + ' ' + v).join(', ')); });
+  $('#geo').onclick = () => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => { $('#s_lat').value = p.coords.latitude.toFixed(6); $('#s_lon').value = p.coords.longitude.toFixed(6); }, e => toast(t('Brak dostępu do lokalizacji: {why}', {why: e.message}), true)) : toast(t('Przeglądarka nie obsługuje lokalizacji'), true);
+  $('#homebtn').onclick = () => { if (state.home) { $('#s_lat').value = state.home.lat; $('#s_lon').value = state.home.lon; } };
+  B('#chcopy', async () => { const r = await api('channels_copy', {from: state.sel, to: $('#chcopyto').value}); toast(t('Skopiowano kanałów: {n}', {n: r.copied})); });
+  B('#bk_make', async () => { const r = await api('backup_create', {device: curDev().id, include_key: $('#bk_key').checked}); toast(t('Zapisano {file}\nkontakty {contacts}, kanały {channels}', r) + (r.has_key ? t(', z kluczem') : '')); loadBackups(); });
+  $('#rsel').onchange = onRptSel; B('#rlist', loadRptTab); B('#rstat', rptStatus); B('#rneigh', rptNeigh); B('#rcfg', rptCfg);
+  $('#rpoll').onchange = () => api('rpt_poll_set', {device: curDev().id, key: rkey(), every_min: +$('#rpoll').value}).then(() => toast(t('Zapisano'))).catch(e => toast(e.message, true));
+  B('#rlogin', async () => { await api('rpt_login', {device: curDev().id, key: rkey(), password: $('#rpwd').value}); $('#rpwd').value = ''; toast(t('Zalogowano na repeaterze')); });
+  B('#rsend', async () => { const r = await api('rpt_cmd', {device: curDev().id, key: rkey(), cmd: $('#rcmd').value}); out(el('pre', {textContent: r.reply == null ? t('Polecenie wysłane (brak odpowiedzi tekstowej).') : r.reply})); });
+  $('#rhours').onchange = loadCharts;
+  B('#nping', doPing); B('#ndisc', doDisc); B('#ndet', doDetails);
+  B('#nreset', async () => { await api('contact_reset_path', {device: curDev().id, key: $('#ntarget').value}); toast(t('Trasa zresetowana (następna wiadomość pójdzie flood)')); });
+  $('#hopadd').onclick = () => { const k = $('#hopsel').value; if (k) { state.hops.push(k); renderHops(); } }; $('#hopclr').onclick = () => { state.hops = []; renderHops(); };
+  B('#trace', doTrace); B('#t_run', runTest); B('#lref', loadLog);
+  showTab(state.devices.length ? 'msg' : 'dev');  // przy pierwszym uruchomieniu: dodaj companiona
+}
+init().catch(e => toast(e.message, true));
+</script>
+</body>
+</html>

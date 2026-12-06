@@ -1,0 +1,1726 @@
+"""MeshCore PC - lokalny klient (BLE) z interfejsem w przegladarce.
+
+Uruchomienie: start.bat  ->  http://127.0.0.1:8765
+Wszystkie dane (historia, ustawienia, kopie) zostaja w folderze data/. Nic nie wychodzi poza komputer.
+"""
+import asyncio, hashlib, json, math, os, re, sqlite3, time, traceback
+from aiohttp import web, WSMsgType
+from meshcore import MeshCore, EventType
+from remote import Remote, IS_REMOTE, PUBLIC_PATHS
+from i18n import tr, set_from_request
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+DATA = os.environ.get("MESHCORE_DATA") or os.path.join(BASE, "data")
+WEB = os.path.join(BASE, "web")
+BACKUPS = os.path.join(DATA, "backups")
+os.makedirs(BACKUPS, exist_ok=True)
+CONFIG_PATH = os.path.join(DATA, "config.json")
+DB_PATH = os.path.join(DATA, "mesh.db")
+
+DEFAULT_CONFIG = {
+    "port": 8765,
+    "home": None,        # {"lat": .., "lon": ..} do liczenia odleglosci; None = pozycja wybranego urzadzenia
+    "rpt_name": "",      # domyslny repeater (nazwa kontaktu), opcjonalnie
+    "bot_channel": 1,
+    "sample_every_s": 300,
+    "rpt_poll": [],
+    "devices": [],       # companiony dodaje sie w aplikacji (karta Urzadzenia)
+}
+
+
+def load_config():
+    if not os.path.exists(CONFIG_PATH):
+        save_config(DEFAULT_CONFIG)
+        return json.loads(json.dumps(DEFAULT_CONFIG))
+    with open(CONFIG_PATH, encoding="utf-8") as f:
+        cfg = json.load(f)
+    for k, v in DEFAULT_CONFIG.items():
+        cfg.setdefault(k, v)
+    for d in cfg["devices"]:
+        d.setdefault("enabled", True)
+    return cfg
+
+
+def save_config(cfg=None):
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(cfg or CFG, f, indent=2, ensure_ascii=False)
+
+
+CFG = load_config()
+if os.environ.get("MESHCORE_PORT"):
+    CFG["port"] = int(os.environ["MESHCORE_PORT"])
+REMOTE = Remote(BASE, DATA, CFG["port"])
+
+# ---------------------------------------------------------------- baza
+db = sqlite3.connect(DB_PATH, check_same_thread=False)
+db.execute("pragma journal_mode=wal")
+db.executescript("""
+create table if not exists messages(
+  id integer primary key, ts real, dkey text unique, kind text, chan integer, peer text,
+  sender text, text text, hops integer, snr real, direction text, devices text);
+create index if not exists ix_msg_ts on messages(ts);
+create table if not exists samples(
+  ts real, device text, noise real, rssi real, snr real, recv integer, errors integer, sent integer, bat integer);
+create index if not exists ix_samples on samples(device, ts);
+create table if not exists rxlog(ts real, device text, snr real, rssi real, info text);
+create index if not exists ix_rxlog on rxlog(ts);
+create table if not exists tests(
+  id integer primary key, ts real, device text, text text, result text);
+""")
+for _col in ("status text", "info text", "via text"):
+    try:
+        db.execute(f"alter table messages add column {_col}")
+    except sqlite3.OperationalError:
+        pass
+db.commit()
+
+
+def now():
+    return time.time()
+
+
+def hav(lat1, lon1, lat2, lon2):
+    r = 6371.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    d = 2 * r * math.asin(math.sqrt(a))
+    y = math.sin(dl) * math.cos(p2)
+    x = math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)
+    return d, (math.degrees(math.atan2(y, x)) + 360) % 360
+
+
+# ---------------------------------------------------------------- WebSocket
+clients = set()
+
+
+async def broadcast(obj):
+    data = json.dumps(obj, ensure_ascii=False, default=str)
+    for ws in list(clients):
+        try:
+            await ws.send_str(data)
+        except Exception:
+            clients.discard(ws)
+
+
+def packet_hash8(p):
+    """Hash pakietu MeshCore (jak na analyzer.letsmesh.net): SHA-256(typ [+ path_len dla TRACE] + payload), 8 bajtow."""
+    try:
+        payload = p.get("pkt_payload")
+        ptype = p.get("payload_type")
+        if not isinstance(payload, (bytes, bytearray)) or ptype is None:
+            return None
+        h = hashlib.sha256()
+        h.update(bytes([int(ptype)]))
+        if int(ptype) == 9:
+            h.update(bytes([int(p.get("path_len") or 0)]))
+        h.update(bytes(payload))
+        return h.digest()[:8].hex().upper()
+    except Exception:
+        return None
+
+
+def split_sender(text):
+    m = re.match(r"^(.{1,40}?): (.*)$", text, re.S)
+    return (m.group(1), m.group(2)) if m else ("", text)
+
+
+async def store_message(dev_id, kind, chan, peer, sender, text, hops, snr, direction, sender_ts):
+    dkey = f"{kind}|{chan}|{peer if kind == 'dm' else ''}|{sender_ts}|{sender}|{text}|{direction}"
+    row = db.execute("select id, devices from messages where dkey=?", (dkey,)).fetchone()
+    if row:
+        devs = set(filter(None, (row[1] or "").split(",")))
+        if dev_id not in devs:
+            devs.add(dev_id)
+            db.execute("update messages set devices=? where id=?", (",".join(sorted(devs)), row[0]))
+            db.commit()
+        return None
+    via = dev_id if direction == "out" else None
+    cur = db.execute(
+        "insert into messages(ts,dkey,kind,chan,peer,sender,text,hops,snr,direction,devices,via) values(?,?,?,?,?,?,?,?,?,?,?,?)",
+        (now(), dkey, kind, chan, peer, sender, text, hops, snr, direction, dev_id, via))
+    db.commit()
+    msg = dict(id=cur.lastrowid, ts=now(), kind=kind, chan=chan, peer=peer, sender=sender, text=text,
+               hops=hops, snr=snr, direction=direction, devices=dev_id, via=via, status=None, info=None)
+    await broadcast({"type": "message", "msg": msg})
+    return msg
+
+
+async def set_status(mid, status, info=None):
+    db.execute("update messages set status=?, info=? where id=?",
+               (status, json.dumps(info, ensure_ascii=False) if info else None, mid))
+    db.commit()
+    await broadcast({"type": "msg_status", "id": mid, "status": status, "info": info})
+
+
+def split_path(path_hex, size):
+    step = max(1, int(size or 1)) * 2
+    return [path_hex[i:i + step] for i in range(0, len(path_hex or ""), step)]
+
+
+def summarize_echoes(entries):
+    """Z ech wiadomosci (te same pkt_hash) wyciaga: ktore repeatery ja powtorzyly."""
+    first, further, snrs, hops = {}, {}, [], []
+    for e in entries:
+        hs = split_path(e["path"], e["psize"])
+        hops.append(len(hs))
+        if e.get("snr") is not None:
+            snrs.append(e["snr"])
+        for i, h in enumerate(hs):
+            (first if i == 0 else further)[h] = True
+    nm = lambda h: (resolve_hash(h) or ["?"])[0]
+    return {"hash8": next((e.get("hash8") for e in entries if e.get("hash8")), None), "echoes": len(entries),
+            "first_hop": [{"hash": h, "name": nm(h)} for h in first],
+            "further": [{"hash": h, "name": nm(h)} for h in further if h not in first],
+            "best_snr": max(snrs) if snrs else None, "min_hops": min(hops) if hops else None}
+
+
+async def track_chan(d, mid, name, text, t0, window=35):
+    """Po wyslaniu wiadomosci na kanal liczy echa od repeaterow (z dziennika odbioru obu companionow)."""
+    await set_status(mid, "sent")
+    target = f"{name}: {text}"
+    pkt = None
+    info = None
+    while now() < t0 + window:
+        await asyncio.sleep(2.5)
+        pool = [e for dv in devices.values() for e in dv.rx_recent if e["ts"] >= t0 - 1]
+        if pkt is None:
+            for e in pool:
+                if e["ptype"] == 5 and target in e["blob"]:
+                    pkt = e["pkt_hash"]
+                    break
+        if pkt is not None:
+            ech = [e for e in pool if e["pkt_hash"] == pkt]
+            info = summarize_echoes(ech)
+            await set_status(mid, "heard", info)
+    if pkt is None:
+        await set_status(mid, "noecho")
+    else:
+        await set_status(mid, "heard", info)
+
+
+DM_MAX_ATTEMPTS = 5
+DM_FLOOD_AFTER = 2  # po tylu nieudanych probach kasujemy trase i idziemy flood
+
+
+async def send_dm_attempts(d, c, text, mid, ts):
+    """Do 5 prob doreczenia wiadomosci prywatnej; konczy sie przy pierwszym ACK."""
+    codes = set()
+    got = asyncio.Event()
+
+    async def on_ack(ev):
+        code = (ev.payload or {}).get("code")
+        if code and str(code) in codes:
+            got.set()
+    sub = d.mc.subscribe(EventType.ACK, on_ack)
+    t0 = now()
+    try:
+        for attempt in range(DM_MAX_ATTEMPTS):
+            if attempt == DM_FLOOD_AFTER:
+                async with d.lock:
+                    await d.mc.commands.reset_path(c)
+            await set_status(mid, "sent", {"attempt": attempt + 1, "max": DM_MAX_ATTEMPTS,
+                                           "flood": attempt >= DM_FLOOD_AFTER})
+            async with d.lock:
+                r = await d.mc.commands.send_msg(c, text, timestamp=ts, attempt=attempt)
+            if not ok_event(r):
+                await set_status(mid, "noack", {"err": str(r.type), "attempt": attempt + 1, "max": DM_MAX_ATTEMPTS})
+                return
+            exp = (r.payload or {}).get("expected_ack")
+            codes.add(exp.hex() if isinstance(exp, (bytes, bytearray)) else str(exp))
+            wait = max(float((r.payload or {}).get("suggested_timeout", 4000)) / 800.0, 8.0)
+            try:
+                await asyncio.wait_for(got.wait(), timeout=wait)
+            except asyncio.TimeoutError:
+                continue
+            await set_status(mid, "ack", {"rtt_ms": int((now() - t0) * 1000), "attempt": attempt + 1,
+                                          "max": DM_MAX_ATTEMPTS})
+            return
+        await set_status(mid, "noack", {"attempt": DM_MAX_ATTEMPTS, "max": DM_MAX_ATTEMPTS})
+    except Exception as e:
+        await set_status(mid, "noack", {"err": str(e)})
+    finally:
+        try:
+            d.mc.unsubscribe(sub)
+        except Exception:
+            pass
+
+
+# ---------------------------------------------------------------- urzadzenie
+class Device:
+    def __init__(self, cfg):
+        self.id = cfg["id"]
+        self.name = cfg["name"]
+        self.addr = cfg["address"]
+        self.enabled = cfg.get("enabled", True)
+        self.mc = None
+        self.status = "idle" if self.enabled else "disabled"
+        self.err = ""
+        self.lock = asyncio.Lock()
+        self.last_stats = {}
+        self.chan_names = []
+        self.recent_chan = []
+        self.rx_recent = []
+        self.task = None
+
+    def connected(self):
+        try:
+            return self.mc is not None and self.mc.is_connected
+        except Exception:
+            return False
+
+    async def push_status(self):
+        await broadcast({"type": "device", "device": self.info()})
+
+    def info(self):
+        si = dict(self.mc.self_info) if self.mc and getattr(self.mc, "self_info", None) else {}
+        return {
+            "id": self.id, "name": self.name, "address": self.addr, "enabled": self.enabled,
+            # "connected" dopiero po wczytaniu kontaktow; wczesniej zostaje "connecting"
+            "status": "connected" if self.connected() and self.status != "connecting" else self.status, "err": self.err,
+            "node_name": si.get("name"), "pubkey": (si.get("public_key") or "")[:16],
+            "pubkey_full": si.get("public_key") or "",
+            "radio": [si.get("radio_freq"), si.get("radio_bw"), si.get("radio_sf"), si.get("radio_cr")],
+            "tx": si.get("tx_power"), "lat": si.get("adv_lat"), "lon": si.get("adv_lon"),
+            "stats": self.last_stats,
+            "channels": self.chan_names,
+        }
+
+    async def connect(self):
+        self.status = "connecting"
+        self.err = ""
+        await self.push_status()
+        mc = await MeshCore.create_ble(self.addr)
+        self.mc = mc
+        mc.subscribe(EventType.CHANNEL_MSG_RECV, self.on_chan)
+        mc.subscribe(EventType.CONTACT_MSG_RECV, self.on_dm)
+        mc.subscribe(EventType.ADVERTISEMENT, self.on_adv)
+        mc.subscribe(EventType.NEW_CONTACT, self.on_adv)
+        mc.subscribe(EventType.RX_LOG_DATA, self.on_rxlog)
+        mc.subscribe(EventType.DISCONNECTED, self.on_disc)
+        await mc.start_auto_message_fetching()
+        await mc.ensure_contacts()
+        try:
+            mc.set_decrypt_channel_logs(True)
+            names = []
+            for i in range(8):  # biblioteka potrzebuje kluczy kanalow, zeby odszyfrowac dziennik
+                r = await mc.commands.get_channel(i)
+                names.append(str((r.payload or {}).get("channel_name") or ""))
+            while names and not names[-1]:
+                names.pop()
+            self.chan_names = names
+        except Exception:
+            pass
+        try:
+            await mc.commands.set_time(int(time.time()))
+        except Exception:
+            pass
+        self.status = "connected"
+        await self.push_status()
+
+    async def on_disc(self, ev):
+        self.status = "disconnected"
+        await self.push_status()
+
+    async def disconnect(self):
+        try:
+            if self.mc:
+                await self.mc.disconnect()
+        except Exception:
+            pass
+        self.mc = None
+
+    async def supervisor(self):
+        while True:
+            try:
+                if not self.enabled:
+                    await asyncio.sleep(3)
+                    continue
+                if not self.connected():
+                    await self.disconnect()  # po zerwaniu zamknij stary klient BLE, inaczej Windows trzyma uchwyt
+                    await self.connect()
+                await asyncio.sleep(5)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                self.status = "error"
+                self.err = f"{type(e).__name__}: {e}"[:200]
+                try:
+                    await self.push_status()
+                except Exception:
+                    pass
+                await self.disconnect()
+                await asyncio.sleep(20)
+
+    async def on_chan(self, ev):
+        p = ev.payload
+        text = str(p.get("text", ""))
+        sender, body = split_sender(text)
+        self.recent_chan.append((now(), p.get("channel_idx"), text))
+        self.recent_chan = self.recent_chan[-300:]
+        # wspolny klucz: nasza wlasna wiadomosc slyszana przez drugie urzadzenie nie jest nowa wiadomoscia
+        own = {dv.mc.self_info.get("name") for dv in devices.values() if dv.mc and getattr(dv.mc, "self_info", None)}
+        if sender and sender in own:
+            body_text = body
+            row = db.execute("select id, devices from messages where kind='chan' and chan=? and direction='out' "
+                             "and text=? and ts>? order by ts desc limit 1",
+                             (p.get("channel_idx"), body_text, now() - 180)).fetchone()
+            if row:
+                devs = set(filter(None, (row[1] or "").split(",")))
+                devs.add(self.id)
+                db.execute("update messages set devices=? where id=?", (",".join(sorted(devs)), row[0]))
+                db.commit()
+                await broadcast({"type": "msg_heard_by", "id": row[0], "device": self.id,
+                                 "hops": p.get("path_len"), "snr": p.get("SNR")})
+                return
+            await store_message(self.id, "chan", p.get("channel_idx"), "", sender, body_text,
+                                p.get("path_len"), p.get("SNR"), "out", p.get("sender_timestamp"))
+            return
+        await store_message(self.id, "chan", p.get("channel_idx"), "", sender, body if sender else text,
+                            p.get("path_len"), p.get("SNR"), "in", p.get("sender_timestamp"))
+
+    async def on_dm(self, ev):
+        p = ev.payload
+        if p.get("txt_type") == 1:  # odpowiedz CLI repeatera: odbiera ja rpt_cmd, to nie jest wiadomosc prywatna
+            return
+        pre = str(p.get("pubkey_prefix", ""))
+        name = pre
+        try:
+            c = self.mc.get_contact_by_key_prefix(pre)
+            if c:
+                name = c.get("adv_name", pre)
+        except Exception:
+            pass
+        await store_message(self.id, "dm", None, pre, name, str(p.get("text", "")),
+                            p.get("path_len"), p.get("SNR"), "in", p.get("sender_timestamp"))
+
+    async def on_adv(self, ev):
+        await broadcast({"type": "advert", "device": self.id, "data": {
+            k: v for k, v in (ev.payload or {}).items() if k in ("adv_name", "public_key", "type", "adv_lat", "adv_lon")}})
+
+    async def on_rxlog(self, ev):
+        p = ev.payload or {}
+        info = {k: v for k, v in p.items() if k not in ("payload", "raw_hex", "pkt_payload")}
+        h8 = packet_hash8(p)
+        if h8:
+            info = {"hash8": h8, **info}  # na poczatku, zeby obciecie do 600 znakow go nie zjadlo
+        self.rx_recent.append({"hash8": h8,
+            "ts": now(), "ptype": p.get("payload_type"), "pkt_hash": p.get("pkt_hash"),
+            "path": str(p.get("path") or ""), "psize": p.get("path_hash_size") or 1, "snr": p.get("snr"),
+            "blob": " ".join(str(v) for v in p.values() if isinstance(v, str))[:600]})
+        self.rx_recent = self.rx_recent[-400:]
+        db.execute("insert into rxlog values(?,?,?,?,?)",
+                   (now(), self.id, p.get("snr"), p.get("rssi"), json.dumps(info, default=str)[:600]))
+        if now() % 50 < 1:
+            db.commit()
+
+    async def sample(self):
+        if not self.connected():
+            return
+        async with self.lock:
+            out = {}
+            try:
+                r = await self.mc.commands.get_stats_radio()
+                if r.payload and "reason" not in r.payload:
+                    out.update(r.payload)
+                r = await self.mc.commands.get_stats_packets()
+                if r.payload and "reason" not in r.payload:
+                    out.update(r.payload)
+                r = await self.mc.commands.get_bat()
+                if r.payload:
+                    out["bat"] = r.payload.get("level")
+            except Exception:
+                return
+        if out:
+            self.last_stats = out
+            db.execute("insert into samples values(?,?,?,?,?,?,?,?,?)",
+                       (now(), self.id, out.get("noise_floor"), out.get("last_rssi"), out.get("last_snr"),
+                        out.get("recv"), out.get("recv_errors"), out.get("sent"), out.get("bat")))
+            db.commit()
+            await self.push_status()
+
+    def home(self):
+        """Punkt odniesienia dla odleglosci: "home" z konfiguracji, a bez niego pozycja tego urzadzenia."""
+        if CFG.get("home"):
+            return CFG["home"]
+        si = (self.mc.self_info if self.mc else None) or {}
+        if si.get("adv_lat") or si.get("adv_lon"):
+            return {"lat": si.get("adv_lat") or 0, "lon": si.get("adv_lon") or 0}
+        return None
+
+    def contacts(self):
+        res = []
+        h = self.home()
+        for pk, c in (self.mc.contacts if self.mc else {}).items():
+            lat, lon = c.get("adv_lat") or 0, c.get("adv_lon") or 0
+            d = az = None
+            if h and (lat or lon):
+                d, az = hav(h["lat"], h["lon"], lat, lon)
+            res.append({"key": pk, "name": c.get("adv_name"), "type": c.get("type"),
+                        "fav": bool((c.get("flags") or 0) & 1), "last_advert": c.get("last_advert"),
+                        "lat": lat, "lon": lon, "path": c.get("out_path_len"), "dist": d, "az": az})
+        return res
+
+    def contact(self, key):
+        c = self.mc.contacts.get(key)
+        if c is None:
+            c = next((x for k, x in self.mc.contacts.items() if k.startswith(key.lower())), None)
+        if c is None:
+            raise ValueError(tr("nie ma takiego kontaktu"))
+        return c
+
+
+devices = {}
+
+
+def add_device_obj(cfg):
+    d = Device(cfg)
+    devices[d.id] = d
+    d.task = asyncio.get_event_loop().create_task(d.supervisor())
+    return d
+
+
+def dev_of(body):
+    d = devices.get(body.get("device"))
+    if d is None:
+        raise ValueError(tr("nieznane urządzenie"))
+    if not d.connected():
+        raise ValueError(tr("{name} nie jest połączone", name=d.name))
+    return d
+
+
+def ok_event(r):
+    return r is not None and r.type in (EventType.OK, EventType.MSG_SENT)
+
+
+def all_contacts():
+    seen = {}
+    for d in devices.values():
+        if d.mc:
+            for pk, c in d.mc.contacts.items():
+                seen.setdefault(pk, c)
+    return seen
+
+
+def resolve_hash(h):
+    """Skrot sciezki (hex, 1-3 bajty) -> nazwy pasujacych kontaktow."""
+    h = h.lower()
+    names = [c.get("adv_name") for pk, c in all_contacts().items() if pk.lower().startswith(h)]
+    return names[:3]
+
+
+def resolve_path(hexpath, size):
+    if not hexpath:
+        return []
+    step = size * 2
+    out = []
+    for i in range(0, len(hexpath), step):
+        h = hexpath[i:i + step]
+        out.append({"hash": h, "names": resolve_hash(h)})
+    return out
+
+
+# ---------------------------------------------------------------- API: stan i urzadzenia
+async def op_state(body):
+    return {"devices": [d.info() for d in devices.values()], "rpt_name": CFG["rpt_name"],
+            "bot_channel": CFG["bot_channel"], "home": CFG["home"]}
+
+
+async def op_devices_scan(body):
+    from bleak import BleakScanner
+    found = await BleakScanner.discover(timeout=float(body.get("timeout", 7)), return_adv=True)
+    known = {d.addr.upper(): d.id for d in devices.values()}
+    out = []
+    for addr, (dev, adv) in found.items():
+        name = dev.name or adv.local_name or ""
+        if not name.startswith("MeshCore"):
+            continue
+        out.append({"address": addr.upper(), "name": name, "rssi": adv.rssi, "known": known.get(addr.upper())})
+    return sorted(out, key=lambda x: -(x["rssi"] or -999))
+
+
+async def op_device_pair(body):
+    from winrt.windows.devices.bluetooth import BluetoothLEDevice
+    from winrt.windows.devices.enumeration import DevicePairingKinds, DevicePairingProtectionLevel
+    addr = int(body["address"].replace(":", ""), 16)
+    pin = str(body["pin"])
+    dev = await BluetoothLEDevice.from_bluetooth_address_async(addr)
+    if dev is None:
+        raise ValueError(tr("Windows nie widzi tego urządzenia (włącz je, zrób skan)"))
+    info = dev.device_information
+    if info.pairing.is_paired:
+        r = await info.pairing.unpair_async()
+        dev.close()
+        await asyncio.sleep(3)
+        dev = await BluetoothLEDevice.from_bluetooth_address_async(addr)
+        info = dev.device_information
+    cp = info.pairing.custom
+
+    def on_req(sender, args):
+        if args.pairing_kind == DevicePairingKinds.PROVIDE_PIN:
+            args.accept(pin)
+        else:
+            args.accept()
+    cp.add_pairing_requested(on_req)
+    res = await cp.pair_async(DevicePairingKinds.PROVIDE_PIN | DevicePairingKinds.CONFIRM_ONLY,
+                              DevicePairingProtectionLevel.ENCRYPTION_AND_AUTHENTICATION)
+    dev.close()
+    st = int(res.status)
+    if st not in (0, 3):  # 0 = Paired, 3 = AlreadyPaired
+        raise ValueError(tr("parowanie nieudane (kod {code}); sprawdź PIN z ekranu urządzenia", code=st))
+    return {"paired": True}
+
+
+def slug(name):
+    s = re.sub(r"[^a-z0-9]+", "", name.lower())[:12] or "dev"
+    base, i = s, 2
+    while s in devices:
+        s = f"{base}{i}"
+        i += 1
+    return s
+
+
+async def op_device_add(body):
+    addr = body["address"].upper()
+    if any(d.addr.upper() == addr for d in devices.values()):
+        raise ValueError(tr("to urządzenie jest już na liście"))
+    cfg = {"id": slug(body.get("name") or "dev"), "name": body.get("name") or addr, "address": addr, "enabled": True}
+    CFG["devices"].append(cfg)
+    save_config()
+    add_device_obj(cfg)
+    return {"id": cfg["id"]}
+
+
+async def op_device_update(body):
+    d = devices.get(body["device"])
+    if d is None:
+        raise ValueError(tr("nieznane urządzenie"))
+    cfgd = next(x for x in CFG["devices"] if x["id"] == d.id)
+    if "name" in body and body["name"]:
+        d.name = cfgd["name"] = body["name"]
+    if "address" in body and body["address"]:
+        d.addr = cfgd["address"] = body["address"].upper()
+        await d.disconnect()
+    if "enabled" in body:
+        d.enabled = cfgd["enabled"] = bool(body["enabled"])
+        if not d.enabled:
+            await d.disconnect()
+            d.status = "disabled"
+    save_config()
+    await d.push_status()
+    return True
+
+
+async def op_device_remove(body):
+    d = devices.pop(body["device"], None)
+    if d is None:
+        raise ValueError(tr("nieznane urządzenie"))
+    if d.task:
+        d.task.cancel()
+    await d.disconnect()
+    CFG["devices"] = [x for x in CFG["devices"] if x["id"] != d.id]
+    save_config()
+    await broadcast({"type": "devices_changed"})
+    return True
+
+
+# ---------------------------------------------------------------- API: wiadomosci
+async def op_messages(body):
+    q = "select id,ts,kind,chan,peer,sender,text,hops,snr,direction,devices,status,info,via from messages"
+    cond, args = [], []
+    if body.get("kind") == "chan":
+        cond.append("kind='chan' and chan=?")
+        args.append(body.get("chan", 0))
+    elif body.get("kind") == "dm":
+        cond.append("kind='dm' and peer like ?")
+        args.append((body.get("peer") or "") + "%")
+    if cond:
+        q += " where " + " and ".join(cond)
+    q += " order by ts desc limit ?"
+    args.append(int(body.get("limit", 200)))
+    cols = ["id", "ts", "kind", "chan", "peer", "sender", "text", "hops", "snr", "direction", "devices",
+            "status", "info", "via"]
+    out = [dict(zip(cols, r)) for r in db.execute(q, args)][::-1]
+    for m in out:
+        if m["kind"] == "dm":
+            m["peer_name"] = peer_name(m["peer"]) or (m["sender"] if m["direction"] == "in" else m["peer"])
+        if m["info"]:
+            try:
+                m["info"] = json.loads(m["info"])
+            except Exception:
+                m["info"] = None
+    return out
+
+
+def peer_name(prefix):
+    prefix = (prefix or "").lower()
+    if not prefix:
+        return None
+    for pk, c in all_contacts().items():
+        if pk.lower().startswith(prefix):
+            return c.get("adv_name")
+    return None
+
+
+async def op_dm_peers(body):
+    rows = db.execute("select peer, max(ts), count(*), "
+                      "max(case when direction='in' and sender!='' then sender end) "
+                      "from messages where kind='dm' group by peer order by max(ts) desc").fetchall()
+    return [{"peer": r[0], "ts": r[1], "n": r[2], "name": peer_name(r[0]) or r[3]} for r in rows]
+
+
+def check_text_len(text, limit):
+    n = len(str(text).encode("utf-8"))
+    if n > limit:
+        raise ValueError(tr("wiadomość za długa o {over} B (limit {limit} B)", over=n - limit, limit=limit))
+
+
+async def op_send_chan(body):
+    d = dev_of(body)
+    check_text_len(body["text"], 160 - len(f"{d.mc.self_info.get('name', '')}: ".encode("utf-8")))
+    t0 = now()
+    async with d.lock:
+        r = await d.mc.commands.send_chan_msg(int(body["chan"]), body["text"])
+    if not ok_event(r):
+        raise ValueError(tr("nie wysłano: {why}", why=r.type))
+    me = d.mc.self_info.get("name", "ja")
+    msg = await store_message(d.id, "chan", int(body["chan"]), "", me, body["text"],
+                              0, None, "out", int(time.time()))
+    if msg:
+        asyncio.create_task(track_chan(d, msg["id"], me, body["text"], t0))
+    return {"sent_at": t0}
+
+
+async def send_dm_tracked(d, c, text):
+    t0 = now()
+    ts = int(time.time())
+    msg = await store_message(d.id, "dm", None, c["public_key"][:12], d.mc.self_info.get("name", "ja"),
+                              text, 0, None, "out", ts)
+    if msg is None:
+        raise ValueError(tr("ta sama wiadomość została już wysłana w tej samej sekundzie"))
+    asyncio.create_task(send_dm_attempts(d, c, text, msg["id"], ts))
+    return {"sent_at": t0, "max_attempts": DM_MAX_ATTEMPTS}
+
+
+async def op_send_dm(body):
+    d = dev_of(body)
+    check_text_len(body["text"], 158)
+    return await send_dm_tracked(d, d.contact(body["peer"]), body["text"])
+
+
+async def op_msg_retry(body):
+    """Ponawia wiadomosc prywatna bez ACK: kasuje zapamietana trase (wymusza flood) i wysyla jeszcze raz."""
+    d = dev_of(body)
+    row = db.execute("select peer, text from messages where id=? and kind='dm' and direction='out'",
+                     (int(body["id"]),)).fetchone()
+    if not row:
+        raise ValueError(tr("nie ma takiej wiadomości"))
+    c = d.contact(row[0])
+    async with d.lock:
+        await d.mc.commands.reset_path(c)
+    return await send_dm_tracked(d, c, row[1])
+
+
+async def op_advert(body):
+    d = dev_of(body)
+    async with d.lock:
+        r = await d.mc.commands.send_advert(flood=bool(body.get("flood", True)))
+    if not ok_event(r):
+        raise ValueError(tr("błąd: {why}", why=r.type))
+    return {"sent_at": now()}
+
+
+async def op_advert_all(body):
+    res = {}
+    for d in devices.values():
+        if d.connected():
+            try:
+                async with d.lock:
+                    r = await d.mc.commands.send_advert(flood=bool(body.get("flood", True)))
+                res[d.id] = r.type.name
+            except Exception as e:
+                res[d.id] = str(e)
+    return res
+
+
+# ---------------------------------------------------------------- API: kontakty
+async def op_contacts(body):
+    return dev_of(body).contacts()
+
+
+async def op_contact_raw(body):
+    d = dev_of(body)
+    c = dict(d.contact(body["key"]))
+    c["path_resolved"] = []
+    if (c.get("out_path_len") or -1) > 0:
+        size = int(c.get("out_path_hash_len") or c.get("path_hash_len") or 1)
+        c["path_resolved"] = resolve_path(str(c.get("out_path") or ""), size)
+    return c
+
+
+async def op_contact_remove(body):
+    d = dev_of(body)
+    c = d.contact(body["key"])
+    async with d.lock:
+        r = await d.mc.commands.remove_contact(c)
+        await d.mc.ensure_contacts(follow=True)
+    if not ok_event(r):
+        raise ValueError(tr("błąd: {why}", why=r.type))
+    return True
+
+
+async def op_contact_fav(body):
+    d = dev_of(body)
+    c = d.contact(body["key"])
+    flags = c.get("flags") or 0
+    flags = (flags | 1) if body.get("fav") else (flags & ~1)
+    async with d.lock:
+        r = await d.mc.commands.change_contact_flags(c, flags)
+        await d.mc.ensure_contacts(follow=True)
+    if not ok_event(r):
+        raise ValueError(tr("błąd: {why}", why=r.type))
+    return True
+
+
+async def op_contact_reset_path(body):
+    d = dev_of(body)
+    c = d.contact(body["key"])
+    async with d.lock:
+        r = await d.mc.commands.reset_path(c)
+        await d.mc.ensure_contacts(follow=True)
+    return {"ok": ok_event(r)}
+
+
+async def op_contacts_copy(body):
+    src, dst = devices[body["from"]], devices[body["to"]]
+    if not (src.connected() and dst.connected()):
+        raise ValueError(tr("oba urządzenia muszą być połączone"))
+    only_fav = body.get("only_fav", True)
+    n = 0
+    for c in list(src.mc.contacts.values()):
+        if only_fav and not ((c.get("flags") or 0) & 1):
+            continue
+        c = dict(c)
+        c["out_path_len"] = -1
+        c["out_path"] = ""
+        c.setdefault("out_path_hash_mode", 0)
+        async with dst.lock:
+            r = await dst.mc.commands.add_contact(c)
+        if ok_event(r):
+            n += 1
+        await asyncio.sleep(1.2)
+    async with dst.lock:
+        await dst.mc.ensure_contacts(follow=True)
+    return {"copied": n}
+
+
+# ---------------------------------------------------------------- API: dodawanie kontaktow i QR
+def qr_svg(text):
+    import segno
+    s = segno.make(text, error="m").svg_inline(scale=1, border=3, dark="#000000", light="#ffffff")
+    m = re.match(r'<svg width="(\d+)" height="(\d+)"', s)
+    if m:  # viewBox zamiast stalych wymiarow: kod skaluje sie do szerokosci okna
+        s = s.replace(m.group(0), f'<svg viewBox="0 0 {m.group(1)} {m.group(2)}" preserveAspectRatio="xMidYMid meet" '
+                                  f'shape-rendering="crispEdges"', 1)
+    return s
+
+
+async def op_qr(body):
+    return {"svg": qr_svg(body["text"])}
+
+
+async def op_contact_uri(body):
+    """Link meshcore:// i kod QR: wlasnego wezla (bez key) albo wybranego kontaktu."""
+    d = dev_of(body)
+    key = None
+    name = d.mc.self_info.get("name")
+    if body.get("key"):
+        c = d.contact(body["key"])
+        key, name = c["public_key"], c.get("adv_name")
+    async with d.lock:
+        r = await d.mc.commands.export_contact(key)
+    if r.type != EventType.CONTACT_URI:
+        raise ValueError(tr("nie udało się wyeksportować: {why}", why=r.type))
+    uri = r.payload["uri"]
+    return {"name": name, "uri": uri, "svg": qr_svg(uri)}
+
+
+def parse_contact_text(text):
+    """meshcore://<hex karty> | samo hex | meshcore://contact/add?name=..&public_key=..&type=.. -> (card_bytes|None, dict|None)"""
+    from urllib.parse import urlparse, parse_qs, unquote
+    t = (text or "").strip().strip('"').strip()
+    if not t:
+        raise ValueError(tr("pusty tekst"))
+    if t.lower().startswith("meshcore://"):
+        rest = t[len("meshcore://"):]
+        if re.fullmatch(r"[0-9a-fA-F]+", rest):
+            return bytes.fromhex(rest), None
+        u = urlparse(t)
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        pk = (q.get("public_key") or q.get("key") or "").lower()
+        if len(pk) != 64:
+            raise ValueError(tr("nie rozpoznano linku kontaktu (brak public_key)"))
+        return None, {"public_key": pk, "adv_name": unquote(q.get("name", pk[:8])),
+                      "type": int(q.get("type", 1))}
+    if re.fullmatch(r"[0-9a-fA-F]+", t) and len(t) % 2 == 0:
+        return bytes.fromhex(t), None
+    raise ValueError(tr("to nie wygląda na link meshcore:// ani kartę kontaktu (hex)"))
+
+
+async def op_contact_import(body):
+    d = dev_of(body)
+    card, ct = parse_contact_text(body["text"])
+    async with d.lock:
+        if card is not None:
+            r = await d.mc.commands.import_contact(card)
+        else:
+            ct.update({"flags": 0, "out_path_len": -1, "out_path": "", "out_path_hash_mode": 0,
+                       "last_advert": int(time.time()),
+                       "adv_lat": 0.0, "adv_lon": 0.0, "lastmod": int(time.time())})
+            r = await d.mc.commands.add_contact(ct)
+        ok = ok_event(r)
+        if ok:
+            await asyncio.sleep(1)
+            await d.mc.commands.get_contacts(lastmod=0, timeout=15)  # pelny odczyt, nie przyrostowy
+    if not ok:
+        raise ValueError(tr("urządzenie odrzuciło kontakt: {why} (lista pełna albo niepoprawna karta?)", why=r.type))
+    return {"ok": True, "contacts": len(d.mc.contacts)}
+
+
+async def op_contact_share_radio(body):
+    """Wysyla kontakt radiem (zero-hop) do sasiadow."""
+    d = dev_of(body)
+    c = d.contact(body["key"])
+    async with d.lock:
+        r = await d.mc.commands.share_contact(c)
+    if not ok_event(r):
+        raise ValueError(tr("błąd: {why}", why=r.type))
+    return {"sent_at": now()}
+
+
+async def op_pending_list(body):
+    d = dev_of(body)
+    h = d.home()
+    out = []
+    for pk, c in list(d.mc.pending_contacts.items()):
+        lat, lon = c.get("adv_lat") or 0, c.get("adv_lon") or 0
+        dist = hav(h["lat"], h["lon"], lat, lon)[0] if h and (lat or lon) else None
+        out.append({"key": pk, "name": c.get("adv_name"), "type": c.get("type"), "dist": dist})
+    return out
+
+
+async def op_pending_add(body):
+    d = dev_of(body)
+    c = d.mc.pending_contacts.get(body["key"])
+    if c is None:
+        raise ValueError(tr("kontakt już nie jest oczekujący"))
+    async with d.lock:
+        r = await d.mc.commands.add_contact(c)
+        if ok_event(r):
+            d.mc.pop_pending_contact(body["key"])
+            await d.mc.ensure_contacts(follow=True)
+    if not ok_event(r):
+        raise ValueError(tr("błąd: {why}", why=r.type))
+    return True
+
+
+# ---------------------------------------------------------------- API: konfiguracja urzadzenia
+def g(r):
+    return getattr(r, "payload", r)
+
+
+async def read_config(d, with_secrets=False):
+    c = d.mc.commands
+    out = {}
+    si = dict(d.mc.self_info)
+    pub = si.pop("public_key", "")
+    out["pubkey"] = pub if with_secrets else pub[:16]
+    out["self"] = si
+    try:
+        out["device_info"] = g(await c.send_device_query())
+    except Exception:
+        out["device_info"] = {}
+    for k, f in (("autoadd", c.get_autoadd_config), ("scope", c.get_default_flood_scope),
+                 ("path_hash_mode", c.get_path_hash_mode), ("custom_vars", c.get_custom_vars)):
+        try:
+            out[k] = g(await f())
+        except Exception:
+            out[k] = None
+    chans = []
+    for i in range(8):
+        try:
+            r = await c.get_channel(i)
+            p = r.payload or {}
+            sec = p.get("channel_secret")
+            if isinstance(sec, (bytes, bytearray)):
+                sec = sec.hex()
+            chans.append({"idx": i, "name": p.get("channel_name") or "", "secret": sec or ""})
+        except Exception:
+            chans.append({"idx": i, "name": "", "secret": ""})
+    out["channels"] = chans
+    return out
+
+
+async def op_settings_get(body):
+    d = dev_of(body)
+    async with d.lock:
+        out = await read_config(d)
+    for ch in out["channels"]:
+        ch["hashtag_ok"] = bool(ch["name"].startswith("#") and ch["secret"] and
+                                hashlib.sha256(ch["name"].encode()).digest()[:16].hex() == ch["secret"])
+        ch["secret"] = (ch["secret"][:6] + "…") if ch["secret"] else ""
+    return out
+
+
+async def op_settings_set(body):
+    d = dev_of(body)
+    c = d.mc.commands
+    s = body["settings"]
+    done, failed = [], []
+
+    async def run(key, coro):
+        try:
+            r = await coro
+            (done if ok_event(r) else failed).append(key)
+        except Exception as e:
+            failed.append(f"{key}: {e}")
+
+    async with d.lock:
+        si = d.mc.self_info
+        if "name" in s:
+            await run("name", c.set_name(s["name"]))
+        if "radio" in s:
+            f, bw, sf, cr = s["radio"]
+            await run("radio", c.set_radio(float(f), float(bw), int(sf), int(cr)))
+        if "tx" in s:
+            await run("tx", c.set_tx_power(int(s["tx"])))
+        if "autoadd" in s:
+            await run("autoadd", c.set_autoadd_config(int(s["autoadd"])))
+        if "scope" in s:
+            await run("scope", c.set_default_flood_scope(s["scope"]))
+        if "path_hash_mode" in s:
+            await run("path_hash_mode", c.set_path_hash_mode(int(s["path_hash_mode"])))
+        if "coords" in s:
+            await run("coords", c.set_coords(float(s["coords"][0]), float(s["coords"][1])))
+        if any(k in s for k in ("manual_add", "multi_acks", "adv_loc_policy", "telemetry")):
+            await run("params", c.set_other_params(
+                bool(s.get("manual_add", si.get("manual_add_contacts", False))),
+                int(si.get("telemetry_mode_base", 0)), int(si.get("telemetry_mode_loc", 0)),
+                int(si.get("telemetry_mode_env", 0)),
+                int(s.get("adv_loc_policy", si.get("adv_loc_policy", 0)))))
+        if "multi_acks" in s:
+            await run("multi_acks", c.set_multi_acks(int(s["multi_acks"])))
+        for k, v in (s.get("custom_vars") or {}).items():
+            await run("var:" + k, c.set_custom_var(k, str(v)))
+        if s.get("sync_time"):
+            # firmware nie pozwala cofnac zegara: gdy urzadzenie spieszy sie o chwile, nie ma czego ustawiac
+            try:
+                drift = int((await c.get_time()).payload["time"]) - time.time()
+            except Exception:
+                drift = None
+            if drift is not None and -2 <= drift <= 60:  # roznica ponizej 2 s = zegar jest dobry
+                done.append("time")
+            elif drift is not None and drift > 60:
+                failed.append("time: " + tr("zegar urządzenia spieszy się o {s} s, a firmware nie pozwala go cofnąć (pomaga restart urządzenia i ponowna synchronizacja)", s=int(drift)))
+            else:
+                await run("time", c.set_time(int(time.time())))
+        try:
+            r = await c.send_appstart()
+        except Exception:
+            pass
+    return {"applied": done, "failed": failed}
+
+
+async def op_channel_set(body):
+    d = dev_of(body)
+    idx, name = int(body["idx"]), (body.get("name") or "").strip()
+    key = (body.get("key") or "").strip().lower()
+    async with d.lock:
+        if not name:
+            r = await d.mc.commands.set_channel(idx, "", bytes(16))
+        else:
+            if key:
+                secret = bytes.fromhex(key)
+                if len(secret) != 16:
+                    raise ValueError(tr("klucz musi mieć 32 znaki hex (16 B)"))
+            elif name.startswith("#"):
+                secret = hashlib.sha256(name.encode()).digest()[:16]
+            else:
+                raise ValueError(tr("kanał bez # wymaga klucza hex (32 znaki)"))
+            r = await d.mc.commands.set_channel(idx, name, secret)
+    if ok_event(r):
+        d.chan_names += [""] * (idx + 1 - len(d.chan_names))
+        d.chan_names[idx] = name
+        await d.push_status()
+    return {"ok": ok_event(r)}
+
+
+async def op_channels_copy(body):
+    src, dst = devices[body["from"]], devices[body["to"]]
+    if not (src.connected() and dst.connected()):
+        raise ValueError(tr("oba urządzenia muszą być połączone"))
+    n = 0
+    for i in range(8):
+        r = await src.mc.commands.get_channel(i)
+        p = r.payload or {}
+        sec = p.get("channel_secret")
+        if p.get("channel_name") and sec and any(sec):
+            async with dst.lock:
+                rr = await dst.mc.commands.set_channel(i, p["channel_name"], sec)
+            n += ok_event(rr)
+    return {"copied": n}
+
+
+# ---------------------------------------------------------------- API: kopie zapasowe
+def safe_name(s):
+    return re.sub(r"[^A-Za-z0-9_.-]+", "_", s)[:60]
+
+
+async def op_backup_create(body):
+    inc_key = bool(body.get("include_key"))
+    if inc_key and IS_REMOTE.get():
+        raise ValueError(tr("kopia z kluczem prywatnym jest niedostępna przy dostępie zdalnym"))
+    d = dev_of(body)
+    async with d.lock:
+        cfg = await read_config(d, with_secrets=True)
+        key = None
+        if inc_key:
+            r = await d.mc.commands.export_private_key()
+            if r.type == EventType.PRIVATE_KEY:
+                key = r.payload["private_key"]
+                key = key.hex() if isinstance(key, (bytes, bytearray)) else key
+        await d.mc.ensure_contacts(follow=True)
+        contacts = [dict(c) for c in d.mc.contacts.values()]
+    data = {"version": 1, "created": time.strftime("%Y-%m-%d %H:%M:%S"), "device": d.name,
+            "address": d.addr, "config": cfg, "contacts": contacts, "private_key": key}
+    fn = f"{safe_name(d.id)}_{time.strftime('%Y%m%d_%H%M%S')}{'_KEY' if key else ''}.json"
+    with open(os.path.join(BACKUPS, fn), "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1, default=str)
+    return {"file": fn, "contacts": len(contacts), "channels": len([c for c in cfg["channels"] if c["name"]]),
+            "has_key": bool(key)}
+
+
+async def op_backup_list(body):
+    out = []
+    for fn in sorted(os.listdir(BACKUPS), reverse=True):
+        if not fn.endswith(".json"):
+            continue
+        p = os.path.join(BACKUPS, fn)
+        try:
+            with open(p, encoding="utf-8") as f:
+                j = json.load(f)
+            out.append({"file": fn, "created": j.get("created"), "device": j.get("device"),
+                        "kind": j.get("kind", "companion"),
+                        "contacts": len(j.get("contacts", [])), "has_key": bool(j.get("private_key")),
+                        "size": os.path.getsize(p)})
+        except Exception:
+            continue
+    return out
+
+
+def backup_path(fn):
+    fn = os.path.basename(fn)
+    p = os.path.join(BACKUPS, fn)
+    if not os.path.exists(p):
+        raise ValueError(tr("brak takiej kopii"))
+    return p
+
+
+async def op_backup_delete(body):
+    os.remove(backup_path(body["file"]))
+    return True
+
+
+async def op_backup_restore(body):
+    d = dev_of(body)
+    with open(backup_path(body["file"]), encoding="utf-8") as f:
+        j = json.load(f)
+    what = body.get("what", {})
+    c = d.mc.commands
+    log = []
+    async with d.lock:
+        cfg = j["config"]
+        si = cfg.get("self", {})
+        if what.get("settings"):
+            for key, coro in (
+                ("name", c.set_name(si["name"]) if si.get("name") else None),
+                ("radio", c.set_radio(si["radio_freq"], si["radio_bw"], si["radio_sf"], si["radio_cr"]) if si.get("radio_freq") else None),
+                ("tx", c.set_tx_power(si["tx_power"]) if si.get("tx_power") else None),
+                ("coords", c.set_coords(si["adv_lat"], si["adv_lon"]) if si.get("adv_lat") is not None else None),
+                ("autoadd", c.set_autoadd_config(int(cfg["autoadd"]["config"])) if cfg.get("autoadd") else None),
+                ("scope", c.set_default_flood_scope(cfg["scope"]["scope_name"]) if cfg.get("scope") and cfg["scope"].get("scope_name") else None),
+                ("path_hash_mode", c.set_path_hash_mode(int(cfg["path_hash_mode"])) if cfg.get("path_hash_mode") is not None else None),
+                ("params", c.set_other_params(bool(si.get("manual_add_contacts", False)), int(si.get("telemetry_mode_base", 0)),
+                                              int(si.get("telemetry_mode_loc", 0)), int(si.get("telemetry_mode_env", 0)),
+                                              int(si.get("adv_loc_policy", 0)))),
+            ):
+                if coro is None:
+                    continue
+                try:
+                    r = await coro
+                    log.append(f"{key}: {r.type.name}")
+                except Exception as e:
+                    log.append(f"{key}: " + tr("błąd: {why}", why=e))
+            for k, v in ((cfg.get("custom_vars") or {}).items()):
+                try:
+                    r = await c.set_custom_var(k, str(v))
+                    log.append(f"var {k}: {r.type.name}")
+                except Exception as e:
+                    log.append(f"var {k}: " + tr("błąd: {why}", why=e))
+        if what.get("channels"):
+            for ch in cfg.get("channels", []):
+                if ch.get("name") and ch.get("secret"):
+                    r = await c.set_channel(ch["idx"], ch["name"], bytes.fromhex(ch["secret"]))
+                    log.append(tr("kanał {idx} {name}: {result}", idx=ch["idx"], name=ch["name"], result=r.type.name))
+        if what.get("contacts"):
+            n = 0
+            for ct in j.get("contacts", []):
+                if what.get("only_fav") and not ((ct.get("flags") or 0) & 1):
+                    continue
+                ct = dict(ct)
+                ct["out_path_len"] = -1
+                ct["out_path"] = ""
+                ct.setdefault("out_path_hash_mode", 0)
+                r = await c.add_contact(ct)
+                n += ok_event(r)
+                await asyncio.sleep(1.2)
+            log.append(tr("kontakty: {n}", n=n))
+        if what.get("key") and j.get("private_key"):
+            r = await c.import_private_key(j["private_key"])
+            log.append(tr("klucz prywatny: {result} (po restarcie urządzenia)", result=r.type.name))
+            await c.reboot()
+    return {"log": log}
+
+
+# ---------------------------------------------------------------- API: repeatery
+def find_rpt(d, key=None):
+    if key:
+        c = d.contact(key)
+    else:
+        name = CFG["rpt_name"]
+        c = next((x for x in d.mc.contacts.values() if x.get("adv_name") == name), None)
+        if c is None:
+            raise ValueError(tr("brak kontaktu repeatera '{name}'", name=name))
+    return c
+
+
+async def op_rpt_list(body):
+    d = dev_of(body)
+    out = [x for x in d.contacts() if x["type"] in (2, 3)]
+    out.sort(key=lambda x: (x["dist"] is None, x["dist"] or 0))
+    polls = {p["key"][:12]: p["every_min"] for p in CFG["rpt_poll"] if p["device"] == d.id}
+    for x in out:
+        x["poll_min"] = polls.get(x["key"][:12], 0)
+    return out
+
+
+async def op_rpt_status(body):
+    d = dev_of(body)
+    c = find_rpt(d, body.get("key"))
+    r = None
+    for _ in range(3):  # pakiety radiowe sie gubia: do 3 prob po 20 s
+        async with d.lock:
+            r = await d.mc.commands.req_status_sync(c, timeout=20)
+        if r:
+            break
+    if not r:
+        raise ValueError(tr("brak odpowiedzi repeatera po 3 próbach (nie zalogowany / za słaby zasięg?)"))
+    db.execute("insert into samples values(?,?,?,?,?,?,?,?,?)",
+               (now(), "rpt:" + c["public_key"][:8], r.get("noise_floor"), r.get("last_rssi"), r.get("last_snr"),
+                r.get("nb_recv"), r.get("recv_errors"), r.get("nb_sent"), r.get("bat")))
+    db.commit()
+    return r
+
+
+async def op_rpt_neighbours(body):
+    d = dev_of(body)
+    c = find_rpt(d, body.get("key"))
+    r = None
+    for _ in range(3):
+        async with d.lock:
+            r = await d.mc.commands.req_neighbours_sync(c, timeout=20)
+        if r is not None:
+            break
+    if r is None:
+        raise ValueError(tr("brak odpowiedzi repeatera po 3 próbach"))
+    for n in r.get("neighbours", []) if isinstance(r, dict) else []:
+        n["names"] = resolve_hash(str(n.get("pubkey", ""))[:8]) if n.get("pubkey") else []
+    return r
+
+
+async def op_rpt_login(body):
+    d = dev_of(body)
+    c = find_rpt(d, body.get("key"))
+    async with d.lock:
+        r = await d.mc.commands.send_login_sync(c, body["password"], timeout=30)
+    if r is None or r.type != EventType.LOGIN_SUCCESS:
+        raise ValueError(tr("logowanie nieudane lub brak odpowiedzi"))
+    return {"ok": True}
+
+
+async def rpt_cmd(d, c, cmd, wait=20):
+    async with d.lock:
+        got = asyncio.get_running_loop().create_future()
+        pre = c["public_key"][:12]
+
+        def on_reply(ev):
+            # repeater odpowiada zwykla wiadomoscia (txt_type 1), nie pakietem CLI_REPLY
+            p = ev.payload or {}
+            if str(p.get("pubkey_prefix", "")) == pre and p.get("txt_type", 1) == 1 and not got.done():
+                got.set_result(str(p.get("text", "")))
+
+        sub = d.mc.subscribe(EventType.CONTACT_MSG_RECV, on_reply)  # przed wyslaniem, zeby nie zgubic odpowiedzi
+        try:
+            r = await d.mc.commands.send_cmd(c, cmd)
+            if not ok_event(r):
+                raise ValueError(tr("błąd: {why}", why=r.type))
+            return (await asyncio.wait_for(got, wait)).removeprefix("> ").strip()
+        except asyncio.TimeoutError:
+            return None
+        finally:
+            sub.unsubscribe()
+
+
+async def op_rpt_cmd(body):
+    d = dev_of(body)
+    c = find_rpt(d, body.get("key"))
+    return {"sent": True, "reply": await rpt_cmd(d, c, body["cmd"])}
+
+
+RPT_GETS = ["name", "radio", "tx", "lat", "lon", "repeat", "af", "txdelay", "direct.txdelay", "rxdelay",
+            "int.thresh", "multi.acks", "flood.max", "advert.interval", "flood.advert.interval",
+            "path.hash.mode", "loop.detect"]
+
+
+async def op_rpt_config_read(body):
+    d = dev_of(body)
+    c = find_rpt(d, body.get("key"))
+    vals = {}
+    for k in RPT_GETS:
+        try:
+            vals[k] = await rpt_cmd(d, c, f"get {k}", wait=12)
+            if vals[k] is None:  # odpowiedz zgubiona w eterze: jedna powtorka
+                vals[k] = await rpt_cmd(d, c, f"get {k}", wait=12)
+        except Exception as e:
+            vals[k] = tr("błąd: {why}", why=e)
+        if body.get("progress"):
+            await broadcast({"type": "rpt_progress", "key": k})
+    data = {"version": 1, "kind": "repeater", "created": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "device": c.get("adv_name"), "pubkey": c.get("public_key"), "values": vals, "contacts": []}
+    fn = f"rpt_{safe_name(c.get('adv_name') or 'rpt')}_{time.strftime('%Y%m%d_%H%M%S')}.json"
+    with open(os.path.join(BACKUPS, fn), "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+    return {"values": vals, "file": fn}
+
+
+async def op_rpt_poll_set(body):
+    d = dev_of(body)
+    c = find_rpt(d, body.get("key"))
+    k = c["public_key"]
+    CFG["rpt_poll"] = [p for p in CFG["rpt_poll"] if not (p["device"] == d.id and p["key"] == k)]
+    if int(body.get("every_min", 0)) > 0:
+        CFG["rpt_poll"].append({"device": d.id, "key": k, "every_min": int(body["every_min"]), "last": 0})
+    save_config()
+    return True
+
+
+# ---------------------------------------------------------------- API: ping, trasy
+async def op_ping(body):
+    d = dev_of(body)
+    c = d.contact(body["key"])
+    n = max(1, min(int(body.get("count", 3)), 5))
+    is_rpt = c.get("type") in (2, 3)
+    res = []
+    for i in range(n):
+        t0 = time.time()
+        try:
+            async with d.lock:
+                if is_rpt:
+                    r = await d.mc.commands.req_status_sync(c, timeout=25)
+                else:
+                    r = await d.mc.commands.send_path_discovery_sync(c, timeout=25)
+            res.append({"ok": bool(r), "rtt_ms": int((time.time() - t0) * 1000) if r else None})
+        except Exception as e:
+            res.append({"ok": False, "rtt_ms": None, "err": str(e)})
+        await asyncio.sleep(1)
+    good = [x["rtt_ms"] for x in res if x["ok"]]
+    return {"name": c.get("adv_name"), "method": "status" if is_rpt else "path_discovery",
+            "sent": n, "received": len(good), "min": min(good) if good else None,
+            "avg": int(sum(good) / len(good)) if good else None, "max": max(good) if good else None, "tries": res}
+
+
+async def op_path_discovery(body):
+    d = dev_of(body)
+    c = d.contact(body["key"])
+    async with d.lock:
+        r = await d.mc.commands.send_path_discovery_sync(c, timeout=40)
+    if not r:
+        raise ValueError(tr("brak odpowiedzi (kontakt poza zasięgiem?)"))
+    p = dict(r.payload) if hasattr(r, "payload") and isinstance(r.payload, dict) else (r if isinstance(r, dict) else {})
+    out = {"raw": {k: v for k, v in p.items()}}
+    for key in ("out_path", "in_path"):
+        v = p.get(key)
+        if v:
+            size = int(p.get(key + "_hash_len") or p.get("path_hash_len") or 1)
+            out[key + "_resolved"] = resolve_path(v if isinstance(v, str) else bytes(v).hex(), size)
+    return out
+
+
+async def op_trace(body):
+    d = dev_of(body)
+    hops = body["hops"]  # lista kluczy kontaktow (repeaterow) w kolejnosci
+    size = int(body.get("hash_bytes", 2))
+    hashes = [d.contact(k)["public_key"][:size * 2] for k in hops]
+    tag = int(time.time()) & 0xFFFFFFFF
+    async with d.lock:
+        r = await d.mc.commands.send_trace(auth_code=0, tag=tag, flags=size - 1 if size > 1 else 0, path=",".join(hashes))
+        if r.type == EventType.ERROR:
+            raise ValueError(f"trace: {r.payload}")
+        ev = await d.mc.wait_for_event(EventType.TRACE_DATA, timeout=40)
+    if ev is None:
+        raise ValueError(tr("brak odpowiedzi trace (trasa niedostępna?)"))
+    p = ev.payload
+    path = []
+    for h in p.get("path", []):
+        hh = h.get("hash") if isinstance(h, dict) else None
+        path.append({"hash": hh, "snr": h.get("snr") if isinstance(h, dict) else None,
+                     "names": resolve_hash(hh) if hh else []})
+    return {"path": path, "sent_hashes": hashes, "raw": {k: v for k, v in p.items() if k != "path"}}
+
+
+# ---------------------------------------------------------------- API: wykresy, dziennik
+async def op_samples(body):
+    since = now() - float(body.get("hours", 24)) * 3600
+    rows = db.execute("select ts,device,noise,rssi,snr,recv,errors,sent,bat from samples where ts>? order by ts",
+                      (since,)).fetchall()
+    names = {}
+    for pk, c in all_contacts().items():
+        names["rpt:" + pk[:8]] = c.get("adv_name")
+    for d in devices.values():
+        names[d.id] = d.name
+    return {"rows": [dict(zip(["ts", "device", "noise", "rssi", "snr", "recv", "errors", "sent", "bat"], r)) for r in rows],
+            "names": names}
+
+
+async def op_rxlog(body):
+    rows = db.execute("select ts,device,snr,rssi,info from rxlog order by ts desc limit ?",
+                      (int(body.get("limit", 300)),)).fetchall()
+    return [dict(zip(["ts", "device", "snr", "rssi", "info"], r)) for r in rows]
+
+
+async def op_rxlog_stats(body):
+    since = now() - float(body.get("hours", 24)) * 3600
+    rows = db.execute("select device, count(*), avg(snr), avg(rssi) from rxlog where ts>? group by device",
+                      (since,)).fetchall()
+    return [{"device": r[0], "n": r[1], "snr": r[2], "rssi": r[3]} for r in rows]
+
+
+# ---------------------------------------------------------------- testy
+ROUTE_RE = re.compile(r"\b((?:[0-9a-f]{2}){1,3}(?:,(?:[0-9a-f]{2}){1,3})+)\b", re.I)
+
+
+async def run_test(d, body, tid):
+    steps = body.get("steps", {})
+    text = body.get("text", "T")
+    chan = CFG["bot_channel"]
+    listen = int(body.get("listen", 90))
+    log = []
+
+    async def say(s):
+        log.append({"t": time.strftime("%H:%M:%S"), "s": s})
+        await broadcast({"type": "test", "id": tid, "device": d.id, "log": log, "done": False})
+
+    try:
+        if steps.get("adv_rpt"):
+            c = find_rpt(d, body.get("rpt_key"))
+            r = None
+            async with d.lock:
+                r = await d.mc.commands.send_cmd(c, "advert")
+            await say(tr("anons repeatera {name} (komenda): {result}", name=c.get("adv_name"), result=r.type.name))
+            await asyncio.sleep(20)
+        if steps.get("adv_self"):
+            async with d.lock:
+                r = await d.mc.commands.send_advert(flood=True)
+            await say(tr("anons {name} (flood): {result}", name=d.name, result=r.type.name))
+            await asyncio.sleep(25)
+        t0 = now()
+        async with d.lock:
+            r = await d.mc.commands.send_chan_msg(chan, text)
+        await say(tr("wysłano '{text}' na kanał {chan}: {result}; nasłuch {s} s", text=text, chan=chan, result=r.type.name, s=listen))
+        me = d.mc.self_info.get("name", "")
+        await store_message(d.id, "chan", chan, "", me, text, 0, None, "out", int(time.time()))
+        await asyncio.sleep(listen)
+        got = [(ts, ch, tx) for ts, ch, tx in d.recent_chan if ts >= t0]
+        bot = [tx for ts, ch, tx in got if ch == chan and "bot" in tx.split(":", 1)[0].lower() and me and f"@[{me}]" in tx]
+        route = None
+        if bot:
+            m = ROUTE_RE.search(bot[0])
+            route = m.group(1) if m else None
+        names = []
+        if route:
+            for h in route.split(","):
+                n = resolve_hash(h)
+                names.append(f"{h}={'/'.join(n) if n else '?'}")
+        result = {"text": text, "listened": len(got), "bot_reply": bot[0] if bot else None, "route": route,
+                  "route_names": names, "hops": len(route.split(",")) if route else None, "log": log}
+        await say(tr("odpowiedź bota: {reply} | odebrano wiadomości: {n}", reply=bot[0][:120] if bot else tr("BRAK"), n=len(got)))
+        if names:
+            await say(tr("trasa: {route}", route=" > ".join(names)))
+    except Exception as e:
+        result = {"error": f"{type(e).__name__}: {e}", "log": log}
+        await say(tr("błąd: {why}", why=result["error"]))
+    db.execute("insert into tests(id,ts,device,text,result) values(?,?,?,?,?)",
+               (tid, now(), d.id, text, json.dumps(result, ensure_ascii=False)))
+    db.commit()
+    await broadcast({"type": "test", "id": tid, "device": d.id, "log": log, "done": True, "result": result})
+
+
+async def op_run_test(body):
+    d = dev_of(body)
+    tid = int(now() * 1000)
+    asyncio.create_task(run_test(d, body, tid))
+    return {"id": tid}
+
+
+async def op_tests(body):
+    rows = db.execute("select id,ts,device,text,result from tests order by ts desc limit 50").fetchall()
+    return [{"id": r[0], "ts": r[1], "device": r[2], "text": r[3], "result": json.loads(r[4])} for r in rows]
+
+
+
+# ---------------------------------------------------------------- API: dostep zdalny (tylko lokalnie)
+async def op_remote_status(body):
+    return REMOTE.status()
+
+
+async def op_remote_set_password(body):
+    REMOTE.set_password(body["password"])
+    return True
+
+
+async def op_remote_totp(body):
+    if not body.get("enable"):
+        REMOTE.set_totp(False)
+        return {"enabled": False}
+    secret = REMOTE.set_totp(True)
+    uri = REMOTE.otpauth_uri()
+    return {"enabled": True, "secret": secret, "uri": uri, "svg": qr_svg(uri)}
+
+
+async def op_remote_config(body):
+    c = REMOTE.cfg
+    if body.get("mode") in ("quick", "named"):
+        c["mode"] = body["mode"]
+    if body.get("token"):
+        c["token"] = body["token"].strip()
+    if "hostname" in body:
+        c["hostname"] = (body["hostname"] or "").strip()
+    if "auto_stop_min" in body:
+        c["auto_stop_min"] = max(0, min(int(body["auto_stop_min"]), 1440))
+    if "safe" in body:
+        c["safe"] = bool(body["safe"])
+    REMOTE.save()
+    return REMOTE.status()
+
+
+async def op_remote_start(body):
+    await REMOTE.start()
+    return REMOTE.status()
+
+
+async def op_remote_stop(body):
+    await REMOTE.stop()
+    return REMOTE.status()
+
+
+async def op_remote_logout_all(body):
+    REMOTE.sessions.clear()
+    return True
+
+
+SKIP = {"op_find_rpt"}
+OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_") and n not in SKIP}
+
+
+# ---------------------------------------------------------------- HTTP
+
+CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+       "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ws: wss:; frame-ancestors 'none'; "
+       "base-uri 'none'; form-action 'self'")
+
+
+@web.middleware
+async def guard(request, handler):
+    """Zadania przychodzace tunelem (naglowki Cloudflare) wymagaja logowania i podlegaja liscie blokad."""
+    set_from_request(request)
+    if not Remote.is_remote_request(request):
+        return await handler(request)
+    IS_REMOTE.set(True)
+    path = request.path
+    if not REMOTE.active():
+        return web.json_response({"ok": False, "error": tr("dostęp zdalny jest wyłączony")}, status=403)
+    origin = request.headers.get("Origin")
+    if origin and origin.split("://", 1)[-1] != request.host:
+        return web.json_response({"ok": False, "error": tr("niedozwolone źródło żądania")}, status=403)
+    if request.method == "POST" and "application/json" not in request.headers.get("Content-Type", ""):
+        return web.json_response({"ok": False, "error": tr("wymagany JSON")}, status=415)
+    if path in PUBLIC_PATHS:
+        return await handler(request)
+    if not REMOTE.valid_session(request.cookies.get("mc_sid")):
+        if path.startswith("/api/") or path == "/ws":
+            return web.json_response({"ok": False, "error": tr("wymagane logowanie"), "login": True}, status=401)
+        raise web.HTTPFound("/login")
+    if path.startswith("/api/"):
+        op = path[5:]
+        if not REMOTE.op_allowed(op):
+            why = " " + tr("(tryb bezpieczny)") if REMOTE.cfg["safe"] and op not in ("backup_restore",) else ""
+            return web.json_response({"ok": False, "error": tr("operacja '{op}' jest zablokowana przy dostępie zdalnym", op=op) + why},
+                                     status=403)
+    return await handler(request)
+
+
+async def add_headers(request, response):
+    response.headers.setdefault("Content-Security-Policy", CSP)
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    if Remote.is_remote_request(request):
+        response.headers["Cache-Control"] = "no-store"
+
+
+async def handle_login(request):
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    ip = Remote.client_ip(request) if Remote.is_remote_request(request) else "local"
+    try:
+        sid = REMOTE.login(ip, str(body.get("password", "")), str(body.get("code", "")))
+    except PermissionError as e:
+        await asyncio.sleep(1)  # spowalnia zgadywanie
+        return web.json_response({"ok": False, "error": str(e)}, status=401)
+    resp = web.json_response({"ok": True})
+    resp.set_cookie("mc_sid", sid, httponly=True, secure=Remote.is_remote_request(request), samesite="Strict",
+                    max_age=8 * 3600, path="/")
+    return resp
+
+
+async def handle_logout(request):
+    sid = request.cookies.get("mc_sid")
+    REMOTE.sessions.pop(sid, None)
+    resp = web.json_response({"ok": True})
+    resp.del_cookie("mc_sid", path="/")
+    return resp
+
+
+async def handle_auth_info(request):
+    return web.json_response({"ok": True, "data": {"totp": REMOTE.cfg["totp_enabled"], "has_password": REMOTE.has_password()}})
+
+
+async def favicon(request):
+    return web.FileResponse(os.path.join(WEB, "favicon.svg"),
+                            headers={"Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400"})
+
+
+async def login_page(request):
+    return web.FileResponse(os.path.join(WEB, "login.html"), headers={"Cache-Control": "no-store"})
+
+
+async def handle_api(request):
+    op = request.match_info["op"]
+    f = OPS.get(op)
+    if f is None:
+        return web.json_response({"ok": False, "error": tr("nieznana operacja")}, status=404)
+    try:
+        body = await request.json() if request.can_read_body else {}
+    except Exception:
+        body = {}
+    try:
+        return web.json_response({"ok": True, "data": await f(body)}, dumps=lambda o: json.dumps(o, default=str))
+    except Exception as e:
+        traceback.print_exc()
+        return web.json_response({"ok": False, "error": f"{e}" or type(e).__name__})
+
+
+async def handle_ws(request):
+    ws = web.WebSocketResponse(heartbeat=25)
+    await ws.prepare(request)
+    clients.add(ws)
+    try:
+        async for msg in ws:
+            if msg.type in (WSMsgType.ERROR, WSMsgType.CLOSE):
+                break
+    finally:
+        clients.discard(ws)
+    return ws
+
+
+async def index(request):
+    return web.FileResponse(os.path.join(WEB, "index.html"), headers={"Cache-Control": "no-store"})
+
+
+async def sampler():
+    await asyncio.sleep(20)
+    last_poll = {}
+    while True:
+        for d in list(devices.values()):
+            try:
+                await d.sample()
+            except Exception:
+                traceback.print_exc()
+        for p in list(CFG["rpt_poll"]):
+            d = devices.get(p["device"])
+            k = (p["device"], p["key"])
+            if d and d.connected() and now() - last_poll.get(k, 0) >= p["every_min"] * 60:
+                last_poll[k] = now()
+                try:
+                    await op_rpt_status({"device": d.id, "key": p["key"]})
+                except Exception:
+                    pass
+        await asyncio.sleep(min(CFG["sample_every_s"], 60))
+
+
+async def on_startup(app):
+    for cfg in CFG["devices"]:
+        add_device_obj(cfg)
+    app["sampler"] = asyncio.create_task(sampler())
+
+
+async def on_cleanup(app):
+    try:
+        await REMOTE.stop()
+    except Exception:
+        pass
+    for d in list(devices.values()):
+        if d.task:
+            d.task.cancel()
+        await d.disconnect()
+    db.commit()
+
+
+def make_app():
+    app = web.Application(middlewares=[guard])
+    app.on_response_prepare.append(add_headers)
+    app.router.add_get("/", index)
+    app.router.add_get("/login", login_page)
+    app.router.add_get("/favicon.svg", favicon)
+    app.router.add_get("/favicon.ico", favicon)
+    app.router.add_get("/ws", handle_ws)
+    app.router.add_post("/api/auth_login", handle_login)
+    app.router.add_post("/api/auth_logout", handle_logout)
+    app.router.add_post("/api/auth_info", handle_auth_info)
+    app.router.add_post("/api/{op}", handle_api)
+    app.router.add_static("/static/", WEB)
+    app.on_startup.append(on_startup)
+    app.on_cleanup.append(on_cleanup)
+    return app
+
+
+def main():
+    app = make_app()
+    print(f"MeshCore PC: http://127.0.0.1:{CFG['port']}")
+    web.run_app(app, host="127.0.0.1", port=CFG["port"], print=None)
+
+
+if __name__ == "__main__":
+    main()

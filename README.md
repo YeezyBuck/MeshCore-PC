@@ -1,0 +1,105 @@
+# MeshCore PC
+
+🇬🇧 **English** · 🇵🇱 [Po polsku](README.pl.md)
+
+An **unofficial** desktop client for [MeshCore](https://github.com/meshcore-dev/MeshCore) companion radios. It
+connects over Bluetooth LE and shows its interface in your web browser at `http://127.0.0.1:8765`. It does what the
+phone app does and adds tools for finding out why your messages do (or do not) get through.
+
+The interface is available in **English and Polish** (selector in the top bar).
+
+## Features
+
+- Channel and direct messages, unread and mention markers, byte-accurate length counter
+- Delivery information: ACK for direct messages (up to 5 tries), repeaters that repeated a channel message
+- **Several companions at once**, scan, PIN pairing, add and remove
+- Contacts: favourites, adding by link or QR code, QR export, copying between devices
+- Device configuration, channels, GPS variables, backup and restore
+- Repeaters: status, neighbours, login, commands, configuration copy, noise and CRC error charts
+- Ping, path discovery, trace through chosen repeaters, receive log with links to packet analyzers
+- Optional **remote access** through a Cloudflare tunnel, started on demand, protected by password and TOTP
+
+## Requirements
+
+- A computer with Bluetooth LE and **Python 3.11 or newer**
+- One or more radios with MeshCore **companion BLE** firmware
+- Developed and tested on **Windows 11** with Python 3.14, Heltec V4 and LilyGo T3-S3, firmware v1.18.0.
+  Linux and macOS are **untested**; pairing from inside the app works on Windows only (elsewhere pair the radio
+  with your system tools first)
+
+## Install and run
+
+Windows:
+
+```bat
+git clone https://github.com/YeezyBuck/MeshCore-PC.git
+cd MeshCore-PC
+start.bat
+```
+
+Linux / macOS (untested):
+
+```sh
+python3 -m venv venv
+venv/bin/pip install -r requirements.txt
+venv/bin/python server.py
+```
+
+The first start creates the `data/` folder with an empty configuration and database. Nothing has to be edited by hand.
+
+## First steps
+
+1. Disconnect your phone from the radio (BLE allows one client at a time).
+2. Open the **Devices** tab, press **Scan for BLE devices**.
+3. Enter the PIN shown on the radio, press **Pair (PIN)**, then **Add**.
+4. Wait until the dot next to the device turns green. Loading a few hundred contacts takes a while.
+
+While the program runs it keeps the Bluetooth connections, so the phone cannot connect to the same radios.
+
+## Optional settings
+
+`data/config.json` (stop the program before editing):
+
+| Key | Meaning |
+|---|---|
+| `port` | local web port, default `8765` |
+| `home` | `{"lat": 0.0, "lon": 0.0}` reference point for distances; empty = position stored in the selected device |
+| `rpt_name` | name of your default repeater contact |
+| `bot_channel` | channel index used by the **Tests** tab, default `1` |
+| `sample_every_s` | how often noise and error counters are sampled |
+
+The **Tests** tab sends a message on that channel and looks for a reply from a bot that mentions you. Such bots and
+their commands differ between networks. Remember that it transmits on a real, shared radio channel.
+
+## Remote access (optional)
+
+Download `cloudflared` from the [official releases](https://github.com/cloudflare/cloudflared/releases) into the
+`bin/` folder (Windows: `bin\cloudflared.exe`) or install it on your system. Set a password in the **Remote access**
+tab (enable TOTP too) and press **Enable remote access**. Read [SECURITY.md](SECURITY.md) first.
+
+## Your data stays yours
+
+Configuration, device addresses, history, receive log, backups and secrets are stored only in `data/`, which is
+listed in [.gitignore](.gitignore). The repository contains the program only. Backups made with the private key
+option contain your radio identity: keep them safe.
+
+## Tests
+
+```sh
+venv\Scripts\python.exe selftest_remote.py   # security tests, no radio and no internet needed
+venv\Scripts\python.exe selftest.py          # needs the running program and connected devices; add --radio
+venv\Scripts\python.exe tools\check_i18n.py  # translation completeness
+```
+
+## Translations
+
+Polish text in the source is the key; translations are in `web/lang/<code>.json`, shared by the page and the server.
+To add a language, copy `en.json`, translate the values, add the code to `names` and to the language check in
+[web/i18n.js](web/i18n.js), add the file to `PUBLIC_PATHS` in `remote.py`, and run `tools/check_i18n.py`.
+Source code comments are mostly in Polish.
+
+## Legal
+
+[MIT License](LICENSE) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md). Third-party packages: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The software is
+provided without warranty. You are responsible for operating your radios according to the law in your country
+(frequency, power, duty cycle) and the rules of the network you use. Not affiliated with the MeshCore project.

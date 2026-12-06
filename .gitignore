@@ -1,0 +1,31 @@
+# Private data: configuration, message history, backups (may contain private keys),
+# remote access password hash, TOTP secret and tunnel token. NEVER commit.
+data/
+*.db
+*.db-wal
+*.db-shm
+remote.json
+config.json
+*_KEY.json
+backups/
+
+# firmware / flash dumps (contain keys)
+*.bin
+*.uf2
+
+# local environment and downloaded programs
+venv/
+.venv/
+bin/
+__pycache__/
+*.pyc
+
+# logs, secrets, editor files
+*.log
+.env
+.env.*
+.claude/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
