@@ -42,8 +42,9 @@ label{display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap;max-width:10
 label>select{min-width:0}
 a.b{display:inline-block;color:var(--acc);text-decoration:none}
 .card{overflow-x:auto}
-input,select,textarea,button.b{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 9px}
-button.b{cursor:pointer;background:var(--acc2);border-color:var(--acc);color:var(--acc)}
+input,select,textarea,button.b,label.b{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 9px}
+button.b,label.b{cursor:pointer;background:var(--acc2);border-color:var(--acc);color:var(--acc)}
+textarea.wide{flex:1;min-width:220px}
 button.b.d{border-color:var(--bad);color:var(--bad);background:var(--panel)}
 button.b.s{padding:2px 8px;font-size:12px}
 button.b:disabled{opacity:.5;cursor:default}
@@ -371,6 +372,8 @@ const state = {devices: [], sel: null, tab: 'msg', chan: 0, dm: null, chans: ['P
 const REMOTE_VIEW = location.protocol === 'https:';  // lokalnie jest http://127.0.0.1, przez tunel https
 const TABS = [['msg','Wiadomości'],['con','Kontakty'],['dev','Urządzenia'],['rpt','Repeatery'],['net','Trasy i ping'],['test','Testy'],['log','Dziennik odbioru'],['rem','Dostęp zdalny']]
   .filter(t => !(REMOTE_VIEW && t[0] === 'rem'));
+const STATES = {connected: 'połączone', connecting: 'łączenie', disconnected: 'rozłączone', error: 'błąd'};
+const stateName = s => STATES[s] ? t(STATES[s]) : s;
 const PTYPE = {1:'Czat',2:'Repeater',3:'Room',4:'Sensor'};
 const typeName = v => PTYPE[v] ? t(PTYPE[v]) : v;
 
@@ -428,6 +431,8 @@ function renderDevs() {
 // ---------- wiadomości
 state.unread = {};
 const curKey = () => state.dm === null ? 'c' + state.chan : 'dm:' + state.dm.slice(0, 12);
+// nazwa kanału z # (hashtag) pokazujemy tak, jak jest; pozostałe (np. Public) dostają znak # z przodu
+const chanLabel = n => String(n).startsWith('#') ? String(n) : '# ' + n;
 function badge(key) { const n = state.unread[key]; return n ? el('span', {className: 'ub', textContent: n}) : ''; }
 function updateUnreadNav() {
   const total = Object.values(state.unread).reduce((a, b) => a + b, 0);
@@ -435,7 +440,7 @@ function updateUnreadNav() {
 }
 function renderSide(peers) {
   const box = $('#chlist'); box.innerHTML = '';
-  state.chans.forEach((n, i) => { if (!n) return; const e = el('div', {className: (state.dm === null && state.chan === i) ? 'on' : ''}, '# ' + n, badge('c' + i)); e.onclick = () => { state.chan = i; state.dm = null; loadMsgs(); }; box.append(e); });
+  state.chans.forEach((n, i) => { if (!n) return; const e = el('div', {className: (state.dm === null && state.chan === i) ? 'on' : ''}, chanLabel(n), badge('c' + i)); e.onclick = () => { state.chan = i; state.dm = null; loadMsgs(); }; box.append(e); });
   (peers || []).forEach(p => { const e = el('div', {className: state.dm === p.peer ? 'on' : ''}, '✉ ' + (p.name || p.peer), badge('dm:' + p.peer.slice(0, 12))); e.onclick = () => { state.dm = p.peer; state.dmName = p.name; loadMsgs(); }; box.append(e); });
 }
 async function loadMsgs() {
@@ -503,7 +508,7 @@ function msgEl(m) {
   const via = m.via ? dn(m.via) : null, others = devs.filter(x => x !== m.via).map(dn);
   let who = m.sender || '';
   if (m.kind === 'dm') who = m.direction === 'out' ? t('Ja') + (via ? ' (' + via + ')' : '') + ' → ' + (m.peer_name || m.peer) : (m.peer_name || m.sender || m.peer) + ' → ' + t('ja');
-  else if (m.direction === 'out') who = t('Ja') + (via ? ' (' + via + ')' : '') + ' → #' + (state.chans[m.chan] ?? m.chan);
+  else if (m.direction === 'out') who = t('Ja') + (via ? ' (' + via + ')' : '') + ' → ' + chanLabel(state.chans[m.chan] ?? m.chan);
   const dev = m.direction === 'out' ? (others.length ? t('słyszał też: {list}', {list: others.join(', ')}) : '') : (devs.length ? t('odebrano: {list}', {list: devs.map(dn).join(', ')}) : '');
   const meta = [who, fmtH(m.ts), m.hops != null && m.direction === 'in' ? m.hops + ' hop' : '', m.snr != null ? 'SNR ' + m.snr : '', dev, mention ? t('↩ do Ciebie') : ''].filter(Boolean).join(' · ');
   e.append(el('small', {textContent: meta}), m.text);
@@ -613,7 +618,7 @@ function renderDevTable() {
     const ten = el('button', {className: 'b s', textContent: d.enabled ? t('Wyłącz') : t('Włącz')}); ten.onclick = () => act(ten, () => api('device_update', {device: d.id, enabled: !d.enabled}));
     const pick = el('button', {className: 'b s', textContent: t('Wybierz')}); pick.onclick = () => { state.sel = d.id; renderDevs(); loadDevTab(); };
     const del = el('button', {className: 'b d s', textContent: t('Usuń z listy')}); del.onclick = () => { if (confirm(t('Usunąć {name} z aplikacji? (urządzenie nie jest kasowane)', {name: d.name}))) act(del, () => api('device_remove', {device: d.id})); };
-    tb.append(el('tr', {}, el('td', {}, name), el('td', {textContent: d.address}), el('td', {textContent: d.status + (d.err ? ' — ' + d.err : '')}),
+    tb.append(el('tr', {}, el('td', {}, name), el('td', {textContent: d.address}), el('td', {textContent: stateName(d.status) + (d.err ? ' — ' + d.err : '')}),
       el('td', {textContent: (d.node_name || '-') + (d.pubkey ? ' · ' + d.pubkey.slice(0, 8) : '')}), el('td', {}, pick, ' ', ten, ' ', del)));
   });
 }

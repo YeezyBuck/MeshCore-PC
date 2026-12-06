@@ -19,6 +19,26 @@ The interface is available in **English and Polish** (selector in the top bar).
 - Ping, path discovery, trace through chosen repeaters, receive log with links to packet analyzers
 - Optional **remote access** through a Cloudflare tunnel, started on demand, protected by password and TOTP
 
+## Screenshots
+
+All screenshots show **made-up demo data** (`python tools/demo_server.py`), not a real network.
+
+<p align="center">
+  <img src="docs/screenshots/en-messages-channel.jpg" width="49%" alt="Channel messages with delivery status: which repeaters repeated them">
+  <img src="docs/screenshots/en-messages-direct.jpg" width="49%" alt="Direct messages with ACK, retries and a retry button">
+</p>
+<p align="center">
+  <img src="docs/screenshots/en-repeaters.jpg" width="49%" alt="Repeater status and noise / error charts">
+  <img src="docs/screenshots/en-paths-ping.jpg" width="49%" alt="Ping and trace through chosen repeaters, with list search">
+</p>
+<p align="center">
+  <img src="docs/screenshots/en-contacts.jpg" width="49%" alt="Contacts: favourites, QR codes, adding by link">
+  <img src="docs/screenshots/en-devices.jpg" width="49%" alt="Devices: pairing, configuration, channels, backups">
+</p>
+<p align="center">
+  <img src="docs/screenshots/en-mobile.jpg" width="30%" alt="Phone-sized layout">
+</p>
+
 ## Requirements
 
 - A computer with Bluetooth LE and **Python 3.11 or newer**
@@ -90,6 +110,9 @@ venv\Scripts\python.exe selftest_remote.py   # security tests, no radio and no i
 venv\Scripts\python.exe selftest.py          # needs the running program and connected devices; add --radio
 venv\Scripts\python.exe tools\check_i18n.py  # translation completeness
 ```
+
+To try the interface without a radio: `python tools/demo_server.py` (made-up data, port 8790). The screenshots above are
+regenerated with `node tools/screenshots.mjs` (needs Node.js 22+ and Edge or Chrome).
 
 ## Translations
 

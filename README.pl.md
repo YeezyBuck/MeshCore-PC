@@ -19,6 +19,26 @@ Interfejs jest **po polsku i po angielsku** (wybór na górnym pasku).
 - Ping, wykrywanie trasy, trace przez wybrane repeatery, dziennik odbioru z linkami do analizatorów pakietów
 - Opcjonalny **dostęp zdalny** przez tunel Cloudflare, włączany na żądanie, chroniony hasłem i TOTP
 
+## Zrzuty ekranu
+
+Wszystkie zrzuty pokazują **zmyślone dane demonstracyjne** (`python tools/demo_server.py`), nie prawdziwą sieć.
+
+<p align="center">
+  <img src="docs/screenshots/pl-messages-channel.jpg" width="49%" alt="Wiadomości na kanale ze statusem doręczenia: które repeatery je powtórzyły">
+  <img src="docs/screenshots/pl-messages-direct.jpg" width="49%" alt="Wiadomości prywatne z ACK, ponowieniami i przyciskiem ponowienia">
+</p>
+<p align="center">
+  <img src="docs/screenshots/pl-repeaters.jpg" width="49%" alt="Status repeatera oraz wykresy szumu i błędów">
+  <img src="docs/screenshots/pl-paths-ping.jpg" width="49%" alt="Ping i trace przez wybrane repeatery, z wyszukiwaniem na liście">
+</p>
+<p align="center">
+  <img src="docs/screenshots/pl-contacts.jpg" width="49%" alt="Kontakty: ulubione, kody QR, dodawanie z linku">
+  <img src="docs/screenshots/pl-devices.jpg" width="49%" alt="Urządzenia: parowanie, konfiguracja, kanały, kopie zapasowe">
+</p>
+<p align="center">
+  <img src="docs/screenshots/pl-mobile.jpg" width="30%" alt="Widok dopasowany do telefonu">
+</p>
+
 ## Wymagania
 
 - Komputer z Bluetooth LE i **Python 3.11 lub nowszy**
@@ -90,6 +110,9 @@ venv\Scripts\python.exe selftest_remote.py   # testy zabezpieczeń, bez radia i 
 venv\Scripts\python.exe selftest.py          # wymaga działającego programu i połączonych urządzeń; można dodać --radio
 venv\Scripts\python.exe tools\check_i18n.py  # kompletność tłumaczeń
 ```
+
+Aby obejrzeć interfejs bez radia: `python tools/demo_server.py` (zmyślone dane, port 8790). Zrzuty powyżej odświeża
+`node tools/screenshots.mjs` (potrzebuje Node.js 22+ i Edge lub Chrome).
 
 ## Tłumaczenia
 

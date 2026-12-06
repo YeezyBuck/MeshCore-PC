@@ -54,7 +54,7 @@ def collect():
         d.feed(src)
         keys += d.keys
         keys += [js_unquote(m) for m in re.findall(r"(?<![\w.])t\('((?:\\.|[^'\\])*)'", src)]
-        for const in ("TABS", "PTYPE", "RL"):
+        for const in ("TABS", "PTYPE", "RL", "STATES"):
             m = re.search(r"const " + const + r" = (.*?)(?:;|\n  \.filter)", src, re.S)
             if m:
                 vals = re.findall(r"'((?:\\.|[^'\\])*)'", m.group(1))
