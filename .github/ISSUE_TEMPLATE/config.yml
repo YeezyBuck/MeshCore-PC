@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security vulnerability / Luka bezpieczeństwa
+    url: https://github.com/YeezyBuck/MeshCore-PC/security/advisories/new
+    about: Please report security problems privately, not in a public issue. / Problemy z bezpieczeństwem zgłaszaj prywatnie, nie w publicznym zgłoszeniu.

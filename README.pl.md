@@ -1,0 +1,104 @@
+# MeshCore PC
+
+🇵🇱 **Po polsku** · 🇬🇧 [English](README.md)
+
+**Nieoficjalny** program na komputer do radiowych companionów [MeshCore](https://github.com/meshcore-dev/MeshCore).
+Łączy się przez Bluetooth LE, a interfejs pokazuje w przeglądarce pod adresem `http://127.0.0.1:8765`. Robi to, co
+aplikacja na telefonie, i dodaje narzędzia do sprawdzania, dlaczego wiadomości dochodzą (albo nie).
+
+Interfejs jest **po polsku i po angielsku** (wybór na górnym pasku).
+
+## Możliwości
+
+- Wiadomości na kanałach i prywatne, znaczniki nieprzeczytanych i wzmianek, licznik długości w bajtach
+- Informacja o doręczeniu: ACK dla prywatnych (do 5 prób), repeatery, które powtórzyły wiadomość na kanale
+- **Kilka companionów naraz**, skanowanie, parowanie PIN-em, dodawanie i usuwanie
+- Kontakty: ulubione, dodawanie z linku lub kodu QR, eksport QR, kopiowanie między urządzeniami
+- Konfiguracja urządzenia, kanały, zmienne GPS, kopie zapasowe i przywracanie
+- Repeatery: status, sąsiedzi, logowanie, komendy, kopia konfiguracji, wykresy szumu i błędów CRC
+- Ping, wykrywanie trasy, trace przez wybrane repeatery, dziennik odbioru z linkami do analizatorów pakietów
+- Opcjonalny **dostęp zdalny** przez tunel Cloudflare, włączany na żądanie, chroniony hasłem i TOTP
+
+## Wymagania
+
+- Komputer z Bluetooth LE i **Python 3.11 lub nowszy**
+- Co najmniej jedno radio z firmware MeshCore **companion BLE**
+- Program powstał i był testowany na **Windows 11** z Pythonem 3.14, Heltec V4 i LilyGo T3-S3, firmware v1.18.0.
+  Linux i macOS są **nieprzetestowane**; parowanie z aplikacji działa tylko w Windows (gdzie indziej sparuj radio
+  najpierw narzędziami systemu)
+
+## Instalacja i uruchomienie
+
+Windows:
+
+```bat
+git clone https://github.com/YeezyBuck/MeshCore-PC.git
+cd MeshCore-PC
+start.bat
+```
+
+Linux / macOS (nieprzetestowane):
+
+```sh
+python3 -m venv venv
+venv/bin/pip install -r requirements.txt
+venv/bin/python server.py
+```
+
+Pierwsze uruchomienie samo tworzy folder `data/` z pustą konfiguracją i bazą. Niczego nie trzeba edytować ręcznie.
+
+## Pierwsze kroki
+
+1. Rozłącz telefon od radia (BLE obsługuje jednego klienta naraz).
+2. Otwórz kartę **Urządzenia** i naciśnij **Szukaj urządzeń BLE**.
+3. Wpisz PIN z ekranu radia, naciśnij **Paruj (PIN)**, potem **Dodaj**.
+4. Poczekaj, aż kropka przy urządzeniu zmieni się na zieloną. Wczytanie kilkuset kontaktów chwilę trwa.
+
+Działający program trzyma połączenia Bluetooth, więc telefon nie połączy się wtedy z tymi samymi radiami.
+
+## Ustawienia opcjonalne
+
+`data/config.json` (przed edycją zatrzymaj program):
+
+| Klucz | Znaczenie |
+|---|---|
+| `port` | lokalny port strony, domyślnie `8765` |
+| `home` | `{"lat": 0.0, "lon": 0.0}` punkt odniesienia dla odległości; puste = pozycja zapisana w wybranym urządzeniu |
+| `rpt_name` | nazwa kontaktu twojego domyślnego repeatera |
+| `bot_channel` | numer kanału używanego przez kartę **Testy**, domyślnie `1` |
+| `sample_every_s` | co ile sekund zapisywać próbki szumu i liczników błędów |
+
+Karta **Testy** wysyła wiadomość na ten kanał i szuka odpowiedzi bota ze wzmianką o tobie. Boty i ich komendy
+różnią się między sieciami. Pamiętaj, że to nadawanie na prawdziwym, wspólnym kanale radiowym.
+
+## Dostęp zdalny (opcjonalnie)
+
+Pobierz `cloudflared` z [oficjalnych wydań](https://github.com/cloudflare/cloudflared/releases) do folderu `bin/`
+(Windows: `bin\cloudflared.exe`) albo zainstaluj w systemie. Na karcie **Dostęp zdalny** ustaw hasło (włącz też
+TOTP) i naciśnij **Włącz dostęp zdalny**. Najpierw przeczytaj [SECURITY.md](SECURITY.md).
+
+## Twoje dane zostają u ciebie
+
+Konfiguracja, adresy urządzeń, historia, dziennik odbioru, kopie i sekrety są tylko w `data/`, który jest wpisany
+do [.gitignore](.gitignore). Repozytorium zawiera sam program. Kopie robione z kluczem prywatnym zawierają
+tożsamość radia: pilnuj ich.
+
+## Testy
+
+```sh
+venv\Scripts\python.exe selftest_remote.py   # testy zabezpieczeń, bez radia i internetu
+venv\Scripts\python.exe selftest.py          # wymaga działającego programu i połączonych urządzeń; można dodać --radio
+venv\Scripts\python.exe tools\check_i18n.py  # kompletność tłumaczeń
+```
+
+## Tłumaczenia
+
+Kluczem jest polski tekst w kodzie; tłumaczenia leżą w `web/lang/<kod>.json` i są wspólne dla strony i serwera.
+Nowy język: skopiuj `en.json`, przetłumacz wartości, dodaj kod do `names` i do sprawdzenia języka w
+[web/i18n.js](web/i18n.js), dopisz plik do `PUBLIC_PATHS` w `remote.py` i uruchom `tools/check_i18n.py`.
+
+## Sprawy prawne
+
+[Licencja MIT](LICENSE) · [Współtworzenie](CONTRIBUTING.md) · [Bezpieczeństwo](SECURITY.md). Cudze pakiety: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Program jest udostępniany
+bez gwarancji. Za pracę radia zgodną z prawem (częstotliwość, moc, czas nadawania) i zasadami sieci odpowiadasz ty.
+Projekt nie jest związany z projektem MeshCore.
