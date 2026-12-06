@@ -16,6 +16,7 @@ Interfejs jest **po polsku i po angielsku** (wybór na górnym pasku).
 - Kontakty: ulubione, dodawanie z linku lub kodu QR, eksport QR, kopiowanie między urządzeniami
 - Konfiguracja urządzenia, kanały, zmienne GPS, kopie zapasowe i przywracanie
 - Repeatery: status, sąsiedzi, logowanie, komendy, kopia konfiguracji, wykresy szumu i błędów CRC
+- **Mapa** kontaktów słyszanych przez twoje radio: działa całkowicie offline (siatka, skala, okręgi odległości) albo z opcjonalnym tłem OpenStreetMap / OpenTopoMap / CARTO; filtry typu, czasu ostatniego odbioru i ulubionych; zapisane trasy i trasy wpisane ręcznie rysowane na mapie
 - Ping, wykrywanie trasy, trace przez wybrane repeatery, dziennik odbioru z linkami do analizatorów pakietów
 - Opcjonalny **dostęp zdalny** przez tunel Cloudflare, włączany na żądanie, chroniony hasłem i TOTP
 
@@ -30,6 +31,10 @@ Wszystkie zrzuty pokazują **zmyślone dane demonstracyjne** (`python tools/demo
 <p align="center">
   <img src="docs/screenshots/pl-repeaters.jpg" width="49%" alt="Status repeatera oraz wykresy szumu i błędów">
   <img src="docs/screenshots/pl-paths-ping.jpg" width="49%" alt="Ping i trace przez wybrane repeatery, z wyszukiwaniem na liście">
+</p>
+<p align="center">
+  <img src="docs/screenshots/pl-map-offline.jpg" width="49%" alt="Mapa w trybie offline: siatka, okręgi odległości i zapisana trasa z radia">
+  <img src="docs/screenshots/pl-map-osm.jpg" width="49%" alt="Ta sama mapa z tłem OpenStreetMap (opcjonalnie)">
 </p>
 <p align="center">
   <img src="docs/screenshots/pl-contacts.jpg" width="49%" alt="Kontakty: ulubione, kody QR, dodawanie z linku">

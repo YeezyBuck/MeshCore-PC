@@ -48,12 +48,15 @@ def js_unquote(s):
 
 def collect():
     keys = []
-    for name in ("index.html", "login.html"):
+    for name in ("index.html", "login.html", "map.js"):
         src = open(os.path.join(ROOT, "web", name), encoding="utf-8").read()
-        d = Dom()
-        d.feed(src)
-        keys += d.keys
+        if name.endswith(".html"):
+            d = Dom()
+            d.feed(src)
+            keys += d.keys
         keys += [js_unquote(m) for m in re.findall(r"(?<![\w.])t\('((?:\\.|[^'\\])*)'", src)]
+        if name == "map.js":  # etykiety przyciskow w panelu szczegolow: b('tekst', ...)
+            keys += [js_unquote(m) for m in re.findall(r"\bb\('((?:\\.|[^'\\])*)'", src)]
         for const in ("TABS", "PTYPE", "RL", "STATES"):
             m = re.search(r"const " + const + r" = (.*?)(?:;|\n  \.filter)", src, re.S)
             if m:

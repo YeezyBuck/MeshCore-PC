@@ -1,0 +1,285 @@
+// Mapa kontaktów: własny, lekki renderer (projekcja Web Mercator, canvas), bez bibliotek.
+// Tryb offline rysuje siatkę, skalę i okręgi odległości; opcjonalnie tło z kafelków (OpenStreetMap, OpenTopoMap, CARTO).
+// Kafelki pobiera przeglądarka, więc dopiero po włączeniu tła serwer kafelków widzi adres IP i oglądany obszar.
+const MAP = (() => {
+  const COLOR = {1: '#58a6ff', 2: '#3fb950', 3: '#d29922', 4: '#bc8cff'};
+  const BG = {
+    osm: {url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, attr: '© OpenStreetMap contributors', link: 'https://www.openstreetmap.org/copyright'},
+    topo: {url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', sub: 'abc', max: 17, attr: '© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)', link: 'https://opentopomap.org/about'},
+    dark: {url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', sub: 'abcd', max: 20, attr: '© OpenStreetMap contributors © CARTO', link: 'https://carto.com/attributions', native: 'dark'},
+  };
+  const PL_MAP = 'https://mapa.meshcorepolska.org/';
+  const dark = () => window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+  const saved = (() => { try { return JSON.parse(localStorage.getItem('mc_map') || '{}'); } catch (e) { return {}; } })();
+  const S = Object.assign({lat: 52, lon: 19, z: 6}, saved.view || {});
+  const opt = Object.assign({types: {1: true, 2: true, 3: true, 4: true}, age: 0, fav: false, chat: false, q: '', bg: 'off', dim: dark()}, saved, {view: undefined});
+  if (!BG[opt.bg]) opt.bg = 'off';
+  let cv, g, W = 0, H = 0, dpr = 1, items = [], hover = null, sel = null, route = null, raf = 0, ready = false, hadView = !!saved.view, dragged = false;
+  const tiles = new Map();
+
+  const save = () => { try { localStorage.setItem('mc_map', JSON.stringify({...opt, view: S})); } catch (e) {} };
+  const world = z => 256 * 2 ** z;
+  const px = (lon, z = S.z) => (lon + 180) / 360 * world(z);
+  const py = (lat, z = S.z) => { const s = Math.sin(Math.max(-85, Math.min(85, lat)) * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * world(z); };
+  const lonOf = (x, z = S.z) => x / world(z) * 360 - 180;
+  const latOf = (y, z = S.z) => { const n = Math.PI - 2 * Math.PI * y / world(z); return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))); };
+  const toScreen = (lat, lon) => [W / 2 + px(lon) - px(S.lon), H / 2 + py(lat) - py(S.lat)];
+  const fromScreen = (x, y) => [latOf(py(S.lat) + (y - H / 2)), lonOf(px(S.lon) + (x - W / 2))];
+  const km = (a, b) => { const r = Math.PI / 180, dp = (b.lat - a.lat) * r, dl = (b.lon - a.lon) * r;
+    const h = Math.sin(dp / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dl / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
+  const maxZ = () => (BG[opt.bg] ? BG[opt.bg].max : 18);
+  const redraw = () => { if (!raf) raf = requestAnimationFrame(draw); };
+
+  // pozycja własna: wybrane urządzenie, w drugiej kolejności "home" z konfiguracji
+  function own() {
+    const d = state.devices.find(x => x.id === state.sel), pick = x => x && (x.lat || x.lon) ? {lat: x.lat, lon: x.lon, name: x.node_name || x.name} : null;
+    return pick(d) || pick(state.devices.find(x => x.lat || x.lon)) || (state.home ? {lat: state.home.lat, lon: state.home.lon, name: t('Ja')} : null);
+  }
+  const ownPoints = () => { const seen = new Set(), out = []; state.devices.forEach(d => { if ((d.lat || d.lon) && !seen.has(d.lat + ',' + d.lon)) { seen.add(d.lat + ',' + d.lon); out.push({lat: d.lat, lon: d.lon, name: d.node_name || d.name}); } });
+    if (!out.length && state.home) out.push({lat: state.home.lat, lon: state.home.lon, name: t('Ja')}); return out; };
+
+  function visible(it) {
+    if (!opt.types[it.type] && !(it.type > 4 && opt.types[1])) return false;
+    if (opt.fav && !it.fav) return false;
+    if (opt.chat && !it.chat) return false;
+    if (opt.age && (!it.last_advert || Date.now() / 1000 - it.last_advert > opt.age * 86400)) return false;
+    return !opt.q || it.fl.includes(fold(opt.q));
+  }
+
+  // ---------------------------------------------------------------- rysowanie
+  function drawTiles(bg) {
+    const zi = Math.min(Math.max(0, Math.round(S.z)), bg.max), k = 2 ** (S.z - zi), size = 256 * k, n = 2 ** zi;
+    const cx = px(S.lon, zi), cy = py(S.lat, zi), x0 = Math.floor((cx - W / 2 / k) / 256), x1 = Math.floor((cx + W / 2 / k) / 256);
+    const y0 = Math.floor((cy - H / 2 / k) / 256), y1 = Math.floor((cy + H / 2 / k) / 256);
+    g.save();
+    if (opt.dim && !bg.native && dark()) g.filter = 'invert(1) hue-rotate(180deg) brightness(.82) contrast(.92)';
+    for (let x = x0; x <= x1; x++) for (let y = Math.max(0, y0); y <= Math.min(n - 1, y1); y++) {
+      const xx = ((x % n) + n) % n, id = zi + '/' + xx + '/' + y; let im = tiles.get(id);
+      if (!im) {
+        im = new Image(); im.referrerPolicy = location.hostname === '127.0.0.1' ? 'origin' : 'no-referrer';  // adres tunelu nie wycieka do serwera kafelków
+        im.onload = redraw; im.onerror = () => { im.bad = true; };
+        im.src = bg.url.replace('{s}', bg.sub ? bg.sub[(xx + y) % bg.sub.length] : '').replace('{z}', zi).replace('{x}', xx).replace('{y}', y);
+        tiles.set(id, im); if (tiles.size > 500) tiles.delete(tiles.keys().next().value);
+      }
+      if (im.complete && im.naturalWidth) g.drawImage(im, W / 2 + (x * 256 - cx) * k, H / 2 + (y * 256 - cy) * k, size + 0.6, size + 0.6);
+    }
+    g.restore();
+  }
+
+  function drawGrid(line, mute) {
+    const steps = [0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 30], pxPerDeg = world(S.z) / 360;
+    const step = steps.find(s => s * pxPerDeg >= 90) || 30, [latT, lonL] = fromScreen(0, 0), [latB, lonR] = fromScreen(W, H);
+    g.strokeStyle = line; g.fillStyle = mute; g.lineWidth = 1; g.font = '11px sans-serif'; g.beginPath();
+    for (let lon = Math.ceil(lonL / step) * step; lon <= lonR; lon += step) { const [x] = toScreen(S.lat, lon); g.moveTo(x, 0); g.lineTo(x, H); }
+    for (let lat = Math.ceil(latB / step) * step; lat <= latT; lat += step) { const [, y] = toScreen(lat, S.lon); g.moveTo(0, y); g.lineTo(W, y); }
+    g.stroke();
+    const fmt = v => (Math.round(v * 1000) / 1000) + '°';
+    for (let lon = Math.ceil(lonL / step) * step; lon <= lonR; lon += step) g.fillText(fmt(lon), toScreen(S.lat, lon)[0] + 3, H - 4);
+    for (let lat = Math.ceil(latB / step) * step; lat <= latT; lat += step) g.fillText(fmt(lat), 4, toScreen(lat, S.lon)[1] - 3);
+  }
+
+  function drawRings(ref, mute) {
+    if (!ref) return;
+    const mpp = 156543.03392 * Math.cos(ref.lat * Math.PI / 180) / 2 ** S.z, [cx, cy] = toScreen(ref.lat, ref.lon);
+    g.strokeStyle = mute; g.fillStyle = mute; g.lineWidth = 1; g.font = '11px sans-serif'; g.setLineDash([4, 5]); let n = 0;
+    for (const r of [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000]) { const rp = r * 1000 / mpp; if (rp < 45 || rp > Math.max(W, H) * 1.5 || n >= 4) continue; n++;
+      g.beginPath(); g.arc(cx, cy, rp, 0, 7); g.globalAlpha = 0.5; g.stroke(); g.globalAlpha = 1; g.fillText(r + ' km', cx + rp * 0.707 + 3, cy - rp * 0.707 - 3); }
+    g.setLineDash([]);
+  }
+
+  function drawScale(ink) {
+    const mpp = 156543.03392 * Math.cos(S.lat * Math.PI / 180) / 2 ** S.z; let m = 1;
+    for (const v of [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000]) { m = v; if (v / mpp >= 80) break; }
+    const len = m / mpp, y = H - 16; g.strokeStyle = ink; g.fillStyle = ink; g.lineWidth = 2; g.font = '11px sans-serif';
+    g.beginPath(); g.moveTo(12, y - 4); g.lineTo(12, y); g.lineTo(12 + len, y); g.lineTo(12 + len, y - 4); g.stroke();
+    g.fillText(m >= 1000 ? m / 1000 + ' km' : m + ' m', 16, y - 6);
+  }
+
+  function shape(type, x, y, r) {
+    g.beginPath();
+    if (type === 2) { g.moveTo(x, y - r - 1); g.lineTo(x + r + 1, y + r); g.lineTo(x - r - 1, y + r); g.closePath(); }
+    else if (type === 3) g.rect(x - r, y - r, 2 * r, 2 * r);
+    else if (type === 4) { g.moveTo(x, y - r - 1); g.lineTo(x + r + 1, y); g.lineTo(x, y + r + 1); g.lineTo(x - r - 1, y); g.closePath(); }
+    else g.arc(x, y, r, 0, 7);
+  }
+
+  function label(text, x, y, css) {
+    g.font = '12px sans-serif'; g.lineWidth = 3; g.strokeStyle = css.getPropertyValue('--bg'); g.fillStyle = css.getPropertyValue('--ink'); g.lineJoin = 'round';
+    g.strokeText(text, x, y); g.fillText(text, x, y);
+  }
+
+  function draw() {
+    raf = 0; if (!g || !W) return;
+    const css = getComputedStyle(document.documentElement), line = css.getPropertyValue('--line'), mute = css.getPropertyValue('--mute'), ink = css.getPropertyValue('--ink');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = css.getPropertyValue('--bg'); g.fillRect(0, 0, W, H);
+    const bg = BG[opt.bg]; if (bg) drawTiles(bg); else drawGrid(line, mute);
+    const ref = own(); drawRings(bg ? null : ref, mute);
+    // trasa
+    if (route && route.pts.length > 1) {
+      g.strokeStyle = '#ff7b72'; g.lineWidth = 3; g.lineJoin = 'round'; g.setLineDash([8, 5]); g.beginPath();
+      route.pts.forEach((p, i) => { const [x, y] = toScreen(p.lat, p.lon); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); g.setLineDash([]);
+      route.pts.forEach((p, i) => { const [x, y] = toScreen(p.lat, p.lon); g.fillStyle = '#ff7b72'; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); label((i + 1) + (S.z < 10 ? ' ' + p.name : ''), x + 8, y - 8, css); });  // przy dużym przybliżeniu nazwę pokazuje podpis kontaktu
+    }
+    // kontakty
+    const now = Date.now() / 1000, vis = items.filter(visible).sort((a, b) => a.fav - b.fav);
+    vis.forEach(it => {
+      const [x, y] = toScreen(it.lat, it.lon); it.sx = x; it.sy = y; it.on = x > -20 && x < W + 20 && y > -20 && y < H + 20;
+      if (!it.on) return;
+      const age = it.last_advert ? (now - it.last_advert) / 86400 : 99; g.globalAlpha = age < 1 ? 1 : age < 7 ? 0.8 : age < 30 ? 0.55 : 0.3;
+      g.fillStyle = COLOR[it.type] || COLOR[1]; shape(it.type, x, y, it.type === 2 ? 5 : 4.5); g.fill();
+      if (it.fav) { g.strokeStyle = ink; g.lineWidth = 1.5; g.stroke(); }
+      g.globalAlpha = 1;
+    });
+    vis.forEach(it => { if (it.on && (S.z >= 10 || (it.fav && S.z >= 7) || it === hover || it === sel)) label(it.name, it.sx + 8, it.sy + 4, css); });
+    if (sel && sel.on && visible(sel)) { g.strokeStyle = '#ff7b72'; g.lineWidth = 2; g.beginPath(); g.arc(sel.sx, sel.sy, 11, 0, 7); g.stroke(); }
+    // własne urządzenia
+    ownPoints().forEach(p => { const [x, y] = toScreen(p.lat, p.lon); g.strokeStyle = '#f0883e'; g.fillStyle = '#f0883e'; g.lineWidth = 2;
+      g.beginPath(); g.arc(x, y, 8, 0, 7); g.stroke(); g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); g.textAlign = 'right'; label(p.name, x - 11, y - 9, css); g.textAlign = 'left'; });
+    drawScale(ink);
+    [1, 2, 3, 4].forEach(k => { $('#mn' + k).textContent = '(' + items.filter(i => (i.type === k) || (k === 1 && i.type > 4)).length + ')'; });
+    $('#mcount').textContent = t('{n} z {total}', {n: vis.length, total: items.length});
+  }
+
+  // ---------------------------------------------------------------- widok
+  function zoomAt(x, y, z) {
+    z = Math.max(2, Math.min(maxZ(), z)); const [lat, lon] = fromScreen(x, y); S.z = z;
+    S.lon = lonOf(px(lon) - (x - W / 2)); S.lat = latOf(py(lat) - (y - H / 2)); save(); redraw();
+  }
+  function center(lat, lon, z) { S.lat = lat; S.lon = lon; if (z) S.z = Math.min(z, maxZ()); save(); redraw(); }
+  function fit() {
+    const ref = own(), vis = items.filter(visible); let pts = vis.map(i => ({lat: i.lat, lon: i.lon}));
+    if (ref) { const near = pts.filter(p => km(ref, p) <= 150); pts = (near.length >= 3 ? near : pts).concat([ref]); }
+    if (!pts.length) return;
+    const lats = pts.map(p => p.lat), lons = pts.map(p => p.lon), w = px(Math.max(...lons), 0) - px(Math.min(...lons), 0), h = py(Math.min(...lats), 0) - py(Math.max(...lats), 0);
+    const z = Math.min(maxZ(), Math.max(2, Math.log2(Math.min((W - 90) / Math.max(w, 1e-6), (H - 90) / Math.max(h, 1e-6)))));
+    center(latOf((py(Math.max(...lats), 0) + py(Math.min(...lats), 0)) / 2, 0), (Math.min(...lons) + Math.max(...lons)) / 2, Math.min(z, 15));
+  }
+  function resize() {
+    const wrap = $('#mapwrap'); if (!wrap) return; dpr = devicePixelRatio || 1; W = wrap.clientWidth; H = wrap.clientHeight;
+    if (!W || !H) return; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); redraw();
+  }
+  function hit(x, y) {
+    let best = null, bd = 12 * 12;
+    items.forEach(it => { if (!it.on || !visible(it)) return; const d = (it.sx - x) ** 2 + (it.sy - y) ** 2; if (d <= bd) { bd = d; best = it; } });
+    return best;
+  }
+
+  // ---------------------------------------------------------------- trasy
+  const byHash = (h, near) => { h = h.toLowerCase(); const c = items.filter(i => i.key.startsWith(h));
+    return c.length ? c.sort((a, b) => km(near || a, a) - km(near || a, b))[0] : null; };
+  function setRoute(pts, missing) {
+    if (pts.length < 2) { route = null; $('#mmsg').textContent = missing && missing.length ? t('nie znaleziono pozycji: {list}', {list: missing.join(', ')}) : ''; redraw(); return; }
+    let total = 0; for (let i = 1; i < pts.length; i++) total += km(pts[i - 1], pts[i]);
+    route = {pts, km: total};
+    $('#mmsg').textContent = t('Trasa: {route}', {route: pts.map(p => p.name).join(' → ')}) + ' · ' + t('{n} km po linii prostej', {n: total.toFixed(1)}) +
+      (missing && missing.length ? ' · ' + t('nie znaleziono pozycji: {list}', {list: missing.join(', ')}) : '');
+    const lats = pts.map(p => p.lat), lons = pts.map(p => p.lon);
+    if (!pts.some(p => { const [x, y] = toScreen(p.lat, p.lon); return x < 0 || y < 0 || x > W || y > H; })) redraw();
+    else center((Math.min(...lats) + Math.max(...lats)) / 2, (Math.min(...lons) + Math.max(...lons)) / 2, Math.max(2, S.z - 1));
+  }
+  async function drawSaved(it) {  // zapisana w radiu trasa do kontaktu: ja → repeatery → kontakt
+    const r = await api('contact_raw', {device: curDev().id, key: it.key}), pts = [], missing = [], me = own(); if (me) pts.push(me);
+    (r.path_resolved || []).forEach(h => { const c = byHash(h.hash, pts[pts.length - 1]); c ? pts.push({lat: c.lat, lon: c.lon, name: c.name}) : missing.push(h.hash); });
+    pts.push({lat: it.lat, lon: it.lon, name: it.name});
+    if (pts.length === (me ? 2 : 1) && !(r.path_resolved || []).length) toast(t('Zapisana trasa: {path}', {path: t('flood (brak zapisanej trasy)')}));
+    setRoute(pts, missing);
+  }
+  function drawText(txt) {  // nazwy lub początki kluczy po przecinku
+    const pts = [], missing = [];
+    txt.split(/[,;>→]+/).map(s => s.trim()).filter(Boolean).forEach(tok => {
+      const prev = pts[pts.length - 1], c = /^[0-9a-f]{2,64}$/i.test(tok) ? byHash(tok, prev) : (items.find(i => fold(i.name) === fold(tok)) || items.find(i => i.fl.includes(fold(tok))));
+      c ? pts.push({lat: c.lat, lon: c.lon, name: c.name}) : missing.push(tok);
+    });
+    setRoute(pts, missing);
+  }
+  function drawHops() {
+    const pts = [], missing = [], me = own(); if (me) pts.push(me);
+    state.hops.forEach(k => { const c = items.find(i => i.key === k); c ? pts.push({lat: c.lat, lon: c.lon, name: c.name}) : missing.push(k.slice(0, 6)); });
+    if (me && pts.length > 1) pts.push(me);
+    setRoute(pts, missing);
+  }
+
+  // ---------------------------------------------------------------- panel szczegółów
+  function panel(it) {
+    const box = $('#mpanel'); box.innerHTML = ''; box.hidden = !it; if (!it) return;
+    const when = it.last_advert ? fmtT(it.last_advert) : '-', dist = it.dist != null ? it.dist.toFixed(1) + ' km / ' + Math.round(it.az) + '°' : '-';
+    box.append(el('h3', {textContent: (it.fav ? '★ ' : '') + it.name + ' (' + typeName(it.type) + ')'}),
+      el('div', {className: 'mute', textContent: [t('klucz: {key}', {key: it.key.slice(0, 12)}), it.lat.toFixed(5) + ', ' + it.lon.toFixed(5), t('Odległość / azymut') + ': ' + dist,
+        t('Ostatni anons') + ': ' + when, t('Trasa') + ': ' + (it.path < 0 ? 'flood' : it.path + ' hop')].join(' · ')}));
+    const b = (txt, fn, cls = '') => { const x = el('button', {className: 'b s ' + cls, textContent: t(txt)}); x.onclick = () => act(x, fn); return x; };
+    const row = el('div', {className: 'row', style: 'margin-top:8px'});
+    if (it.type === 1 || it.type === 2) row.append(b('Napisz', async () => { state.dm = it.key.slice(0, 12); state.dmName = it.name; showTab('msg'); }));
+    row.append(b('Ping/trasa', async () => { state.netTarget = it.key; showTab('net'); }),
+      b('Pokaż zapisaną trasę', () => drawSaved(it)),
+      b('Wyśrodkuj', async () => center(it.lat, it.lon, Math.max(S.z, 12))));
+    if (it.type === 2) row.append(b('Dodaj do trace', async () => { state.hops.push(it.key); toast(t('Dodano {name}', {name: it.name})); }));
+    row.append(linkEl(liteUrl(it.key), 'Litescope'), linkEl(`${PL_MAP}?lat=${it.lat.toFixed(5)}&lon=${it.lon.toFixed(5)}&zoom=14`, t('Mapa MeshCore Polska'), t('Otwiera zewnętrzną stronę mapa.meshcorepolska.org z tą pozycją')));
+    box.append(row);
+  }
+  function select(it, pan) { sel = it; panel(it); if (it && pan) center(it.lat, it.lon, Math.max(S.z, 12)); redraw(); }
+
+  // ---------------------------------------------------------------- zdarzenia
+  // link do zewnętrznej mapy (bez pobierania jej danych): aktualny środek i przybliżenie
+  const plLink = () => `${PL_MAP}?lat=${S.lat.toFixed(4)}&lon=${S.lon.toFixed(4)}&zoom=${Math.max(3, Math.min(18, Math.round(S.z)))}`;
+  function syncUi() {
+    [1, 2, 3, 4].forEach(k => { $('#mt' + k).checked = !!opt.types[k]; }); $('#mage').value = String(opt.age); $('#mfav').checked = opt.fav; $('#mchat').checked = opt.chat; $('#mfind').value = opt.q;
+    $('#mbg').value = opt.bg; $('#mdim').checked = opt.dim; $('#mdimrow').hidden = !(BG[opt.bg] && !BG[opt.bg].native); bgNote();
+  }
+  function bgNote() {
+    const bg = BG[opt.bg], a = $('#mattr'); a.innerHTML = ''; a.hidden = !bg;
+    $('#mbgnote').textContent = bg ? t('Kafelki mapy pobiera twoja przeglądarka z serwera zewnętrznego: widzi on twój adres IP i oglądany obszar.') : '';
+    if (bg) a.append(el('a', {href: bg.link, target: '_blank', rel: 'noopener noreferrer', textContent: bg.attr}));
+  }
+  function bind() {
+    cv = $('#mapcv'); g = cv.getContext('2d');
+    const wrap = $('#mapwrap'), tip = $('#mtip'), ptr = new Map(); let start = null, pinch = 0;
+    new ResizeObserver(resize).observe(wrap);
+    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.offsetX, e.offsetY]); start = [e.offsetX, e.offsetY]; dragged = false; cv.style.cursor = 'grabbing';
+      if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+    cv.addEventListener('pointermove', e => {
+      if (ptr.has(e.pointerId)) {
+        const prev = ptr.get(e.pointerId); ptr.set(e.pointerId, [e.offsetX, e.offsetY]);
+        if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoomAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, S.z + Math.log2(d / pinch)); pinch = d; dragged = true; return; }
+        const dx = e.offsetX - prev[0], dy = e.offsetY - prev[1];
+        if (Math.abs(e.offsetX - start[0]) + Math.abs(e.offsetY - start[1]) > 4) dragged = true;
+        if (dragged) { S.lon = lonOf(px(S.lon) - dx); S.lat = latOf(py(S.lat) - dy); redraw(); }
+      } else {
+        const h = hit(e.offsetX, e.offsetY); if (h !== hover) { hover = h; redraw(); }
+        tip.style.display = h ? 'block' : 'none'; cv.style.cursor = h ? 'pointer' : 'grab';
+        if (h) { tip.textContent = h.name + ' · ' + typeName(h.type) + (h.dist != null ? ' · ' + h.dist.toFixed(1) + ' km' : ''); tip.style.left = Math.min(e.offsetX + 12, W - tip.offsetWidth - 4) + 'px'; tip.style.top = Math.max(e.offsetY - 28, 2) + 'px'; }
+      }
+    });
+    const up = e => { ptr.delete(e.pointerId); pinch = 0; cv.style.cursor = 'grab'; if (!ptr.size) { save(); if (!dragged) select(hit(e.offsetX, e.offsetY), false); } };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    cv.addEventListener('pointerleave', () => { tip.style.display = 'none'; if (hover) { hover = null; redraw(); } });
+    cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.offsetX, e.offsetY, S.z - e.deltaY * 0.002); }, {passive: false});
+    cv.addEventListener('dblclick', e => zoomAt(e.offsetX, e.offsetY, S.z + 1));
+    $('#mzin').onclick = () => zoomAt(W / 2, H / 2, S.z + 1); $('#mzout').onclick = () => zoomAt(W / 2, H / 2, S.z - 1);
+    $('#mpl').addEventListener('click', () => { $('#mpl').href = plLink(); });  // adres liczony w chwili kliknięcia
+    $('#mfit').onclick = fit; $('#mhome').onclick = () => { const o = own(); o ? center(o.lat, o.lon, Math.max(S.z, 11)) : toast(t('Brak własnej pozycji (ustaw ją w zakładce Urządzenia).'), true); };
+    [1, 2, 3, 4].forEach(k => { $('#mt' + k).onchange = e => { opt.types[k] = e.target.checked; save(); redraw(); }; });
+    $('#mage').onchange = e => { opt.age = +e.target.value; save(); redraw(); };
+    $('#mfav').onchange = e => { opt.fav = e.target.checked; save(); redraw(); };
+    $('#mchat').onchange = e => { opt.chat = e.target.checked; save(); redraw(); };
+    $('#mfind').oninput = e => { opt.q = e.target.value; save(); redraw(); };
+    $('#mbg').onchange = e => { opt.bg = e.target.value; if (S.z > maxZ()) S.z = maxZ(); syncUi(); save(); redraw(); };
+    $('#mdim').onchange = e => { opt.dim = e.target.checked; save(); redraw(); };
+    $('#mdraw').onclick = () => act($('#mdraw'), async () => drawText($('#mroute').value));
+    $('#mroute').onkeydown = e => { if (e.key === 'Enter') $('#mdraw').click(); };
+    $('#mhops').onclick = () => drawHops();
+    $('#mclr').onclick = () => { route = null; $('#mmsg').textContent = ''; redraw(); };
+  }
+
+  async function open() {
+    if (!ready) { bind(); ready = true; }
+    syncUi(); resize();
+    const list = await api('contacts', {device: curDev().id}), peers = (await api('dm_peers').catch(() => [])).map(p => p.peer);
+    items = list.filter(c => c.lat || c.lon).map(c => ({...c, fl: fold(c.name) + ' ' + c.key.slice(0, 12), chat: peers.some(p => c.key.startsWith(p))}));
+    if (!hadView) { fit(); hadView = true; }
+    const want = state.mapSel && items.find(i => i.key === state.mapSel); state.mapSel = null;
+    if (want) { opt.q = ''; Object.keys(opt.types).forEach(k => { opt.types[k] = true; }); opt.age = 0; opt.fav = false; opt.chat = false; syncUi(); select(want, true); }
+    else { sel = sel && items.find(i => i.key === sel.key) || null; panel(sel); }
+    redraw();
+  }
+  return {open, redraw, resize};
+})();
