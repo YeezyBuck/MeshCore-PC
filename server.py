@@ -249,6 +249,31 @@ DM_MAX_ATTEMPTS = 5
 DM_FLOOD_AFTER = 2  # po tylu nieudanych probach kasujemy trase i idziemy flood
 
 
+def outgoing_packet_info(entries, hd, t0, t1):
+    """Wyslana wiadomosc prywatna w dzienniku odbioru radi programu (jedno radio slyszy nadawanie drugiego, repeatery powtarzaja).
+    Rozpoznanie: typ TEXT_MSG, pierwsze dwa bajty ladunku (skrot odbiorcy, skrot nadawcy) i okno czasu danej proby.
+    Trafienie musi byc jednoznaczne (jeden hash pakietu), inaczej None. Trasa bezposrednia: sciezka pierwszej slyszanej kopii;
+    flood: repeatery, ktore powtorzyly jako pierwsze."""
+    cands = [e for e in entries if hd and e.get("hd") == hd and e.get("hash8") and t0 <= e["ts"] <= t1]
+    if len({e["hash8"] for e in cands}) != 1:
+        return None
+    first = min(cands, key=lambda e: e["ts"])
+    nm = lambda h: (resolve_hash(h) or ["?"])[0]
+    out = {"hash8": first["hash8"]}
+    if str(first.get("route") or "").upper() in ("DIRECT", "TC_DIRECT"):
+        out["kind"] = "direct"
+        out["route"] = [{"hash": h, "name": nm(h)} for h in split_path(first["path"], first["psize"])]
+    else:
+        out["kind"] = "flood"
+        heads = []
+        for e in sorted(cands, key=lambda e: e["ts"]):
+            hs = split_path(e["path"], e["psize"])
+            if hs and hs[0] not in heads:
+                heads.append(hs[0])
+        out["route"] = [{"hash": h, "name": nm(h)} for h in heads]
+    return out
+
+
 def ack_packet_info(rx_recent, code):
     """Pakiet ACK o danym kodzie z dziennika odbioru radia (dopasowanie dokladne po 4 bajtach kodu).
     ACK idzie tez wieloma sciezkami i slychac kopie posrednie, wiec bierzemy pierwsza odebrana: to ta, ktora radio dostarczylo.
@@ -278,7 +303,19 @@ async def send_dm_attempts(d, c, text, mid, ts):
             acked.append(str(code))
             got.set()
     sub = d.mc.subscribe(EventType.ACK, on_ack)
-    t0 = now()
+    t0 = t_att = now()
+    me = str((getattr(d.mc, "self_info", None) or {}).get("public_key", ""))[:2].lower()
+    dst = str(c.get("public_key", ""))[:2].lower()
+    hd = dst + me if len(me) == 2 and len(dst) == 2 else None  # pierwsze 2 bajty ladunku TEXT_MSG: skrot odbiorcy, skrot nadawcy
+
+    def msg_info():
+        """Link i trasa samej wyslanej wiadomosci (tej proby), jesli radia programu ja uslyszaly jednoznacznie."""
+        try:
+            allrx = [e for dv in devices.values() for e in dv.rx_recent]
+            m = outgoing_packet_info(allrx, hd, t_att - 1, now() + 1)
+            return {"msg": m} if m else {}
+        except Exception:
+            return {}
     try:
         for attempt in range(DM_MAX_ATTEMPTS):
             if attempt == DM_FLOOD_AFTER:
@@ -286,6 +323,7 @@ async def send_dm_attempts(d, c, text, mid, ts):
                     await d.mc.commands.reset_path(c)
             await set_status(mid, "sent", {"attempt": attempt + 1, "max": DM_MAX_ATTEMPTS,
                                            "flood": attempt >= DM_FLOOD_AFTER})
+            t_att = now()
             async with d.lock:
                 r = await d.mc.commands.send_msg(c, text, timestamp=ts, attempt=attempt)
             if not ok_event(r):
@@ -308,9 +346,10 @@ async def send_dm_attempts(d, c, text, mid, ts):
                     await asyncio.sleep(0.25)
             except Exception:
                 pass
+            info.update(msg_info())
             await set_status(mid, "ack", info)
             return
-        await set_status(mid, "noack", {"attempt": DM_MAX_ATTEMPTS, "max": DM_MAX_ATTEMPTS})
+        await set_status(mid, "noack", {"attempt": DM_MAX_ATTEMPTS, "max": DM_MAX_ATTEMPTS, **msg_info()})
     except Exception as e:
         await set_status(mid, "noack", {"err": str(e)})
     finally:
@@ -544,6 +583,7 @@ class Device:
             "ts": now(), "ptype": p.get("payload_type"), "pkt_hash": p.get("pkt_hash"),
             "route": p.get("route_typename"),
             "pl": pl.hex() if p.get("payload_type") == 3 and isinstance(pl, (bytes, bytearray)) else None,  # ACK: 4 bajty kodu
+            "hd": pl[:2].hex() if p.get("payload_type") == 2 and isinstance(pl, (bytes, bytearray)) and len(pl) >= 2 else None,  # TEXT_MSG: skroty odbiorcy i nadawcy
             "path": str(p.get("path") or ""), "psize": p.get("path_hash_size") or 1, "snr": p.get("snr"),
             "blob": " ".join(str(v) for v in p.values() if isinstance(v, str))[:600]})
         self.rx_recent = self.rx_recent[-400:]

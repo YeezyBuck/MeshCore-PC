@@ -289,9 +289,11 @@ const MAP = (() => {
   function drawMessageRoute(mr) {  // trasa przychodzącej wiadomości: nadawca → repeatery → ja
     const pts = [], missing = [], me = own();
     const from = items.find(i => i.key.startsWith(mr.peer));
-    from ? pts.push({lat: from.lat, lon: from.lon, name: from.name}) : missing.push(mr.peer.slice(0, 6));
+    const peerPt = from ? {lat: from.lat, lon: from.lon, name: from.name} : null;
+    if (!from) missing.push(mr.peer.slice(0, 6));
+    if (mr.rev) { if (me) pts.push(me); } else if (peerPt) pts.push(peerPt);  // wyslana: ja → repeatery → odbiorca, przychodzaca: nadawca → repeatery → ja
     mr.hops.forEach(h => { const c = byHash(h, pts[pts.length - 1]); c ? pts.push({lat: c.lat, lon: c.lon, name: c.name}) : missing.push(h); });
-    if (me) pts.push(me);
+    if (mr.rev) { if (peerPt) pts.push(peerPt); } else if (me) pts.push(me);
     setRoute(pts, missing);
   }
   return {open, redraw, resize};
