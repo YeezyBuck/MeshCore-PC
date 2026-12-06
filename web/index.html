@@ -81,6 +81,12 @@ th{color:var(--mute);font-weight:600}
 pre{background:var(--bg);padding:10px;border-radius:8px;overflow:auto;margin:0;white-space:pre-wrap}
 .err{color:var(--bad)}.okc{color:var(--ok)}.mute{color:var(--mute)}
 canvas{width:100%;height:170px;display:block}
+.mapwrap{position:relative;height:min(70vh,760px);min-height:380px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg)}
+#mapcv{height:100%;cursor:grab;touch-action:none}
+#mtip{position:absolute;pointer-events:none;display:none;background:var(--ink);color:var(--bg);padding:3px 7px;border-radius:5px;font-size:12px;white-space:nowrap;z-index:2}
+#mattr{position:absolute;right:0;bottom:0;background:rgba(0,0,0,.6);color:#ddd;font-size:11px;padding:1px 6px;z-index:2}#mattr a{color:#9cf}
+.mzoom{position:absolute;left:10px;top:10px;display:flex;flex-direction:column;gap:4px;z-index:2}.mzoom button{min-width:34px;padding:2px 0;text-align:center}
+.sw{display:inline-block;width:10px;height:10px;border-radius:50%}
 #toast{position:fixed;right:16px;bottom:16px;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:8px;display:none;max-width:460px;z-index:9;white-space:pre-wrap}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 12px}
 .grid2 label{flex-direction:column;align-items:stretch;gap:2px;font-size:12px;color:var(--mute)}
@@ -142,8 +148,9 @@ canvas{width:100%;height:170px;display:block}
   <div class="card">
     <div class="row">
       <input id="cfilter" placeholder="Szukaj kontaktu">
-      <select id="ctype"><option value="">Wszystkie typy</option><option value="1">Czat</option><option value="2">Repeater</option><option value="3">Room</option></select>
+      <select id="ctype"><option value="">Wszystkie typy</option><option value="1">Companion</option><option value="2">Repeater</option><option value="3">Room</option></select>
       <label><input type="checkbox" id="cfav"> tylko ulubione</label>
+      <label><input type="checkbox" id="cchat"> tylko rozmowy</label>
       <button class="b" id="cref">Odśwież</button>
       <span class="mute" id="ccount"></span>
     </div>
@@ -153,6 +160,45 @@ canvas{width:100%;height:170px;display:block}
     </div>
     <table><thead><tr><th>★</th><th>Nazwa</th><th>Typ</th><th>Ostatni anons</th><th>Odległość / azymut</th><th>Trasa</th><th></th></tr></thead><tbody id="ctab"></tbody></table>
   </div>
+</section>
+
+<!-- MAPA -->
+<section class="tab" id="t-map">
+  <div class="card">
+    <div class="row">
+      <label><span class="sw" style="background:#58a6ff"></span><input type="checkbox" id="mt1"> Companion <span class="mute" id="mn1"></span></label>
+      <label><span class="sw" style="background:#3fb950"></span><input type="checkbox" id="mt2"> Repeater <span class="mute" id="mn2"></span></label>
+      <label><span class="sw" style="background:#d29922"></span><input type="checkbox" id="mt3"> Room <span class="mute" id="mn3"></span></label>
+      <label><span class="sw" style="background:#bc8cff"></span><input type="checkbox" id="mt4"> Sensor <span class="mute" id="mn4"></span></label>
+      <select id="mage"><option value="0">wszystkie</option><option value="1">słyszane w ciągu 24 h</option><option value="7">słyszane w ciągu 7 dni</option><option value="30">słyszane w ciągu 30 dni</option></select>
+      <label><input type="checkbox" id="mfav"> tylko ulubione</label>
+      <label><input type="checkbox" id="mchat"> tylko rozmowy</label>
+      <input type="search" id="mfind" placeholder="Szukaj na mapie (nazwa lub klucz)" autocomplete="off">
+      <span class="mute" id="mcount"></span>
+    </div>
+    <div class="row">
+      <label>Tło mapy <select id="mbg"><option value="off">brak (tryb offline)</option><option value="osm">OpenStreetMap</option><option value="topo">OpenTopoMap (teren)</option><option value="dark">CARTO (ciemna)</option></select></label>
+      <label id="mdimrow"><input type="checkbox" id="mdim"> przyciemnij mapę</label>
+      <button class="b" id="mfit">Dopasuj widok</button>
+      <button class="b" id="mhome">Moja pozycja</button>
+      <a class="b" id="mpl" href="https://mapa.meshcorepolska.org/" target="_blank" rel="noopener noreferrer" title="Otwiera zewnętrzną stronę mapa.meshcorepolska.org dla tego widoku">Otwórz w mapie MeshCore Polska</a>
+    </div>
+    <div class="row">
+      <input class="wide" id="mroute" placeholder="Trasa: nazwy lub początki kluczy po przecinku" autocomplete="off">
+      <button class="b" id="mdraw">Rysuj trasę</button>
+      <button class="b" id="mhops">Trasa z trace</button>
+      <button class="b" id="mclr">Wyczyść trasę</button>
+    </div>
+    <div class="mapwrap" id="mapwrap">
+      <canvas id="mapcv" aria-label="Mapa kontaktów"></canvas>
+      <div class="mzoom"><button class="b" id="mzin" aria-label="Przybliż">+</button><button class="b" id="mzout" aria-label="Oddal">−</button></div>
+      <div id="mtip"></div>
+      <div id="mattr"></div>
+    </div>
+    <div class="mute" id="mmsg" style="margin-top:6px"></div>
+    <div class="mute" id="mbgnote"></div>
+  </div>
+  <div class="card" id="mpanel" hidden></div>
 </section>
 
 <!-- URZĄDZENIA -->
@@ -366,15 +412,16 @@ canvas{width:100%;height:170px;display:block}
 <div id="toast"></div>
 
 <script src="/static/i18n.js"></script>
+<script src="/static/map.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 const state = {devices: [], sel: null, tab: 'msg', chan: 0, dm: null, chans: ['Public'], home: null, hops: [], cfg: null, contacts: []};
 const REMOTE_VIEW = location.protocol === 'https:';  // lokalnie jest http://127.0.0.1, przez tunel https
-const TABS = [['msg','Wiadomości'],['con','Kontakty'],['dev','Urządzenia'],['rpt','Repeatery'],['net','Trasy i ping'],['test','Testy'],['log','Dziennik odbioru'],['rem','Dostęp zdalny']]
+const TABS = [['msg','Wiadomości'],['con','Kontakty'],['map','Mapa'],['dev','Urządzenia'],['rpt','Repeatery'],['net','Trasy i ping'],['test','Testy'],['log','Dziennik odbioru'],['rem','Dostęp zdalny']]
   .filter(t => !(REMOTE_VIEW && t[0] === 'rem'));
 const STATES = {connected: 'połączone', connecting: 'łączenie', disconnected: 'rozłączone', error: 'błąd'};
 const stateName = s => STATES[s] ? t(STATES[s]) : s;
-const PTYPE = {1:'Czat',2:'Repeater',3:'Room',4:'Sensor'};
+const PTYPE = {1:'Companion',2:'Repeater',3:'Room',4:'Sensor'};
 const typeName = v => PTYPE[v] ? t(PTYPE[v]) : v;
 
 async function api(op, body={}) {
@@ -407,7 +454,7 @@ function renderNav() {
 function showTab(id) {
   state.tab = id; renderNav();
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 't-'+id));
-  const f = {msg: loadMsgs, con: loadContacts, dev: loadDevTab, rpt: loadRptTab, net: loadNetTab, test: loadTestTab, log: loadLog, rem: loadRemote}[id];
+  const f = {msg: loadMsgs, con: loadContacts, map: () => MAP.open(), dev: loadDevTab, rpt: loadRptTab, net: loadNetTab, test: loadTestTab, log: loadLog, rem: loadRemote}[id];
   if (f) f().catch(e => { if (state.devices.length) toast(e.message, true); });  // bez urządzeń nie ma czego zgłaszać
 }
 function renderDevs() {
@@ -553,8 +600,9 @@ async function sendMsg() {
 // ---------- kontakty
 async function loadContacts() {
   const d = curDev(); const list = await api('contacts', {device: d.id}); state.contacts = list;
-  const q = $('#cfilter').value.toLowerCase(), ty = $('#ctype').value, fav = $('#cfav').checked;
-  const rows = list.filter(c => (!q || (c.name||'').toLowerCase().includes(q)) && (!ty || String(c.type) === ty) && (!fav || c.fav)).sort((a, b) => (b.fav - a.fav) || ((b.last_advert||0) - (a.last_advert||0)));
+  const q = $('#cfilter').value.toLowerCase(), ty = $('#ctype').value, fav = $('#cfav').checked, chat = $('#cchat').checked;
+  const peers = chat ? (await api('dm_peers').catch(() => [])).map(p => p.peer) : [];  // rozmowy = kontakty z historią wiadomości prywatnych
+  const rows = list.filter(c => (!q || (c.name||'').toLowerCase().includes(q)) && (!ty || String(c.type) === ty) && (!fav || c.fav) && (!chat || peers.some(p => c.key.startsWith(p)))).sort((a, b) => (b.fav - a.fav) || ((b.last_advert||0) - (a.last_advert||0)));
   $('#ccount').textContent = t('{n} z {total}', {n: rows.length, total: list.length});
   const tb = $('#ctab'); tb.innerHTML = '';
   rows.forEach(c => {
@@ -568,12 +616,13 @@ async function loadContacts() {
     net.onclick = () => { state.netTarget = c.key; showTab('net'); };
     const qr = el('button', {className: 'b s', textContent: 'QR'});
     qr.onclick = () => act(qr, async () => showQR(await api('contact_uri', {device: d.id, key: c.key})));
+    const onmap = el('button', {className: 'b s', textContent: t('Na mapie')}); onmap.onclick = () => { state.mapSel = c.key; showTab('map'); }; onmap.hidden = !(c.lat || c.lon);
     const rad = el('button', {className: 'b s', textContent: t('Wyślij radiem')});
     rad.title = t('Rozgłasza ten kontakt do sąsiadów (zero-hop)');
     rad.onclick = () => act(rad, async () => { await api('contact_share_radio', {device: d.id, key: c.key}); toast(t('Kontakt {name} wysłany radiem', {name: c.name}) + ' ' + new Date().toLocaleTimeString(I18N.locale())); });
     tb.append(el('tr', {}, el('td', {}, star), el('td', {textContent: c.name}), el('td', {textContent: typeName(c.type)}),
       el('td', {textContent: c.last_advert ? fmtT(c.last_advert) : '-'}), el('td', {textContent: c.dist != null ? c.dist.toFixed(1) + ' km / ' + Math.round(c.az) + '°' : '-'}),
-      el('td', {textContent: c.path < 0 ? 'flood' : c.path + ' hop'}), el('td', {}, dm, ' ', net, ' ', qr, ' ', rad, ' ', linkEl(liteUrl(c.key), 'Litescope'), ' ', del)));
+      el('td', {textContent: c.path < 0 ? 'flood' : c.path + ' hop'}), el('td', {}, dm, ' ', net, ' ', onmap, ' ', qr, ' ', rad, ' ', linkEl(liteUrl(c.key), 'Litescope'), ' ', del)));
   });
   loadPending().catch(() => {});
 }
@@ -868,7 +917,7 @@ async function init() {
   const B = (id, fn) => { $(id).onclick = e => act(e.target, fn); };
   $('#msgtext').addEventListener('input', limitInput); $('#msgtext').addEventListener('compositionend', () => limitInput()); updateCounter();
   B('#msgsend', sendMsg); $('#msgtext').onkeydown = e => { if (e.key === 'Enter') act($('#msgsend'), sendMsg); };
-  B('#cref', loadContacts); ['#cfilter', '#ctype', '#cfav'].forEach(i => $(i).oninput = () => loadContacts().catch(() => {}));
+  B('#cref', loadContacts); ['#cfilter', '#ctype', '#cfav', '#cchat'].forEach(i => $(i).oninput = () => loadContacts().catch(() => {}));
   B('#ccopy', async () => { const r = await api('contacts_copy', {from: state.sel, to: $('#ccopyto').value, only_fav: true}); toast(t('Skopiowano ulubionych: {n}', {n: r.copied})); });
   B('#scanbtn', scan); B('#hlinks', openLinks);
   B('#rstart', async () => { toast(t('Uruchamiam tunel (do 40 s)…')); await api('remote_start'); toast(t('Dostęp zdalny włączony')); loadRemote(); });

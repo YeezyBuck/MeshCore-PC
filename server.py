@@ -887,6 +887,23 @@ async def op_contact_import(body):
     return {"ok": True, "contacts": len(d.mc.contacts)}
 
 
+async def op_contact_readd(body):
+    """Dopisuje do radia kontakt znany z pamieci programu (np. nadpisany w radiu); stara trasa jest kasowana (flood)."""
+    d = dev_of(body)
+    c = dict(d.contact(body["key"]))
+    c.update({"out_path_len": -1, "out_path": "", "out_path_hash_mode": 0})
+    c.setdefault("flags", 0)
+    async with d.lock:
+        r = await d.mc.commands.add_contact(c)
+        ok = ok_event(r)
+        if ok:
+            await asyncio.sleep(1)
+            await d.mc.commands.get_contacts(lastmod=0, timeout=15)
+    if not ok:
+        raise ValueError(tr("urządzenie odrzuciło kontakt: {why} (lista pełna albo niepoprawna karta?)", why=r.type))
+    return {"ok": True, "name": c.get("adv_name")}
+
+
 async def op_contact_share_radio(body):
     """Wysyla kontakt radiem (zero-hop) do sasiadow."""
     d = dev_of(body)
@@ -1545,7 +1562,7 @@ OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_") and n
 # ---------------------------------------------------------------- HTTP
 
 CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
-       "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ws: wss:; frame-ancestors 'none'; "
+       "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.opentopomap.org https://*.basemaps.cartocdn.com; media-src 'self' blob:; connect-src 'self' ws: wss:; frame-ancestors 'none'; "
        "base-uri 'none'; form-action 'self'")
 
 

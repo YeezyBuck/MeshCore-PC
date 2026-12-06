@@ -40,7 +40,7 @@ for i, n in enumerate(CHAT):
                      "lat": HOME[0] + dy / 111, "lon": HOME[1] + dx / 75, "path": R.choice([-1, -1, 1, 2, 3]),
                      "dist": (dx * dx + dy * dy) ** 0.5, "az": R.random() * 360})
 CONTACTS.append({"key": key("Demo Room"), "name": "Demo Room", "type": 3, "fav": False, "last_advert": NOW - 7200,
-                 "lat": 0, "lon": 0, "path": -1, "dist": None, "az": None})
+                 "lat": HOME[0] - 0.045, "lon": HOME[1] + 0.06, "path": -1, "dist": 6.2, "az": 140})
 BYNAME = {c["name"]: c for c in CONTACTS}
 PENDING = [{"key": key("Newcomer"), "name": "Newcomer", "type": 1, "dist": 7.2},
            {"key": key("Hilltop-RPT"), "name": "Hilltop-RPT", "type": 2, "dist": 24.6}]
@@ -194,7 +194,7 @@ OPS = {
     "contact_uri": lambda b: (lambda u: {"name": "DemoNode", "uri": u, "svg": qr(u)})("meshcore://contact/add?name=DemoNode&public_key=" + key("demo") + "&type=1"),
     "qr": lambda b: {"svg": qr(b["text"])}, "rpt_status": status, "rpt_neighbours": neighbours, "ping": ping, "trace": trace,
     "rpt_config_read": lambda b: {"values": CONFIG, "file": "rpt_Demo-Hill-RPT_demo.json"},
-    "contact_raw": lambda b: {"out_path_len": 2, "path_resolved": [{"hash": hashes("Demo-Hill-RPT"), "names": ["Demo-Hill-RPT"]}, {"hash": hashes("Old-Tower-RPT"), "names": ["Old-Tower-RPT"]}]},
+    "contact_raw": lambda b: {"out_path_len": 2, "path_resolved": [{"hash": key(n)[:4], "names": [n]} for n in ("Demo-Hill-RPT", "North-Ridge-RPT")]},
 }
 
 
@@ -224,7 +224,7 @@ async def ws(request):
 def main():
     app = web.Application()
     page = lambda name: (lambda request: web.FileResponse(os.path.join(WEB, name), headers={"Cache-Control": "no-store"}))
-    app.add_routes([web.get("/", page("index.html")), web.get("/login", page("login.html")), web.get("/favicon.svg", page("favicon.svg")),
+    app.add_routes([web.get("/", page("index.html")), web.get("/login", page("login.html")), web.get("/favicon.svg", page("favicon.svg")), web.get("/favicon.ico", page("favicon.svg")),
                     web.get("/ws", ws), web.post("/api/{op}", api), web.static("/static", WEB)])
     print(f"Demo (zmyslone dane): http://127.0.0.1:{PORT}")
     web.run_app(app, host="127.0.0.1", port=PORT, print=None)

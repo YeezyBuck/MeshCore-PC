@@ -16,6 +16,7 @@ The interface is available in **English and Polish** (selector in the top bar).
 - Contacts: favourites, adding by link or QR code, QR export, copying between devices
 - Device configuration, channels, GPS variables, backup and restore
 - Repeaters: status, neighbours, login, commands, configuration copy, noise and CRC error charts
+- **Map** of the contacts your radio has heard: works fully offline (grid, scale, distance rings) or with an optional OpenStreetMap / OpenTopoMap / CARTO background; filters by type, last heard and favourites; stored paths and typed routes drawn on the map
 - Ping, path discovery, trace through chosen repeaters, receive log with links to packet analyzers
 - Optional **remote access** through a Cloudflare tunnel, started on demand, protected by password and TOTP
 
@@ -30,6 +31,10 @@ All screenshots show **made-up demo data** (`python tools/demo_server.py`), not 
 <p align="center">
   <img src="docs/screenshots/en-repeaters.jpg" width="49%" alt="Repeater status and noise / error charts">
   <img src="docs/screenshots/en-paths-ping.jpg" width="49%" alt="Ping and trace through chosen repeaters, with list search">
+</p>
+<p align="center">
+  <img src="docs/screenshots/en-map-offline.jpg" width="49%" alt="Map in offline mode: grid, distance rings and a stored path drawn from the radio">
+  <img src="docs/screenshots/en-map-osm.jpg" width="49%" alt="The same map with an OpenStreetMap background (optional)">
 </p>
 <p align="center">
   <img src="docs/screenshots/en-contacts.jpg" width="49%" alt="Contacts: favourites, QR codes, adding by link">

@@ -49,6 +49,14 @@ for (const lang of ['en', 'pl']) {
   await shot(`${lang}-messages-direct`);
   await js(`state.dm=null;showTab('con')`); await sleep(1500);
   await shot(`${lang}-contacts`, {full: true, maxH: 900});
+  await js(`localStorage.removeItem('mc_map')`);
+  await js(`state.mapSel=state.contacts.find(c=>c.name==='Old-Tower-RPT').key;showTab('map')`); await sleep(2500);
+  await js(`[...document.querySelectorAll('#mpanel button')].find(b=>/zapisaną trasę|stored path/i.test(b.textContent)).click()`); await sleep(1200);
+  await js(`document.querySelector('#mfit').click()`); await sleep(500);
+  await shot(`${lang}-map-offline`, {full: true, maxH: 1250});
+  await js(`(()=>{const s=document.querySelector('#mbg');s.value='osm';s.dispatchEvent(new Event('change'))})()`); await sleep(6000);
+  await shot(`${lang}-map-osm`, {full: true, maxH: 1250});
+  await js(`localStorage.removeItem('mc_map')`);
   await js(`showTab('dev')`); await sleep(2500);
   await shot(`${lang}-devices`, {full: true, maxH: 1900});
   await js(`showTab('rpt')`); await sleep(2000);
