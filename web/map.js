@@ -119,7 +119,7 @@ const MAP = (() => {
     if (route && route.pts.length > 1) {
       g.strokeStyle = '#ff7b72'; g.lineWidth = 3; g.lineJoin = 'round'; g.setLineDash([8, 5]); g.beginPath();
       route.pts.forEach((p, i) => { const [x, y] = toScreen(p.lat, p.lon); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); g.setLineDash([]);
-      route.pts.forEach((p, i) => { const [x, y] = toScreen(p.lat, p.lon); g.fillStyle = '#ff7b72'; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); label((i + 1) + (S.z < 10 ? ' ' + p.name : ''), x + 8, y - 8, css); });  // przy dużym przybliżeniu nazwę pokazuje podpis kontaktu
+      route.pts.forEach((p, i) => { const [x, y] = toScreen(p.lat, p.lon); g.fillStyle = '#ff7b72'; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); label((i + 1) + ' ' + p.name, x + 8, y - 8, css); });  // numer i nazwa zawsze: podpis kontaktu nie pojawia się przy każdym przybliżeniu ani filtrze
     }
     // kontakty
     const now = Date.now() / 1000, vis = items.filter(visible).sort((a, b) => a.fav - b.fav);
