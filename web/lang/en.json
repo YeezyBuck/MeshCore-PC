@@ -462,5 +462,10 @@
  "klucz hex (puste = z nazwy #)": "hex key (empty = from the # name)",
  "trafia w pierwsze wolne miejsce": "goes into the first free slot",
  "wpisz nazwę kanału": "enter a channel name",
- "odczyt kanałów z radia jest niepewny (słabe łącze); spróbuj ponownie": "reading the radio's channels is unreliable (weak link); try again"
+ "odczyt kanałów z radia jest niepewny (słabe łącze); spróbuj ponownie": "reading the radio's channels is unreliable (weak link); try again",
+ "bezpośrednio, bez repeaterów": "direct, no repeaters",
+ "Pokaż trasę na mapie": "Show route on map",
+ "Potwierdzenie wróciło trasą: {route}": "The acknowledgement came back via: {route}",
+ "Potwierdzenie wróciło trasą bezpośrednią (bez listy repeaterów)": "The acknowledgement came back directly (no repeater list)",
+ "Pakiet ACK {hash} (dopasowany po kodzie ACK)": "ACK packet {hash} (matched by the ACK code)"
 }

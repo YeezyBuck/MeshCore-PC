@@ -280,9 +280,19 @@ const MAP = (() => {
     items = list.filter(c => c.lat || c.lon).map(c => ({...c, fl: fold(c.name) + ' ' + c.key.slice(0, 12), chat: peers.some(p => c.key.startsWith(p))}));
     if (!hadView) { fit(); hadView = true; }
     const want = state.mapSel && items.find(i => i.key === state.mapSel); state.mapSel = null;
+    const mr = state.msgRoute; state.msgRoute = null;
     if (want) { opt.q = ''; Object.keys(opt.types).forEach(k => { opt.types[k] = true; }); opt.age = 0; opt.src = ''; opt.fav = false; opt.chat = false; syncUi(); select(want, true); }
     else { sel = sel && items.find(i => i.key === sel.key) || null; panel(sel); }
     redraw();
+    if (mr) drawMessageRoute(mr);
+  }
+  function drawMessageRoute(mr) {  // trasa przychodzącej wiadomości: nadawca → repeatery → ja
+    const pts = [], missing = [], me = own();
+    const from = items.find(i => i.key.startsWith(mr.peer));
+    from ? pts.push({lat: from.lat, lon: from.lon, name: from.name}) : missing.push(mr.peer.slice(0, 6));
+    mr.hops.forEach(h => { const c = byHash(h, pts[pts.length - 1]); c ? pts.push({lat: c.lat, lon: c.lon, name: c.name}) : missing.push(h); });
+    if (me) pts.push(me);
+    setRoute(pts, missing);
   }
   return {open, redraw, resize};
 })();

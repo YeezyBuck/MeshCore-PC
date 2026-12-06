@@ -166,23 +166,28 @@ def split_sender(text):
     return (m.group(1), m.group(2)) if m else ("", text)
 
 
-async def store_message(dev_id, kind, chan, peer, sender, text, hops, snr, direction, sender_ts):
+async def store_message(dev_id, kind, chan, peer, sender, text, hops, snr, direction, sender_ts, info=None):
     dkey = f"{kind}|{chan}|{peer if kind == 'dm' else ''}|{sender_ts}|{sender}|{text}|{direction}"
-    row = db.execute("select id, devices from messages where dkey=?", (dkey,)).fetchone()
+    row = db.execute("select id, devices, info from messages where dkey=?", (dkey,)).fetchone()
     if row:
         devs = set(filter(None, (row[1] or "").split(",")))
         if dev_id not in devs:
             devs.add(dev_id)
             db.execute("update messages set devices=? where id=?", (",".join(sorted(devs)), row[0]))
             db.commit()
+        if info and not row[2]:  # drugie radio dopasowalo trase, ktorej pierwsze nie znalazlo
+            db.execute("update messages set info=? where id=?", (json.dumps(info, ensure_ascii=False), row[0]))
+            db.commit()
+            await broadcast({"type": "msg_info", "id": row[0], "info": info})
         return None
     via = dev_id if direction == "out" else None
     cur = db.execute(
-        "insert into messages(ts,dkey,kind,chan,peer,sender,text,hops,snr,direction,devices,via) values(?,?,?,?,?,?,?,?,?,?,?,?)",
-        (now(), dkey, kind, chan, peer, sender, text, hops, snr, direction, dev_id, via))
+        "insert into messages(ts,dkey,kind,chan,peer,sender,text,hops,snr,direction,devices,via,info) values(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (now(), dkey, kind, chan, peer, sender, text, hops, snr, direction, dev_id, via,
+         json.dumps(info, ensure_ascii=False) if info else None))
     db.commit()
     msg = dict(id=cur.lastrowid, ts=now(), kind=kind, chan=chan, peer=peer, sender=sender, text=text,
-               hops=hops, snr=snr, direction=direction, devices=dev_id, via=via, status=None, info=None)
+               hops=hops, snr=snr, direction=direction, devices=dev_id, via=via, status=None, info=info or None)
     await broadcast({"type": "message", "msg": msg})
     return msg
 
@@ -244,14 +249,33 @@ DM_MAX_ATTEMPTS = 5
 DM_FLOOD_AFTER = 2  # po tylu nieudanych probach kasujemy trase i idziemy flood
 
 
+def ack_packet_info(rx_recent, code):
+    """Pakiet ACK o danym kodzie z dziennika odbioru radia (dopasowanie dokladne po 4 bajtach kodu).
+    ACK idzie tez wieloma sciezkami i slychac kopie posrednie, wiec bierzemy pierwsza odebrana: to ta, ktora radio dostarczylo.
+    Dla trasy flood sciezka w naglowku to repeatery, ktorymi ACK przeszedl od odbiorcy do nas; dla trasy bezposredniej
+    naglowek niesie tylko pozostale przeskoki, wiec listy repeaterow nie podajemy."""
+    code = str(code or "").lower()
+    cands = [e for e in rx_recent if e.get("pl") and e["pl"].lower() == code and e.get("hash8")]
+    if not code or not cands:
+        return None
+    first = min(cands, key=lambda e: e["ts"])
+    out = {"hash8": first["hash8"], "ack": True}
+    if str(first.get("route") or "").upper() in ("FLOOD", "TC_FLOOD"):
+        nm = lambda h: (resolve_hash(h) or ["?"])[0]
+        out["route"] = [{"hash": h, "name": nm(h)} for h in split_path(first["path"], first["psize"])]
+    return out
+
+
 async def send_dm_attempts(d, c, text, mid, ts):
     """Do 5 prob doreczenia wiadomosci prywatnej; konczy sie przy pierwszym ACK."""
     codes = set()
     got = asyncio.Event()
+    acked = []
 
     async def on_ack(ev):
         code = (ev.payload or {}).get("code")
         if code and str(code) in codes:
+            acked.append(str(code))
             got.set()
     sub = d.mc.subscribe(EventType.ACK, on_ack)
     t0 = now()
@@ -274,8 +298,17 @@ async def send_dm_attempts(d, c, text, mid, ts):
                 await asyncio.wait_for(got.wait(), timeout=wait)
             except asyncio.TimeoutError:
                 continue
-            await set_status(mid, "ack", {"rtt_ms": int((now() - t0) * 1000), "attempt": attempt + 1,
-                                          "max": DM_MAX_ATTEMPTS})
+            info = {"rtt_ms": int((now() - t0) * 1000), "attempt": attempt + 1, "max": DM_MAX_ATTEMPTS}
+            try:
+                for _ in range(8):  # wpis w dzienniku odbioru zwykle jest juz na miejscu; chwila zapasu na kolejnosc zdarzen
+                    extra = ack_packet_info(d.rx_recent, acked[-1] if acked else "")
+                    if extra:
+                        info.update(extra)
+                        break
+                    await asyncio.sleep(0.25)
+            except Exception:
+                pass
+            await set_status(mid, "ack", info)
             return
         await set_status(mid, "noack", {"attempt": DM_MAX_ATTEMPTS, "max": DM_MAX_ATTEMPTS})
     except Exception as e:
@@ -445,6 +478,32 @@ class Device:
         await store_message(self.id, "chan", p.get("channel_idx"), "", sender, body if sender else text,
                             p.get("path_len"), p.get("SNR"), "in", p.get("sender_timestamp"))
 
+    def dm_packet_info(self, p):
+        """Hash pakietu i trasa przychodzacej wiadomosci prywatnej, z wpisu w dzienniku odbioru (RX log) tego radia.
+        Dopasowanie po typie (TXT_MSG), czasie, SNR i liczbie hopow; gdy nie ma jednego pewnego trafienia, zwraca None
+        (wolimy nic nie pokazac niz zgadywac)."""
+        try:
+            hops, snr, t = p.get("path_len"), p.get("SNR"), now()
+            if hops is None or not 0 <= int(hops) < 64:  # 255 itp. = trasa nieznana
+                return None
+            cands = []
+            for e in self.rx_recent:
+                if t - e["ts"] > 120 or e.get("ptype") is None or int(e["ptype"]) != 2 or not e.get("hash8"):
+                    continue
+                if len(split_path(e["path"], e["psize"])) != int(hops):
+                    continue
+                if snr is not None and e.get("snr") is not None and abs(float(e["snr"]) - float(snr)) > 0.5:
+                    continue
+                cands.append(e)
+            if len({e["hash8"] for e in cands}) != 1:
+                return None
+            first = min(cands, key=lambda e: e["ts"])  # ta sama wiadomosc moze dojsc kilkoma trasami; radio oddaje pierwsza kopie
+            nm = lambda h: (resolve_hash(h) or ["?"])[0]
+            return {"hash8": first["hash8"],
+                    "route": [{"hash": h, "name": nm(h)} for h in split_path(first["path"], first["psize"])]}
+        except Exception:
+            return None
+
     async def on_dm(self, ev):
         p = ev.payload
         if p.get("txt_type") == 1:  # odpowiedz CLI repeatera: odbiera ja rpt_cmd, to nie jest wiadomosc prywatna
@@ -458,7 +517,7 @@ class Device:
         except Exception:
             pass
         await store_message(self.id, "dm", None, pre, name, str(p.get("text", "")),
-                            p.get("path_len"), p.get("SNR"), "in", p.get("sender_timestamp"))
+                            p.get("path_len"), p.get("SNR"), "in", p.get("sender_timestamp"), info=self.dm_packet_info(p))
 
     async def on_adv(self, ev):
         p = ev.payload or {}
@@ -480,8 +539,11 @@ class Device:
         h8 = packet_hash8(p)
         if h8:
             info = {"hash8": h8, **info}  # na poczatku, zeby obciecie do 600 znakow go nie zjadlo
+        pl = p.get("pkt_payload")
         self.rx_recent.append({"hash8": h8,
             "ts": now(), "ptype": p.get("payload_type"), "pkt_hash": p.get("pkt_hash"),
+            "route": p.get("route_typename"),
+            "pl": pl.hex() if p.get("payload_type") == 3 and isinstance(pl, (bytes, bytearray)) else None,  # ACK: 4 bajty kodu
             "path": str(p.get("path") or ""), "psize": p.get("path_hash_size") or 1, "snr": p.get("snr"),
             "blob": " ".join(str(v) for v in p.values() if isinstance(v, str))[:600]})
         self.rx_recent = self.rx_recent[-400:]
@@ -1492,7 +1554,8 @@ async def op_backup_restore(body):
                 await asyncio.sleep(1.2)
             log.append(tr("kontakty: {n}", n=n))
         if what.get("key") and j.get("private_key"):
-            r = await c.import_private_key(j["private_key"])
+            pk = j["private_key"]
+            r = await c.import_private_key(bytes.fromhex(pk) if isinstance(pk, str) else pk)  # kopia trzyma klucz jako hex
             log.append(tr("klucz prywatny: {result} (po restarcie urządzenia)", result=r.type.name))
             await c.reboot()
     return {"log": log}
