@@ -20,6 +20,8 @@ pre{white-space:pre-wrap}
 button.b{white-space:normal;text-align:left;max-width:100%}
 .dev{max-width:100%}
 .row>.mute{flex:1 1 200px}
+#nfindn,#hopfindn{flex:0 0 auto}
+input[type=search]{min-width:220px}
 #msgleft,#msgfrom{flex:0 0 auto}
 header{display:flex;gap:12px;align-items:center;padding:8px 16px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;flex-wrap:wrap}
 h1{font-size:16px;margin:0 8px 0 0}
@@ -251,7 +253,9 @@ canvas{width:100%;height:170px;display:block}
   <div class="card">
     <h3>Ping i trasa do kontaktu (z urządzenia: <span id="nvia" class="mute"></span>)</h3>
     <div class="row">
+      <input type="search" id="nfind" placeholder="Szukaj na liście (nazwa lub klucz)" autocomplete="off">
       <select id="ntarget" style="min-width:280px"></select>
+      <span class="mute" id="nfindn"></span>
       <label>prób <select id="ncount"><option>1</option><option selected>3</option><option>5</option></select></label>
       <button class="b" id="nping">Ping</button>
       <button class="b" id="ndisc">Odkryj trasę</button>
@@ -264,7 +268,9 @@ canvas{width:100%;height:170px;display:block}
   <div class="card">
     <h3>Trace: sprawdź drogę przez wybrane repeatery</h3>
     <div class="row">
+      <input type="search" id="hopfind" placeholder="Szukaj na liście (nazwa lub klucz)" autocomplete="off">
       <select id="hopsel" style="min-width:260px"></select>
+      <span class="mute" id="hopfindn"></span>
       <button class="b s" id="hopadd">Dodaj hop</button><button class="b s" id="hopclr">Wyczyść</button>
       <label>skrót <select id="hopsize"><option value="1">1 B</option><option value="2" selected>2 B</option><option value="3">3 B</option></select></label>
       <button class="b" id="trace">Uruchom trace</button>
@@ -734,12 +740,27 @@ async function loadCharts() {
 }
 
 // ---------- trasy i ping
+// wyszukiwanie: fraza w dowolnym miejscu nazwy lub klucza; wielkość liter i polskie znaki nie mają znaczenia
+const fold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
+const netLists = {ntarget: [], hopsel: []};  // pełne listy: [{value, text, key}]
+function fillFiltered(selId, findId, countId, want) {
+  const sel = $(selId), all = netLists[selId.slice(1)], words = fold($(findId).value).split(/\s+/).filter(Boolean);
+  const cur = want || sel.value;
+  const rows = all.filter(r => words.every(w => fold(r.text).includes(w) || r.value.startsWith(w)));
+  sel.innerHTML = ''; rows.forEach(r => sel.append(el('option', {value: r.value, textContent: r.text})));
+  if (rows.some(r => r.value === cur)) sel.value = cur;
+  if (!rows.length) sel.append(el('option', {value: '', textContent: t('brak pasujących')}));
+  $(countId).textContent = words.length ? t('{n} z {total}', {n: rows.length, total: all.length}) : '';
+}
+const fillTarget = want => fillFiltered('#ntarget', '#nfind', '#nfindn', want);
+const fillHops = () => fillFiltered('#hopsel', '#hopfind', '#hopfindn');
 async function loadNetTab() {
   const d = curDev(); const list = await api('contacts', {device: d.id}); state.contacts = list;
   const sort = [...list].sort((a, b) => (b.fav - a.fav) || (a.name || '').localeCompare(b.name || ''));
-  const tg = $('#ntarget'), cur = state.netTarget || tg.value; tg.innerHTML = '';
-  sort.forEach(c => tg.append(el('option', {value: c.key, textContent: `${c.fav ? '★ ' : ''}${c.name} (${typeName(c.type)})`}))); if (cur) tg.value = cur;
-  const h = $('#hopsel'); h.innerHTML = ''; list.filter(c => c.type === 2).sort((a, b) => (a.dist ?? 1e9) - (b.dist ?? 1e9)).forEach(c => h.append(el('option', {value: c.key, textContent: `${c.name}${c.dist != null ? ' (' + c.dist.toFixed(1) + ' km)' : ''}`})));
+  netLists.ntarget = sort.map(c => ({value: c.key, text: `${c.fav ? '★ ' : ''}${c.name} (${typeName(c.type)})`}));
+  netLists.hopsel = list.filter(c => c.type === 2).sort((a, b) => (a.dist ?? 1e9) - (b.dist ?? 1e9)).map(c => ({value: c.key, text: `${c.name}${c.dist != null ? ' (' + c.dist.toFixed(1) + ' km)' : ''}`}));
+  if (state.netTarget) $('#nfind').value = '';  // przejście z listy kontaktów: cel musi być widoczny
+  fillTarget(state.netTarget); state.netTarget = null; fillHops();
   renderHops();
 }
 function renderHops() { $('#hoplist').textContent = state.hops.length ? t('Trasa: {route}', {route: state.hops.map(k => (state.contacts.find(c => c.key === k) || {}).name || k.slice(0, 6)).join(' → ')}) : t('Dodaj repeatery w kolejności, którą chcesz sprawdzić.'); }
@@ -747,18 +768,19 @@ function pathTable(path) {
   const tbl = el('table'); tbl.append(el('tr', {}, el('th', {textContent: 'Hop'}), el('th', {textContent: t('Skrót')}), el('th', {textContent: t('Węzeł')}), el('th', {textContent: 'SNR'})));
   path.forEach((h, i) => tbl.append(el('tr', {}, el('td', {textContent: i + 1}), el('td', {textContent: h.hash}), el('td', {textContent: hopName(h)}), el('td', {textContent: h.snr ?? ''})))); return tbl;
 }
+function netKey() { const k = $('#ntarget').value; if (!k) throw new Error(t('brak pasujących')); return k; }
 async function doPing() {
-  const r = await api('ping', {device: curDev().id, key: $('#ntarget').value, count: +$('#ncount').value});
+  const r = await api('ping', {device: curDev().id, key: netKey(), count: +$('#ncount').value});
   const box = el('div'); box.append(el('p', {textContent: t('{name}: wysłano {sent}, odpowiedzi {received}', r) + (r.avg != null ? t(', czas min/śr/maks {min}/{avg}/{max} ms (metoda: {method})', r) : ' — ' + t('brak odpowiedzi')), className: r.received ? 'okc' : 'err'}));
   box.append(el('pre', {textContent: r.tries.map((x, i) => `#${i + 1}: ` + (x.ok ? x.rtt_ms + ' ms' : t('brak odpowiedzi') + (x.err ? ' (' + x.err + ')' : ''))).join('\n')})); $('#nout').innerHTML = ''; $('#nout').append(box);
 }
 async function doDisc() {
-  const r = await api('path_discovery', {device: curDev().id, key: $('#ntarget').value}); const box = el('div');
+  const r = await api('path_discovery', {device: curDev().id, key: netKey()}); const box = el('div');
   ['out_path_resolved', 'in_path_resolved'].forEach(k => { if (r[k] && r[k].length) { box.append(el('p', {textContent: k === 'out_path_resolved' ? t('Trasa tam:') : t('Trasa z powrotem:')})); box.append(pathTable(r[k])); } });
   box.append(el('pre', {textContent: JSON.stringify(r.raw, null, 1)})); $('#nout').innerHTML = ''; $('#nout').append(box);
 }
 async function doDetails() {
-  const c = await api('contact_raw', {device: curDev().id, key: $('#ntarget').value}); const box = el('div');
+  const c = await api('contact_raw', {device: curDev().id, key: netKey()}); const box = el('div');
   box.append(el('p', {textContent: t('Zapisana trasa: {path}', {path: c.out_path_len < 0 ? t('flood (brak zapisanej trasy)') : c.out_path_len + ' hop'})}));
   if (c.path_resolved && c.path_resolved.length) box.append(pathTable(c.path_resolved)); $('#nout').innerHTML = ''; $('#nout').append(box);
 }
@@ -880,7 +902,9 @@ async function init() {
   B('#rsend', async () => { const r = await api('rpt_cmd', {device: curDev().id, key: rkey(), cmd: $('#rcmd').value}); out(el('pre', {textContent: r.reply == null ? t('Polecenie wysłane (brak odpowiedzi tekstowej).') : r.reply})); });
   $('#rhours').onchange = loadCharts;
   B('#nping', doPing); B('#ndisc', doDisc); B('#ndet', doDetails);
-  B('#nreset', async () => { await api('contact_reset_path', {device: curDev().id, key: $('#ntarget').value}); toast(t('Trasa zresetowana (następna wiadomość pójdzie flood)')); });
+  B('#nreset', async () => { await api('contact_reset_path', {device: curDev().id, key: netKey()}); toast(t('Trasa zresetowana (następna wiadomość pójdzie flood)')); });
+  $('#nfind').oninput = () => fillTarget(); $('#hopfind').oninput = fillHops;
+  $('#hopfind').onkeydown = e => { if (e.key === 'Enter') $('#hopadd').click(); };
   $('#hopadd').onclick = () => { const k = $('#hopsel').value; if (k) { state.hops.push(k); renderHops(); } }; $('#hopclr').onclick = () => { state.hops = []; renderHops(); };
   B('#trace', doTrace); B('#t_run', runTest); B('#lref', loadLog);
   showTab(state.devices.length ? 'msg' : 'dev');  // przy pierwszym uruchomieniu: dodaj companiona
