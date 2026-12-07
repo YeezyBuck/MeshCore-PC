@@ -20,6 +20,7 @@ Interfejs jest **po polsku i po angielsku** (wybór na górnym pasku).
 - **Mapa** kontaktów słyszanych przez twoje radio: działa całkowicie offline (siatka, skala, okręgi odległości) albo z opcjonalnym tłem OpenStreetMap / OpenTopoMap / CARTO; filtry typu, czasu ostatniego odbioru i ulubionych; zapisane trasy i trasy wpisane ręcznie rysowane na mapie
 - Ping, wykrywanie trasy, trace przez wybrane repeatery, dziennik odbioru z linkami do analizatorów pakietów
 - Opcjonalny **dostęp zdalny** przez tunel Cloudflare, włączany na żądanie, chroniony hasłem i TOTP
+- Karta **Aktualizacje**: porównuje pliki programu z repozytorium na GitHub (po sumach plików, bez gita) i po potwierdzeniu instaluje nową wersję instalatorem (kopia poprzedniej wersji, dane zostają, cofnięcie przy błędzie). Tylko Windows; nigdy zdalnie
 
 ## Zrzuty ekranu
 
