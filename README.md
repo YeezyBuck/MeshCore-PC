@@ -15,6 +15,7 @@ The interface is available in **English and Polish** (selector in the top bar).
 - **Several companions at once**, scan, PIN pairing, add and remove
 - **Node database:** remembers every node it hears (adverts are checked against their Ed25519 signature), so the list and the map are not limited to the radio's 350-contact table; shows which nodes are in the radio and which only in the program, syncs with the radio, and restores a node to the radio with one click
 - Contacts: favourites, adding by link or QR code, QR export, copying between devices
+- **Contacts in the radio:** read and change the radio's auto-add settings (overwrite oldest, node types, hop limit, manual mode), compare your devices side by side, and keep a log of radio events: contacts or channels that disappeared, the contact table filling up, radio restarts, and whether a restored contact was really saved
 - Device configuration, channels, GPS variables, backup and restore
 - Repeaters: status, neighbours, login, commands, configuration copy, noise and CRC error charts
 - **Map** of the contacts your radio has heard: works fully offline (grid, scale, distance rings) or with an optional OpenStreetMap / OpenTopoMap / CARTO background; filters by type, last heard and favourites; stored paths and typed routes drawn on the map

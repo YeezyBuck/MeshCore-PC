@@ -117,6 +117,33 @@ def channel_upsert(secret, name):
     return False
 
 
+EVENT_KEEP = 500
+STATE_KEEP = 60
+
+
+def radio_event(device_id, kind, data=None):
+    """Zapisuje zdarzenie radia (np. zniknal kontakt, radio sie zrestartowalo); zostaje ostatnie EVENT_KEEP na urzadzenie."""
+    t = now()
+    db.execute("insert into radio_events(ts,device,kind,data) values(?,?,?,?)", (t, device_id, kind, json.dumps(data or {}, ensure_ascii=False)))
+    db.execute("delete from radio_events where device=? and id not in (select id from radio_events where device=? order by id desc limit ?)",
+               (device_id, device_id, EVENT_KEEP))
+    db.commit()
+    return {"ts": t, "device": device_id, "kind": kind, "data": data or {}}
+
+
+def node_name_for(prefix):
+    row = db.execute("select name from nodes where key like ? limit 1", (str(prefix).lower() + "%",)).fetchone()
+    return (row[0] if row and row[0] else str(prefix)[:8])
+
+
+# bity auto-dodawania kontaktow (firmware companion od 1.14): nadpisywanie najstarszych i typy wezlow
+AUTOADD_BITS = (("overwrite", 1), ("chat", 2), ("repeater", 4), ("room", 8), ("sensor", 16))
+
+
+def autoadd_flags(n):
+    return {k: bool(int(n or 0) & b) for k, b in AUTOADD_BITS}
+
+
 def own_keys():
     return {str(d.mc.self_info.get("public_key", "")).lower() for d in devices.values() if d.mc and getattr(d.mc, "self_info", None)}
 
@@ -381,6 +408,10 @@ class Device:
         self.recent_chan = []
         self.rx_recent = []
         self.task = None
+        self.expected_gone = set()       # kontakty usuniete swiadomie (przez nas); nie zglaszamy ich jako "zniknely"
+        self.expected_chan_gone = set()
+        self.last_full_event = 0.0
+        self.sync_ok = False             # czy ostatni odczyt kontaktow i kanalow z radia byl kompletny
 
     def connected(self):
         try:
@@ -418,6 +449,8 @@ class Device:
         mc.subscribe(EventType.NEW_CONTACT, self.on_adv)
         mc.subscribe(EventType.RX_LOG_DATA, self.on_rxlog)
         mc.subscribe(EventType.DISCONNECTED, self.on_disc)
+        mc.subscribe(EventType.CONTACT_DELETED, self.on_contact_deleted)  # radio samo usunelo kontakt (np. nadpisanie najstarszego)
+        mc.subscribe(EventType.CONTACTS_FULL, self.on_contacts_full)
         await mc.start_auto_message_fetching()
         # przy kazdym podlaczeniu czytamy z radia wszystko, co ono trzyma: limity, kontakty, kanaly (nie polegamy na starej pamieci)
         try:
@@ -426,16 +459,19 @@ class Device:
             self.max_channels = int(di.get("max_channels") or self.max_channels)
         except Exception:
             pass
+        contacts_ok = False
         try:
-            await sync_contacts(self)  # pelny odczyt tabeli radia (nie tylko doklejanie do pamieci biblioteki)
+            contacts_ok = bool((await sync_contacts(self)).get("complete"))  # pelny odczyt tabeli radia (nie tylko doklejanie do pamieci biblioteki)
         except Exception:
             await mc.ensure_contacts()
+        chans_ok = False
         try:
             mc.set_decrypt_channel_logs(True)  # biblioteka potrzebuje kluczy kanalow, zeby odszyfrowac dziennik
             chans = await read_channels(mc, self.max_channels)
             if any(c.get("unreliable") for c in chans) or (self.chan_names and not any(c["name"] for c in chans)):
                 await asyncio.sleep(2)  # podejrzany odczyt (slabe lacze BLE): jedna powtorka zamiast zapamietywania pustej listy
                 chans = await read_channels(mc, self.max_channels)
+            chans_ok = not any(c.get("unreliable") for c in chans)
             names = [c["name"] for c in chans]
             while names and not names[-1]:
                 names.pop()
@@ -450,6 +486,11 @@ class Device:
             await mc.commands.set_time(int(time.time()))
         except Exception:
             pass
+        self.sync_ok = contacts_ok and chans_ok
+        try:
+            await self.snapshot()
+        except Exception:
+            pass
         self.status = "connected"
         await self.push_status()
         asyncio.create_task(read_profile(self))  # pelna konfiguracja radia w tle (kilka sekund)
@@ -457,6 +498,84 @@ class Device:
     async def on_disc(self, ev):
         self.status = "disconnected"
         await self.push_status()
+
+    async def on_contact_deleted(self, ev):
+        pk = str((ev.payload or {}).get("pubkey", "")).lower()
+        name = ((self.mc.contacts.get(pk) or {}).get("adv_name") if self.mc else None) or node_name_for(pk)
+        self.expected_gone.add(pk[:12])  # to zdarzenie jest juz opisane; porownanie stanu go nie powtorzy
+        await broadcast({"type": "radio_event", "event": radio_event(self.id, "radio_deleted", {"name": name, "key": pk[:12]})})
+
+    async def on_contacts_full(self, ev):
+        if now() - self.last_full_event < 600:
+            return
+        self.last_full_event = now()
+        await broadcast({"type": "radio_event", "event": radio_event(self.id, "contacts_full", {"contacts": len(self.mc.contacts), "max": self.max_contacts})})
+
+    def radio_prefs(self):
+        si = getattr(self.mc, "self_info", None) or {}
+        return {"name": si.get("name"), "lat": round(float(si.get("adv_lat") or 0), 5), "lon": round(float(si.get("adv_lon") or 0), 5),
+                "radio": [si.get("radio_freq"), si.get("radio_bw"), si.get("radio_sf"), si.get("radio_cr")], "tx": si.get("tx_power"),
+                "favs": sorted(k[:12] for k, c in self.mc.contacts.items() if (c.get("flags") or 0) & 1)}
+
+    async def snapshot(self, record_only=False):
+        """Zapamietuje stan radia (kontakty, kanaly, ustawienia, ulubione, czas pracy) i porownuje z poprzednim: zniknieci kontakty,
+        kanaly i ulubione, zmiana ustawien poza programem oraz restart radia trafiaja do zdarzen. Porownanie robimy tylko po
+        kompletnym odczycie (zerwane BLE dawaloby falszywe zniknięcia); record_only zapisuje stan po zmianie zrobionej w programie."""
+        uptime = None
+        try:
+            async with self.lock:
+                r = await self.mc.commands.get_stats_core()
+            if r is not None and r.type == EventType.STATS_CORE:
+                uptime = (r.payload or {}).get("uptime_secs")
+        except Exception:
+            pass
+        keys = sorted(k[:12] for k in self.mc.contacts)
+        chans = [n for n in self.chan_names if n]
+        prefs = self.radio_prefs()
+        evs = []
+        last = db.execute("select uptime, keys, names, prefs from radio_state where device=? order by ts desc limit 1", (self.id,)).fetchone()
+        if last and self.sync_ok and not record_only:
+            p_up, p_keys, p_names, p_prefs = last
+            if uptime is not None and p_up is not None and uptime < p_up:
+                evs.append(("restarted", {"uptime": uptime, "previous": p_up}))
+            try:
+                before = set(json.loads(p_keys or "[]"))
+                names_before = json.loads(p_names or "[]")
+                old = json.loads(p_prefs or "{}")
+            except ValueError:
+                before, names_before, old = set(), [], {}
+            gone = sorted(k for k in before if k not in set(keys) and k not in self.expected_gone)
+            if gone:
+                fav_gone = [k for k in gone if k in set(old.get("favs") or [])]
+                evs.append(("contacts_gone", {"count": len(gone), "before": len(before), "total": len(keys),
+                                              "names": [node_name_for(k) for k in gone[:8]],
+                                              "fav_names": [node_name_for(k) for k in fav_gone[:8]], "fav_count": len(fav_gone)}))
+            lost = [n for n in names_before if n not in chans and n not in self.expected_chan_gone]
+            if lost:
+                evs.append(("channels_gone", {"names": lost, "before": len(names_before), "total": len(chans)}))
+            changed = []
+            if old:
+                for k, label in (("name", "name"), ("radio", "radio"), ("tx", "tx")):
+                    if old.get(k) is not None and old.get(k) != prefs.get(k):
+                        changed.append({"field": label, "old": old.get(k), "new": prefs.get(k)})
+                o_lat, o_lon, n_lat, n_lon = old.get("lat") or 0, old.get("lon") or 0, prefs["lat"], prefs["lon"]
+                if (o_lat or o_lon) and (not (n_lat or n_lon) or hav(o_lat, o_lon, n_lat, n_lon)[0] > 2):  # pozycja wyzerowana albo przesunieta o ponad 2 km
+                    changed.append({"field": "position", "old": [o_lat, o_lon], "new": [n_lat, n_lon]})
+            if changed:
+                evs.append(("settings_changed", {"changes": changed}))
+            if changed and (lost or len(gone) >= 3):  # ustawienia, kanaly i kontakty naraz: tak wyglada reset pamieci radia
+                evs.append(("reset_suspected", {"fields": [c["field"] for c in changed], "channels": len(lost), "contacts": len(gone)}))
+        self.expected_gone.clear()
+        self.expected_chan_gone.clear()
+        if self.sync_ok or not last or record_only:
+            db.execute("insert into radio_state(ts,device,contacts,max_contacts,channels,max_channels,uptime,keys,names,prefs) values(?,?,?,?,?,?,?,?,?,?)",
+                       (now(), self.id, len(keys), self.max_contacts, len(chans), self.max_channels, uptime,
+                        json.dumps(keys), json.dumps(chans, ensure_ascii=False), json.dumps(prefs, ensure_ascii=False)))
+            db.execute("delete from radio_state where device=? and ts not in (select ts from radio_state where device=? order by ts desc limit ?)",
+                       (self.id, self.id, STATE_KEEP))
+            db.commit()
+        for kind, data in evs:
+            await broadcast({"type": "radio_event", "event": radio_event(self.id, kind, data)})
 
     async def disconnect(self):
         try:
@@ -736,7 +855,7 @@ async def op_update_apply(body):
     if IS_REMOTE.get():
         raise ValueError(tr("aktualizacja jest niedostępna przy dostępie zdalnym"))
     try:
-        r = await updater.apply(BASE, DATA, str(body.get("sha", "")))
+        r = await updater.apply(BASE, DATA, str(body.get("sha", "")), force=bool(body.get("force")))
     except updater.UpdateError as e:
         raise ValueError(str(e))
     loop = asyncio.get_running_loop()
@@ -747,6 +866,92 @@ async def op_update_apply(body):
 
 async def op_update_status(body):
     return {"version": APP_VERSION, "result": updater.last_result(DATA), "can_apply": updater.can_apply(BASE)}
+
+
+async def read_contacts_config(d):
+    async with d.lock:
+        a = await d.mc.commands.get_autoadd_config()
+        try:
+            await d.mc.commands.send_appstart()  # odswieza self_info (m.in. tryb recznego dodawania)
+        except Exception:
+            pass
+        uptime = None
+        try:
+            st = await d.mc.commands.get_stats_core()
+            if st is not None and st.type == EventType.STATS_CORE:
+                uptime = (st.payload or {}).get("uptime_secs")
+        except Exception:
+            pass
+    if a is None or a.type == EventType.ERROR:
+        raise ValueError(tr("radio nie zwróciło konfiguracji auto-dodawania (starszy firmware?)"))
+    pl = a.payload or {}
+    si = getattr(d.mc, "self_info", None) or {}
+    contacts = list(d.mc.contacts.values())
+    return {"name": si.get("name"), "autoadd": {"config": pl.get("config"), "max_hops": pl.get("max_hops"), "flags": autoadd_flags(pl.get("config"))},
+            "manual_add": bool(si.get("manual_add_contacts")), "contacts": len(contacts), "max_contacts": d.max_contacts,
+            "favourites": sum(1 for c in contacts if (c.get("flags") or 0) & 1), "channels": sum(1 for n in d.chan_names if n),
+            "max_channels": d.max_channels, "uptime": uptime, "device": d.id}
+
+
+async def op_contacts_config_get(body):
+    return await read_contacts_config(dev_of(body))
+
+
+async def op_contacts_config_set(body):
+    """Ustawia auto-dodawanie kontaktow (nadpisywanie najstarszych, typy, limit hopow) i tryb reczny; zwraca stan odczytany z radia."""
+    if IS_REMOTE.get():
+        raise ValueError(tr("zmiana konfiguracji jest niedostępna przy dostępie zdalnym"))
+    d = dev_of(body)
+    flags = body.get("flags") or {}
+    n = 0
+    for k, b in AUTOADD_BITS:
+        if flags.get(k):
+            n |= b
+    hops = body.get("max_hops")
+    hops = None if hops in (None, "") else max(0, min(64, int(hops)))
+    async with d.lock:
+        r = await d.mc.commands.set_autoadd_config(n, hops)
+        if not ok_event(r):
+            raise ValueError(tr("błąd: {why}", why=r.type))
+        if body.get("manual_add") is not None:
+            si = getattr(d.mc, "self_info", None) or {}
+            r2 = await d.mc.commands.set_other_params(bool(body["manual_add"]), int(si.get("telemetry_mode_base", 0)), int(si.get("telemetry_mode_loc", 0)),
+                                                      int(si.get("telemetry_mode_env", 0)), int(si.get("adv_loc_policy", 0)))
+            if not ok_event(r2):
+                raise ValueError(tr("błąd: {why}", why=r2.type))
+    out = await read_contacts_config(d)
+    try:
+        await d.snapshot(record_only=True)
+    except Exception:
+        pass
+    return out
+
+
+async def op_radio_events(body):
+    """Ostatnie zdarzenia radia (zniknely kontakty i kanaly, restarty, przywrocenia); device=all: ze wszystkich urzadzen."""
+    dev = str(body.get("device") or "all")
+    lim = max(1, min(500, int(body.get("limit") or 100)))
+    q, args = "select id, ts, device, kind, data from radio_events", []
+    if dev != "all":
+        q += " where device=?"
+        args.append(dev)
+    rows = db.execute(q + " order by ts desc limit ?", args + [lim]).fetchall()
+    out = []
+    for i, ts, device, kind, data in rows:
+        try:
+            dd = json.loads(data or "{}")
+        except ValueError:
+            dd = {}
+        out.append({"id": i, "ts": ts, "device": device, "kind": kind, "data": dd})
+    return out
+
+
+async def op_radio_history(body):
+    """Migawki stanu radia (liczba kontaktow i kanalow, czas pracy) od najnowszej."""
+    dev = str(body.get("device") or "")
+    rows = db.execute("select ts, contacts, max_contacts, channels, max_channels, uptime from radio_state where device=? order by ts desc limit ?",
+                      (dev, max(1, min(60, int(body.get("limit") or 30))))).fetchall()
+    return [dict(zip(("ts", "contacts", "max_contacts", "channels", "max_channels", "uptime"), r)) for r in rows]
 
 
 async def op_state(body):
@@ -992,6 +1197,7 @@ async def op_contact_remove(body):
     async with d.lock:
         r = await d.mc.commands.remove_contact(c)
         if ok_event(r):
+            d.expected_gone.add(c["public_key"][:12])
             d.mc._contacts.pop(c["public_key"], None)  # biblioteka sama nie usuwa; wezel zostaje w bazie programu
     if not ok_event(r):
         raise ValueError(tr("błąd: {why}", why=r.type))
@@ -1228,13 +1434,22 @@ async def op_contact_readd(body):
     async with d.lock:
         if victim:
             await d.mc.commands.remove_contact(victim)
+            d.expected_gone.add(victim["public_key"][:12])
             d.mc._contacts.pop(victim["public_key"], None)
         r = await d.mc.commands.add_contact(c)
         ok = ok_event(r)
+        verified = None
+        if ok:  # czy radio faktycznie trzyma kontakt: odczyt z powrotem (komenda moze przejsc, a wpis nie zostac)
+            try:
+                v = await d.mc.commands.get_contact_by_key(bytes.fromhex(key))
+                verified = v is not None and v.type != EventType.ERROR
+            except Exception:
+                verified = None
     if not ok:
         raise ValueError(tr("urządzenie odrzuciło kontakt: {why} (lista pełna albo niepoprawna karta?)", why=r.type))
     d.mc._contacts[key] = c
-    return {"ok": True, "name": c.get("adv_name"), "removed": victim.get("adv_name") if victim else None}
+    await broadcast({"type": "radio_event", "event": radio_event(d.id, "restored", {"name": c.get("adv_name"), "key": key[:12], "verified": verified})})
+    return {"ok": True, "name": c.get("adv_name"), "removed": victim.get("adv_name") if victim else None, "verified": verified}
 
 
 async def op_contact_share_radio(body):
@@ -1427,6 +1642,10 @@ async def op_settings_set(body):
             r = await c.send_appstart()
         except Exception:
             pass
+    try:
+        await d.snapshot(record_only=True)  # nowy punkt odniesienia: zmiana zrobiona tutaj nie jest "zmiana poza programem"
+    except Exception:
+        pass
     return {"applied": done, "failed": failed}
 
 
@@ -1449,6 +1668,8 @@ async def op_channel_set(body):
             r = await d.mc.commands.set_channel(idx, name, secret)
     if ok_event(r):
         d.chan_names += [""] * (idx + 1 - len(d.chan_names))
+        if not name and d.chan_names[idx]:
+            d.expected_chan_gone.add(d.chan_names[idx])  # usuniecie na polecenie uzytkownika nie jest "zniknieciem"
         d.chan_names[idx] = name
         if name:
             channel_upsert(secret.hex(), name)
@@ -2140,7 +2361,7 @@ async def favicon(request):
 
 
 async def login_page(request):
-    return web.FileResponse(os.path.join(WEB, "login.html"), headers={"Cache-Control": "no-store"})
+    return web.Response(text=versioned_page("login.html"), content_type="text/html", charset="utf-8", headers={"Cache-Control": "no-store"})
 
 
 async def handle_api(request):
@@ -2172,8 +2393,28 @@ async def handle_ws(request):
     return ws
 
 
+def asset_version():
+    """Wersja plikow strony (z rozmiaru i czasu zmiany): doklejana do adresow skryptow, wiec po aktualizacji przegladarka
+    pobiera nowe pliki nawet wtedy, gdy ma w pamieci stara kopie pod dawnym adresem (bez Ctrl+F5)."""
+    h = hashlib.sha1()
+    for rel in ("map.js", "i18n.js", os.path.join("lang", "en.json")):
+        try:
+            st = os.stat(os.path.join(WEB, rel))
+            h.update(f"{rel}:{st.st_size}:{st.st_mtime_ns}".encode())
+        except OSError:
+            pass
+    return h.hexdigest()[:10]
+
+
+def versioned_page(name):
+    with open(os.path.join(WEB, name), encoding="utf-8") as f:
+        html = f.read()
+    v = asset_version()
+    return html.replace('src="/static/i18n.js"', f'src="/static/i18n.js?v={v}"').replace('src="/static/map.js"', f'src="/static/map.js?v={v}"')
+
+
 async def index(request):
-    return web.FileResponse(os.path.join(WEB, "index.html"), headers={"Cache-Control": "no-store"})
+    return web.Response(text=versioned_page("index.html"), content_type="text/html", charset="utf-8", headers={"Cache-Control": "no-store"})
 
 
 async def sampler():
