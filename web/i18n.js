@@ -1,5 +1,6 @@
 // Język interfejsu. Tekst polski w kodzie jest kluczem, tłumaczenia leżą w lang/<kod>.json (ten sam plik czyta serwer).
 // Nowy język: dodaj lang/<kod>.json i wpis w I18N.names.
+const I18N_V = (() => { try { return new URL(document.currentScript.src).searchParams.get('v') || ''; } catch (e) { return ''; } })();  // wersja plikow z adresu skryptu (serwer ja dokleja)
 const I18N = {
   names: {pl: 'Polski', en: 'English'},
   dict: {},
@@ -33,7 +34,7 @@ const I18N = {
     this.remember();
     document.documentElement.lang = this.lang;
     if (this.lang !== 'pl') {
-      try { this.dict = await (await fetch('/static/lang/' + this.lang + '.json')).json(); } catch (e) { console.error('i18n', e); }
+      try { this.dict = await (await fetch('/static/lang/' + this.lang + '.json' + (I18N_V ? '?v=' + I18N_V : ''))).json(); } catch (e) { console.error('i18n', e); }
       this.translateDom(document.body);
     }
     if (select) {

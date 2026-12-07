@@ -259,6 +259,31 @@ canvas{width:100%;height:170px;display:block}
     <div class="row" style="margin-top:6px"><span class="mute">Skopiuj wszystkie kanały do:</span><select id="chcopyto"></select><button class="b s" id="chcopy">Kopiuj kanały</button></div>
   </div>
 
+  <div class="card" id="cc_card">
+    <h3>Kontakty w radiu: konfiguracja, zdarzenia i historia</h3>
+    <div class="mute">To, co radio samo robi z kontaktami: czy dodaje je automatycznie, których typów, czy nadpisuje najstarsze, gdy tabela jest pełna. Poniżej widać też, kiedy z radia zniknął kontakt lub kanał i czy radio się restartowało.</div>
+    <div class="row" style="margin-top:8px"><b id="cc_sum">…</b></div>
+    <div class="row" style="margin-top:6px">
+      <label><input type="checkbox" id="cc_overwrite"> nadpisuj najstarsze, gdy tabela jest pełna</label>
+      <label><input type="checkbox" id="cc_chat"> czat</label>
+      <label><input type="checkbox" id="cc_repeater"> repeater</label>
+      <label><input type="checkbox" id="cc_room"> pokój</label>
+      <label><input type="checkbox" id="cc_sensor"> sensor</label>
+    </div>
+    <div class="row">
+      <label>limit hopów <input id="cc_hops" size="3" title="największa liczba hopów, z jakiej anons jest dodawany; 0 = bez limitu, maks. 64"></label>
+      <label><input type="checkbox" id="cc_manual"> tryb ręczny (radio niczego nie dodaje samo, kontakty zatwierdzasz ręcznie)</label>
+    </div>
+    <div class="row">
+      <button class="b" id="cc_save">Zapisz do radia</button><button class="b s" id="cc_read">Odczytaj z radia</button><button class="b s" id="cc_copy">Kopiuj opis ustawień</button>
+      <span class="mute" id="cc_raw"></span>
+    </div>
+    <div class="mute" style="margin-top:6px">Porównanie urządzeń</div>
+    <table><thead><tr><th>Urządzenie</th><th>Kontakty</th><th>Ulubione</th><th>Kanały</th><th>Auto-dodawanie</th><th>Limit hopów</th><th>Tryb ręczny</th><th>Czas pracy</th></tr></thead><tbody id="cc_cmp"></tbody></table>
+    <div class="row" style="margin-top:8px"><b>Zdarzenia radia</b><button class="b s" id="cc_evref">Odśwież</button><span class="mute" id="cc_evinfo"></span></div>
+    <table><thead><tr><th>Czas</th><th>Urządzenie</th><th>Zdarzenie</th></tr></thead><tbody id="cc_events"></tbody></table>
+  </div>
+
   <div class="card">
     <h3>Kopie zapasowe</h3>
     <div class="warn">Kopia z kluczem prywatnym to cała tożsamość urządzenia. Trzymaj ją tylko lokalnie i nigdzie nie wysyłaj. Pliki: <code>data/backups/</code></div>
@@ -667,7 +692,7 @@ async function restoreNode(c, after) {
     if (!confirm(t('Tabela radia jest pełna. Usunąć z radia najstarszy nieulubiony kontakt „{victim}”, żeby zrobić miejsce? Zostanie w bazie programu i będzie można go przywrócić.', {victim: r.needs_room.name}))) return;
     r = await api('contact_readd', {device: d.id, key: c.key, make_room: true});
   }
-  toast(t('Przywrócono do radia: {name}', {name: r.name}) + (r.removed ? ' · ' + t('usunięto z radia: {name}', {name: r.removed}) : ''));
+  toast(t('Przywrócono do radia: {name}', {name: r.name}) + (r.removed ? ' · ' + t('usunięto z radia: {name}', {name: r.removed}) : '') + (r.verified === false ? ' · ' + t('UWAGA: radio przyjęło komendę, ale nie zwraca tego kontaktu') : r.verified ? ' · ' + t('potwierdzone odczytem z radia') : ''), r.verified === false);
   await (after || loadContacts)();
 }
 async function loadContacts() {
@@ -771,7 +796,61 @@ async function scan() {
   });
 }
 let cfgOrig = {}, varsOrig = {};
-async function loadDevTab() { renderDevTable(); if (!state.devices.length) return loadBackups(); await Promise.all([loadSettings().catch(e => toast(e.message, true)), loadBackups()]); }
+async function loadDevTab() { renderDevTable(); if (!state.devices.length) return loadBackups(); await Promise.all([loadSettings().catch(e => toast(e.message, true)), loadBackups(), ccLoad().catch(() => {})]); }
+// ---------- kontakty w radiu: konfiguracja, zdarzenia, historia
+const ccFlags = ['overwrite', 'chat', 'repeater', 'room', 'sensor'];
+const fmtUptime = s => s == null ? '?' : (s >= 86400 ? Math.floor(s / 86400) + ' d ' : '') + (s >= 3600 ? Math.floor(s % 86400 / 3600) + ' h ' : '') + Math.floor(s % 3600 / 60) + ' min';
+function ccSummary(c) {
+  const f = c.autoadd.flags, on = ccFlags.filter(k => f[k]).map(k => ({overwrite: t('nadpisuj najstarsze'), chat: t('czat'), repeater: t('repeater'), room: t('pokój'), sensor: t('sensor')})[k]);
+  return t('Kontakty w radiu: {n} z {max} (ulubione: {fav}) · kanały: {ch} z {chmax} · czas pracy radia: {up}', {n: c.contacts, max: c.max_contacts, fav: c.favourites, ch: c.channels, chmax: c.max_channels, up: fmtUptime(c.uptime)}) +
+    ' · ' + t('auto-dodawanie') + ': ' + (on.length ? on.join(', ') : t('wyłączone')) + ' · ' + t('limit hopów') + ': ' + (c.autoadd.max_hops ?? '?') + ' · ' + t('tryb ręczny') + ': ' + (c.manual_add ? t('tak') : t('nie'));
+}
+function ccFill(c) {
+  $('#cc_sum').textContent = ccSummary(c);
+  ccFlags.forEach(k => { $('#cc_' + k).checked = !!c.autoadd.flags[k]; });
+  $('#cc_hops').value = c.autoadd.max_hops ?? ''; $('#cc_manual').checked = !!c.manual_add;
+  $('#cc_raw').textContent = t('wartość surowa: {v}', {v: c.autoadd.config});
+}
+function ccEventText(e) {
+  const d = e.data || {}, nm = (state.devices.find(x => x.id === e.device) || {}).name || e.device;
+  if (e.kind === 'radio_deleted') return t('Radio usunęło kontakt {name} (np. nadpisanie najstarszego przy pełnej tabeli)', {name: d.name});
+  if (e.kind === 'contacts_full') return t('Tabela kontaktów radia jest pełna ({n} z {max})', {n: d.contacts, max: d.max});
+  if (e.kind === 'contacts_gone') return t('Z radia zniknęło kontaktów: {n} ({before} → {total}): {names}', {n: d.count, before: d.before, total: d.total, names: (d.names || []).join(', ') + (d.count > (d.names || []).length ? '…' : '')}) +
+    (d.fav_count ? ' · ' + t('w tym ulubione ({n}): {names}', {n: d.fav_count, names: (d.fav_names || []).join(', ')}) : '');
+  if (e.kind === 'settings_changed') return t('Ustawienia radia zmieniły się poza programem: {list}', {list: (d.changes || []).map(c => c.field === 'position' ? t('pozycja') + ' ' + c.old.join(', ') + ' → ' + c.new.join(', ') : c.field + ' ' + JSON.stringify(c.old) + ' → ' + JSON.stringify(c.new)).join('; ')});
+  if (e.kind === 'reset_suspected') return t('Wygląda na reset pamięci radia: naraz zmieniły się ustawienia ({fields}), zniknęło kanałów: {ch} i kontaktów: {co}', {fields: (d.fields || []).join(', '), ch: d.channels, co: d.contacts});
+  if (e.kind === 'channels_gone') return t('Z radia zniknęły kanały: {names} ({before} → {total})', {names: (d.names || []).join(', '), before: d.before, total: d.total});
+  if (e.kind === 'restarted') return t('Radio uruchomiło się ponownie (czas pracy {prev} → {now})', {prev: fmtUptime(d.previous), now: fmtUptime(d.uptime)});
+  if (e.kind === 'restored') return d.verified === false ? t('Przywrócono kontakt {name}, ale radio go nie zwraca (nie zapisało)', {name: d.name}) : t('Przywrócono kontakt {name} do radia', {name: d.name});
+  return e.kind;
+}
+async function ccLoadEvents() {
+  const rows = await api('radio_events', {device: 'all', limit: 60}), tb = $('#cc_events'); tb.innerHTML = '';
+  if (!rows.length) tb.append(el('tr', {}, el('td', {colSpan: 3, className: 'mute', textContent: t('Brak zdarzeń. Zapisują się od tej wersji programu.')})));
+  rows.forEach(e => { const bad = ['contacts_gone', 'channels_gone', 'restarted', 'radio_deleted', 'contacts_full', 'settings_changed', 'reset_suspected'].includes(e.kind);
+    tb.append(el('tr', {}, el('td', {textContent: fmtT(e.ts)}), el('td', {textContent: (state.devices.find(x => x.id === e.device) || {}).name || e.device}), el('td', {textContent: ccEventText(e), style: bad ? 'color:var(--bad)' : ''}))); });
+}
+async function ccLoad() {
+  const d = curDev(), tb = $('#cc_cmp'); tb.innerHTML = '';
+  try { ccFill(await api('contacts_config_get', {device: d.id})); } catch (e) { $('#cc_sum').textContent = e.message; }
+  for (const x of state.devices.filter(v => v.status === 'connected')) {
+    try { const c = await api('contacts_config_get', {device: x.id}), f = c.autoadd.flags;
+      tb.append(el('tr', {}, el('td', {textContent: x.name}), el('td', {textContent: c.contacts + ' / ' + c.max_contacts}), el('td', {textContent: c.favourites}), el('td', {textContent: c.channels + ' / ' + c.max_channels}),
+        el('td', {textContent: ccFlags.filter(k => f[k]).join(', ') + ' (' + c.autoadd.config + ')'}), el('td', {textContent: c.autoadd.max_hops ?? '?'}), el('td', {textContent: c.manual_add ? t('tak') : t('nie')}), el('td', {textContent: fmtUptime(c.uptime)})));
+    } catch (e) { tb.append(el('tr', {}, el('td', {textContent: x.name}), el('td', {colSpan: 7, className: 'mute', textContent: e.message}))); }
+  }
+  await ccLoadEvents();
+}
+async function ccSave() {
+  const flags = {}; ccFlags.forEach(k => { flags[k] = $('#cc_' + k).checked; });
+  const c = await api('contacts_config_set', {device: curDev().id, flags, max_hops: $('#cc_hops').value, manual_add: $('#cc_manual').checked});
+  ccFill(c); toast(t('Zapisano w radiu; poniżej stan odczytany z radia po zapisie')); ccLoad().catch(() => {});
+}
+async function ccCopy() {
+  const c = await api('contacts_config_get', {device: curDev().id}), d = curDev();
+  const txt = [d.name + ' (' + (c.name || '') + ')', ccSummary(c), 'autoadd=' + c.autoadd.config + ' max_hops=' + c.autoadd.max_hops + ' manual=' + c.manual_add + ' uptime_s=' + c.uptime].join(String.fromCharCode(10));
+  try { await navigator.clipboard.writeText(txt); toast(t('Skopiowano opis ustawień')); } catch (e) { prompt(t('Skopiuj ręcznie:'), txt); }
+}
 async function loadSettings() {
   const d = curDev(); const s = await api('settings_get', {device: d.id}); state.cfg = s; const si = s.self || {};
   const di = s.device_info || {};
@@ -1014,6 +1093,7 @@ function connectWS() {
       } }
     else if (m.type === 'msg_status') { const n = document.getElementById('m' + m.id);
       if (n) { const mm = {id: m.id, kind: state.dm === null ? 'chan' : 'dm', status: m.status, info: m.info, peer: state.dm, peer_name: state.dmName, direction: 'out'}; applyStatus(n, mm); if (mm.kind === 'dm' && (m.status === 'ack' || m.status === 'noack')) addDmRoute(n, mm); } }
+    else if (m.type === 'radio_event') { if (state.tab === 'dev') ccLoadEvents().catch(() => {}); if (['contacts_gone', 'channels_gone', 'restarted', 'reset_suspected'].includes(m.event.kind)) toast(ccEventText(m.event), true); }
     else if (m.type === 'msg_info') { const n = document.getElementById('m' + m.id); if (n && state.dm !== null) addDmRoute(n, {id: m.id, kind: 'dm', peer: state.dm, peer_name: state.dmName, info: m.info}); }
     else if (m.type === 'msg_heard_by') { const n = document.getElementById('m' + m.id), s = n && n.querySelector('small');
       if (s) { const nm = (state.devices.find(d => d.id === m.device) || {}).name || m.device; if (!s.textContent.includes(nm)) s.textContent += ' · ' + t('słyszał też: {list}', {list: nm + ' (' + (m.hops ?? '?') + ' hop, SNR ' + (m.snr ?? '?') + ')'}); } }
@@ -1026,7 +1106,14 @@ function renderUpdResult(r) {
   const box = $('#ures'); box.innerHTML = '';
   const when = r.latest ? r.latest.date.slice(0, 16).replace('T', ' ') : '';
   if (r.status === 'current') { box.append(el('div', {className: 'st good', textContent: t('✓ Masz aktualną wersję: pliki programu zgadzają się z repozytorium (ostatnia zmiana: {when}).', {when})})); return; }
-  if (r.status === 'local_newer') { box.append(el('div', {className: 'st', textContent: t('Pliki programu różnią się od repozytorium, ale są nowsze niż jego ostatnia zmiana (lokalne zmiany lub wersja robocza). Aktualizacja nie jest proponowana.')})); return; }
+  if (r.status === 'local_newer') {
+    box.append(el('div', {className: 'st', textContent: t('Pliki programu różnią się od repozytorium, ale są nowsze niż jego ostatnia zmiana (lokalne zmiany, wersja robocza albo data plików ustawiona przy rozpakowaniu). Aktualizacja nie jest proponowana automatycznie.')}));
+    if (r.can_apply) {
+      const b = el('button', {className: 'b d', textContent: t('Zainstaluj mimo to'), style: 'margin-top:10px'});
+      b.onclick = () => installUpdate(r, b, true); box.append(b);
+    }
+    return;
+  }
   const n = r.changed.length + r.missing.length;
   box.append(el('div', {className: 'st', textContent: t('Dostępna aktualizacja: {n} plików różni się od repozytorium (ostatnia zmiana: {when}).', {n, when})}));
   const ul = el('ul'); r.log.slice(0, 10).forEach(c => ul.append(el('li', {textContent: c.date + ' · ' + c.msg}))); box.append(el('div', {className: 'mute', textContent: t('Ostatnie zmiany w repozytorium:')}), ul);
@@ -1040,10 +1127,11 @@ async function checkUpdates() {
   $('#uinfo').textContent = t('Sprawdzam…'); $('#ures').innerHTML = '';
   try { renderUpdResult(await api('update_check')); $('#uinfo').textContent = ''; } catch (e) { $('#uinfo').textContent = ''; throw e; }
 }
-async function installUpdate(r, btn) {
+async function installUpdate(r, btn, force) {
+  if (force && !confirm(t('Pliki programu są nowsze niż repozytorium. Instalacja nadpisze lokalne zmiany w plikach programu (dane zostają). Kontynuować?'))) return;
   if (!confirm(t('Zainstalować aktualizację? Program zamknie się na około 1–3 minuty, zainstaluje nową wersję (z kopią poprzedniej, dane zostają) i uruchomi się ponownie. Połączenia z radiami zostaną na ten czas zerwane.'))) return;
   await act(btn, async () => {
-    await api('update_apply', {sha: r.latest.sha});
+    await api('update_apply', {sha: r.latest.sha, force: !!force});
     $('#ures').innerHTML = ''; $('#ures').append(el('div', {className: 'st', textContent: t('Instalacja trwa… ta strona odświeży się sama, gdy program wróci.')}));
     let wasDown = false;
     for (let i = 0; i < 150; i++) {
@@ -1085,6 +1173,7 @@ async function init() {
   ['#cfilter', '#ctype', '#cfav', '#cchat', '#csrc'].forEach(i => $(i).oninput = () => loadContacts().catch(() => {}));
   B('#ccopy', async () => { const r = await api('contacts_copy', {from: state.sel, to: $('#ccopyto').value, only_fav: true}); toast(t('Skopiowano ulubionych: {n}', {n: r.copied})); });
   B('#ucheck', checkUpdates);
+  B('#cc_save', ccSave); B('#cc_read', ccLoad); B('#cc_copy', ccCopy); B('#cc_evref', ccLoadEvents);
   B('#scanbtn', scan); B('#hlinks', openLinks);
   B('#rstart', async () => { toast(t('Uruchamiam tunel (do 40 s)…')); await api('remote_start'); toast(t('Dostęp zdalny włączony')); loadRemote(); });
   B('#rstop', async () => { await api('remote_stop'); toast(t('Dostęp zdalny wyłączony')); loadRemote(); });

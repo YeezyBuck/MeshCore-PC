@@ -15,6 +15,7 @@ Interfejs jest **po polsku i po angielsku** (wybór na górnym pasku).
 - **Kilka companionów naraz**, skanowanie, parowanie PIN-em, dodawanie i usuwanie
 - **Baza węzłów:** program zapamiętuje każdy usłyszany węzeł (anonsy są sprawdzane podpisem Ed25519), więc lista i mapa nie są ograniczone do tabeli 350 kontaktów w radiu; pokazuje, które węzły są w radiu, a które tylko w programie, synchronizuje się z radiem i przywraca węzeł do radia jednym kliknięciem
 - Kontakty: ulubione, dodawanie z linku lub kodu QR, eksport QR, kopiowanie między urządzeniami
+- **Kontakty w radiu:** odczyt i zmiana ustawień auto-dodawania (nadpisywanie najstarszych, typy węzłów, limit hopów, tryb ręczny), porównanie urządzeń obok siebie oraz dziennik zdarzeń radia: zniknięcia kontaktów i kanałów, zapełnienie tabeli kontaktów, restarty radia i potwierdzenie, czy przywrócony kontakt faktycznie został zapisany
 - Konfiguracja urządzenia, kanały, zmienne GPS, kopie zapasowe i przywracanie
 - Repeatery: status, sąsiedzi, logowanie, komendy, kopia konfiguracji, wykresy szumu i błędów CRC
 - **Mapa** kontaktów słyszanych przez twoje radio: działa całkowicie offline (siatka, skala, okręgi odległości) albo z opcjonalnym tłem OpenStreetMap / OpenTopoMap / CARTO; filtry typu, czasu ostatniego odbioru i ulubionych; zapisane trasy i trasy wpisane ręcznie rysowane na mapie

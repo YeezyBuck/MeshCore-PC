@@ -15,7 +15,7 @@ IS_REMOTE = contextvars.ContextVar("is_remote", default=False)
 ALWAYS_BLOCKED = {"backup_restore", "backup_delete", "device_pair", "device_add", "device_remove", "device_update",
                   "devices_scan", "update_apply"}
 # dodatkowo zablokowane w trybie "bezpiecznym" (zmiany konfiguracji i operacje niszczace)
-SAFE_BLOCKED = {"settings_set", "channel_set", "channel_add", "channels_copy", "contacts_copy", "contact_remove",
+SAFE_BLOCKED = {"settings_set", "channel_set", "channel_add", "channels_copy", "contacts_config_set", "contacts_copy", "contact_remove",
                 "rpt_cmd", "rpt_login", "rpt_config_read", "rpt_poll_set", "contact_import", "contact_readd", "node_forget", "channel_restore", "pending_add"}
 PUBLIC_PATHS = {"/favicon.svg", "/favicon.ico", "/login", "/static/login.html", "/static/i18n.js", "/static/lang/en.json",
                 "/api/auth_login", "/api/auth_info"}

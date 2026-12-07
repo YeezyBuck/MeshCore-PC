@@ -10,7 +10,7 @@ Kody wyjscia: 0 = ok, 2 = blad, 3 = dane pochodza z NOWSZEJ wersji programu (nie
 import argparse, json, os, shutil, sqlite3, sys, time
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-SCHEMA_VERSION = 2   # zwiekszaj przy kazdej zmianie bazy i dopisz migracje do MIGRATIONS
+SCHEMA_VERSION = 3   # zwiekszaj przy kazdej zmianie bazy i dopisz migracje do MIGRATIONS
 CONFIG_VERSION = 1
 
 
@@ -51,10 +51,18 @@ create table if not exists tests(
   id integer primary key, ts real, device text, text text, result text);
 create table if not exists channels(
   secret text primary key, name text, first_seen real, last_seen real);
+create table if not exists radio_events(
+  id integer primary key, ts real, device text, kind text, data text);
+create index if not exists ix_radio_events on radio_events(device, ts);
+create table if not exists radio_state(
+  ts real, device text, contacts integer, max_contacts integer, channels integer, max_channels integer,
+  uptime integer, keys text, names text, prefs text);
+create index if not exists ix_radio_state on radio_state(device, ts);
 """
 # kolumny dodane po pierwszych wersjach: (tabela, kolumna, definicja)
 LATE_COLUMNS = [("messages", "status", "text"), ("messages", "info", "text"), ("messages", "via", "text")]
-EXPECTED = {"messages": None, "samples": None, "rxlog": None, "nodes": None, "tests": None, "channels": None}
+EXPECTED = {"messages": None, "samples": None, "rxlog": None, "nodes": None, "tests": None, "channels": None,
+            "radio_events": None, "radio_state": None}
 
 
 class NewerData(Exception):

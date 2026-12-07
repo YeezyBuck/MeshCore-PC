@@ -213,14 +213,17 @@ if ($Work -and (Test-Path $Work)) { Start-Sleep -Seconds 2; Remove-Item -Path $W
 """
 
 
-async def apply(root, data_dir, sha, extra_args=""):
+async def apply(root, data_dir, sha, extra_args="", force=False):
     """Pobiera wskazany commit, sprawdza go i uruchamia pomocniczy skrypt, ktory po zakonczeniu serwera zainstaluje aktualizacje.
     Zwraca slownik z informacja; wywolujacy konczy prace serwera."""
     if not can_apply(root):
         raise UpdateError(tr("instalowanie z programu jest dostępne tylko w Windows i w folderze bez gita"))
     if not LAST.get("sha") or LAST["sha"] != sha:
         raise UpdateError(tr("najpierw sprawdź aktualizacje"))
-    if LAST.get("status") != "available":
+    st = LAST.get("status")
+    if st == "local_newer" and not force:  # daty plikow zalezą od sposobu rozpakowania ZIP-a, wiec to ostrzezenie, nie zakaz
+        raise UpdateError(tr("pliki programu są nowsze niż repozytorium; instalacja nadpisze lokalne zmiany (potwierdź w oknie)"))
+    if st not in ("available", "local_newer"):
         raise UpdateError(tr("nie ma aktualizacji do zainstalowania"))
     work = tempfile.mkdtemp(prefix="meshcore-update-")
     try:
