@@ -109,7 +109,7 @@ While the program runs it keeps the Bluetooth connections, so the phone cannot c
 | `port` | local web port, default `8765` |
 | `home` | `{"lat": 0.0, "lon": 0.0}` reference point for distances; empty = position stored in the selected device |
 | `rpt_name` | name of your default repeater contact |
-| `bot_channel` | channel index used by the **Tests** tab, default `1` |
+| `bot_channel` | fallback channel index for the **Tests** tab, used only while the radio's channel list is not loaded yet (the tab looks for the channel named `#bot`, wherever it sits) |
 | `sample_every_s` | how often noise and error counters are sampled |
 
 The **Tests** tab sends a message on that channel and looks for a reply from a bot that mentions you. Such bots and

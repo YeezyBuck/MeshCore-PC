@@ -733,7 +733,7 @@ async def op_update_status(body):
 
 async def op_state(body):
     return {"version": APP_VERSION, "devices": [d.info() for d in devices.values()], "rpt_name": CFG["rpt_name"],
-            "bot_channel": CFG["bot_channel"], "bot_channel_auto": bot_channel_for(next(iter(devices.values()))) if devices else CFG["bot_channel"], "home": CFG["home"]}
+            "bot_channel": CFG["bot_channel"], "bot_channel_auto": next((i for i in (bot_index(dv) for dv in devices.values()) if i is not None), CFG["bot_channel"]), "home": CFG["home"]}
 
 
 async def op_devices_scan(body):
@@ -1297,12 +1297,22 @@ async def read_channels(mc, limit):
     return out
 
 
-def bot_channel_for(d):
-    """Kanal testowy: ten o nazwie #bot z radia; gdy go nie ma, numer z konfiguracji."""
+def bot_index(d):
     for i, n in enumerate(d.chan_names):
         if str(n).lower() == "#bot":
             return i
-    return CFG["bot_channel"]
+    return None
+
+
+def bot_channel_for(d):
+    """Kanal testowy: ten o nazwie #bot z radia, gdziekolwiek stoi. Numer z konfiguracji tylko wtedy, gdy lista kanalow radia
+    nie jest jeszcze wczytana; przy wczytanej liscie bez #bot odmawiamy, zeby nie nadac na przypadkowy kanal."""
+    i = bot_index(d)
+    if i is not None:
+        return i
+    if not any(d.chan_names):
+        return CFG["bot_channel"]
+    raise ValueError(tr("w radiu {name} nie ma kanału #bot; dodaj go w zakładce Urządzenia → Kanały", name=d.name))
 
 
 async def read_config(d, with_secrets=False):
@@ -1923,7 +1933,7 @@ async def run_test(d, body, tid):
         t0 = now()
         async with d.lock:
             r = await d.mc.commands.send_chan_msg(chan, text)
-        await say(tr("wysłano '{text}' na kanał {chan}: {result}; nasłuch do {s} s", text=text, chan=chan, result=r.type.name, s=listen))
+        await say(tr("wysłano '{text}' na kanał #bot (miejsce {chan}): {result}; nasłuch do {s} s", text=text, chan=chan, result=r.type.name, s=listen))
         me = d.mc.self_info.get("name", "")
         await store_message(d.id, "chan", chan, "", me, text, 0, None, "out", int(time.time()))
         reply = None
