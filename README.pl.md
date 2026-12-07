@@ -109,7 +109,7 @@ Działający program trzyma połączenia Bluetooth, więc telefon nie połączy 
 | `port` | lokalny port strony, domyślnie `8765` |
 | `home` | `{"lat": 0.0, "lon": 0.0}` punkt odniesienia dla odległości; puste = pozycja zapisana w wybranym urządzeniu |
 | `rpt_name` | nazwa kontaktu twojego domyślnego repeatera |
-| `bot_channel` | numer kanału używanego przez kartę **Testy**, domyślnie `1` |
+| `bot_channel` | zapasowy numer kanału dla karty **Testy**, używany tylko, gdy lista kanałów radia nie jest jeszcze wczytana (karta szuka kanału o nazwie `#bot`, gdziekolwiek stoi) |
 | `sample_every_s` | co ile sekund zapisywać próbki szumu i liczników błędów |
 
 Karta **Testy** wysyła wiadomość na ten kanał i szuka odpowiedzi bota ze wzmianką o tobie. Boty i ich komendy

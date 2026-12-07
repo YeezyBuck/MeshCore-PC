@@ -444,7 +444,6 @@
  "kanały: {list}": "channels: {list}",
  "kontaktów: {n}": "contacts: {n}",
  "odczyt: {time}": "read: {time}",
- "wysłano '{text}' na kanał {chan}: {result}; nasłuch do {s} s": "sent '{text}' on channel {chan}: {result}; listening up to {s} s",
  "odpowiedź po {s} s, usłyszało: {dev}": "reply after {s} s, heard by: {dev}",
  "Motyw": "Theme",
  "ciemny": "dark",
@@ -508,5 +507,9 @@
  "GitHub zwrócił inny commit niż sprawdzony": "GitHub returned a different commit than the one checked",
  "limit zapytań do GitHub wyczerpany, spróbuj za godzinę": "GitHub request limit reached, try again in an hour",
  "GitHub odpowiedział błędem {code}": "GitHub answered with error {code}",
- "archiwum jest zbyt duże": "the archive is too large"
+ "archiwum jest zbyt duże": "the archive is too large",
+ "wysłano '{text}' na kanał #bot (miejsce {chan}): {result}; nasłuch do {s} s": "sent '{text}' on channel #bot (slot {chan}): {result}; listening for {s} s",
+ "w radiu {name} nie ma kanału #bot; dodaj go w zakładce Urządzenia → Kanały": "the radio {name} has no #bot channel; add it in Devices → Channels",
+ "Kanał testowy: #bot (miejsce {n})": "Test channel: #bot (slot {n})",
+ "To radio nie ma kanału #bot: test się nie uruchomi. Dodaj go w zakładce Urządzenia → Kanały.": "This radio has no #bot channel: the test will not run. Add it in Devices → Channels."
 }

@@ -349,6 +349,7 @@ canvas{width:100%;height:170px;display:block}
       <label>nasłuch <input id="t_listen" value="90" size="3"> s</label>
       <button class="b" id="t_run">Uruchom test</button>
     </div>
+    <div class="mute" id="t_chan"></div>
     <pre id="t_log">Brak uruchomionego testu.</pre>
   </div>
   <div class="card"><h3>Historia testów</h3>
@@ -939,7 +940,10 @@ async function doTrace() {
 // ---------- testy
 async function loadTestTab() {
   const d = curDev(); const list = (await api('rpt_list', {device: d.id})); const s = $('#t_rptsel'); s.innerHTML = '';
-  list.forEach(r => s.append(el('option', {value: r.key, textContent: r.name}))); await loadTests();
+  list.forEach(r => s.append(el('option', {value: r.key, textContent: r.name})));
+  const bi = (d.channels || []).findIndex(n => String(n).toLowerCase() === '#bot');
+  $('#t_chan').textContent = bi >= 0 ? t('Kanał testowy: #bot (miejsce {n})', {n: bi}) : ((d.channels || []).some(Boolean) ? t('To radio nie ma kanału #bot: test się nie uruchomi. Dodaj go w zakładce Urządzenia → Kanały.') : '');
+  await loadTests();
 }
 async function runTest() {
   const d = curDev(); $('#t_log').textContent = 'Start...';
