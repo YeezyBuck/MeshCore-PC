@@ -2099,6 +2099,10 @@ async def add_headers(request, response):
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     if Remote.is_remote_request(request):
         response.headers["Cache-Control"] = "no-store"
+    elif request.path.startswith("/static/"):
+        # pliki strony (map.js, i18n.js, lang/*.json) maja ETag, ale bez tego naglowka przegladarka potrafi trzymac stara kopie
+        # godzinami i laczyc ja z nowym index.html po aktualizacji; no-cache = zawsze pytaj serwer (304, gdy bez zmian)
+        response.headers.setdefault("Cache-Control", "no-cache")
 
 
 async def handle_login(request):

@@ -595,7 +595,7 @@ function addDmRoute(node, m) {
     s.append(' ', linkEl(meshUrl(hash), '🔍 Letsmesh', title));
     if (mapHops) {
       const mb = el('button', {className: 'b s', textContent: t('Pokaż trasę na mapie'), style: 'margin-left:6px'});
-      mb.onclick = () => { state.msgRoute = {peer: m.peer, hops: mapHops, rev: !!rev}; showTab('map'); };
+      mb.onclick = () => { state.msgRoute = {peer: m.peer, peerName: peer, hops: mapHops, rev: !!rev}; showTab('map'); };
       s.append(mb);
     }
     node.append(s);
@@ -606,12 +606,12 @@ function addDmRoute(node, m) {
       const hops = x.route || [], names = nm(hops);
       const text = x.kind === 'direct' ? (hops.length ? t('Wysłana trasą: {route}', {route: [t('ja'), ...names, peer].join(' → ')}) : t('Wysłana bezpośrednio'))
         : (hops.length ? t('Powtórzyli ją: {list}', {list: names.join(', ')}) : t('Wysłana (flood)'));
-      line(text, x.hash8, t('Pakiet {hash} (rozpoznany po skrócie odbiorcy i czasie)', {hash: x.hash8}), x.kind === 'direct' ? hops.map(h => h.hash) : null, true);
+      line(text, x.hash8, t('Pakiet {hash} (rozpoznany po skrócie odbiorcy i czasie)', {hash: x.hash8}), x.kind === 'direct' ? hops : null, true);
     }
     if (i.ack && i.hash8) {
       const hops = i.route || [], names = nm(hops);
       line(hops.length ? t('Potwierdzenie wróciło trasą: {route}', {route: [peer, ...names, t('ja')].join(' → ')}) : t('Potwierdzenie wróciło trasą bezpośrednią (bez listy repeaterów)'),
-        i.hash8, t('Pakiet ACK {hash} (dopasowany po kodzie ACK)', {hash: i.hash8}), hops.map(h => h.hash), false);
+        i.hash8, t('Pakiet ACK {hash} (dopasowany po kodzie ACK)', {hash: i.hash8}), hops, false);
     }
     return;
   }
@@ -622,7 +622,7 @@ function addDmRoute(node, m) {
     return;
   }
   line(hops.length ? t('Trasa: {route}', {route: [peer, ...nm(hops), t('ja')].join(' → ')}) : t('bezpośrednio, bez repeaterów'),
-    i.hash8, t('Pakiet {hash} (hash policzony lokalnie)', {hash: i.hash8}), hops.map(h => h.hash), false);
+    i.hash8, t('Pakiet {hash} (hash policzony lokalnie)', {hash: i.hash8}), hops, false);
 }
 // limit tekstu jest w bajtach UTF-8: DM 158 (2 B rezerwy na próby 5+), kanał 160 minus "nazwa: "
 const byteLen = s => new TextEncoder().encode(s).length;
