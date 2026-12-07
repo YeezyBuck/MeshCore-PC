@@ -8,6 +8,7 @@ from aiohttp import web, WSMsgType
 from meshcore import MeshCore, EventType
 from remote import Remote, IS_REMOTE, PUBLIC_PATHS
 from i18n import tr, set_from_request
+import updater
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 from migrate import APP_VERSION, DEFAULT_CONFIG, NewerData, open_db, resolve_data_dir
@@ -699,6 +700,37 @@ def resolve_path(hexpath, size):
 
 
 # ---------------------------------------------------------------- API: stan i urzadzenia
+async def op_update_check(body):
+    """Porownuje pliki programu z repozytorium na GitHub (sumy plikow); niczego nie instaluje."""
+    try:
+        return await updater.check(BASE, APP_VERSION)
+    except updater.UpdateError as e:
+        raise ValueError(str(e))
+
+
+def _exit_for_update():
+    db.commit()
+    raise web.GracefulExit()
+
+
+async def op_update_apply(body):
+    """Pobiera sprawdzony commit, weryfikuje go i uruchamia instalator po zakonczeniu tego procesu. Nigdy zdalnie."""
+    if IS_REMOTE.get():
+        raise ValueError(tr("aktualizacja jest niedostępna przy dostępie zdalnym"))
+    try:
+        r = await updater.apply(BASE, DATA, str(body.get("sha", "")))
+    except updater.UpdateError as e:
+        raise ValueError(str(e))
+    loop = asyncio.get_running_loop()
+    loop.call_later(1.5, _exit_for_update)  # odpowiedz zdazy dojsc do strony
+    loop.call_later(25, lambda: os._exit(0))  # gdyby zamykanie sie zawiesilo (np. BLE), skrypt i tak czeka na koniec procesu
+    return r
+
+
+async def op_update_status(body):
+    return {"version": APP_VERSION, "result": updater.last_result(DATA), "can_apply": updater.can_apply(BASE)}
+
+
 async def op_state(body):
     return {"version": APP_VERSION, "devices": [d.info() for d in devices.values()], "rpt_name": CFG["rpt_name"],
             "bot_channel": CFG["bot_channel"], "bot_channel_auto": bot_channel_for(next(iter(devices.values()))) if devices else CFG["bot_channel"], "home": CFG["home"]}

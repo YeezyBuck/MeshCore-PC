@@ -107,7 +107,7 @@ async def main():
         for op in ("settings_set", "channel_set", "channel_add", "rpt_cmd", "contact_remove", "contacts_copy", "contact_readd", "node_forget"):
             st, j, _ = await post(s, op, {}, H("198.51.100.2", **cookie))
             rec(f"tryb bezpieczny: {op} zablokowane", st == 403, st)
-        for op in ("backup_restore", "backup_delete", "device_pair", "device_add", "device_remove", "remote_status",
+        for op in ("backup_restore", "backup_delete", "device_pair", "device_add", "device_remove", "update_apply", "remote_status",
                    "remote_start", "remote_stop", "remote_set_password", "remote_config", "remote_totp"):
             st, j, _ = await post(s, op, {}, H("198.51.100.2", **cookie))
             rec(f"zawsze zablokowane zdalnie: {op}", st == 403, st)

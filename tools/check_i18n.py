@@ -64,7 +64,7 @@ def collect():
                 if const == "TABS":
                     vals = vals[1::2]
                 keys += [v for v in vals if v not in SAME]
-    for name in ("server.py", "remote.py"):
+    for name in ("server.py", "remote.py", "updater.py"):
         tree = ast.parse(open(os.path.join(ROOT, name), encoding="utf-8").read())
         for n in ast.walk(tree):
             if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "tr" and n.args and isinstance(n.args[0], ast.Constant):

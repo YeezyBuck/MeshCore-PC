@@ -404,6 +404,16 @@ canvas{width:100%;height:170px;display:block}
 </section>
 
 <!-- DZIENNIK -->
+<section class="tab" id="t-upd">
+  <div class="card">
+    <h3>Aktualizacje programu</h3>
+    <div class="mute">Program porównuje swoje pliki z repozytorium na GitHub (sumy plików). Do GitHub trafia tylko zwykłe zapytanie o publiczne repozytorium, bez żadnych danych o Tobie ani o radiach. Instalacja robi kopię poprzedniej wersji, zachowuje dane i w razie błędu cofa zmiany.</div>
+    <div class="row" style="margin-top:10px"><b id="uver"></b></div>
+    <div class="row"><button class="b" id="ucheck">Sprawdź aktualizacje</button><span class="mute" id="uinfo"></span></div>
+    <div id="ures" style="margin-top:10px"></div>
+    <div id="ulast" style="margin-top:10px"></div>
+  </div>
+</section>
 <section class="tab" id="t-log">
   <div class="card">
     <h3>Dziennik odbioru <button class="b s" id="lref">Odśwież</button></h3>
@@ -427,8 +437,8 @@ canvas{width:100%;height:170px;display:block}
 const $ = s => document.querySelector(s);
 const state = {devices: [], sel: null, tab: 'msg', chan: 0, dm: null, chans: ['Public'], home: null, hops: [], cfg: null, contacts: []};
 const REMOTE_VIEW = location.protocol === 'https:';  // lokalnie jest http://127.0.0.1, przez tunel https
-const TABS = [['msg','Wiadomości'],['con','Kontakty'],['map','Mapa'],['dev','Urządzenia'],['rpt','Repeatery'],['net','Trasy i ping'],['test','Testy'],['log','Dziennik odbioru'],['rem','Dostęp zdalny']]
-  .filter(t => !(REMOTE_VIEW && t[0] === 'rem'));
+const TABS = [['msg','Wiadomości'],['con','Kontakty'],['map','Mapa'],['dev','Urządzenia'],['rpt','Repeatery'],['net','Trasy i ping'],['test','Testy'],['log','Dziennik odbioru'],['rem','Dostęp zdalny'],['upd','Aktualizacje']]
+  .filter(t => !(REMOTE_VIEW && (t[0] === 'rem' || t[0] === 'upd')));
 const STATES = {connected: 'połączone', connecting: 'łączenie', disconnected: 'rozłączone', error: 'błąd'};
 const stateName = s => STATES[s] ? t(STATES[s]) : s;
 const PTYPE = {1:'Companion',2:'Repeater',3:'Room',4:'Sensor'};
@@ -464,7 +474,7 @@ function renderNav() {
 function showTab(id) {
   state.tab = id; renderNav();
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 't-'+id));
-  const f = {msg: loadMsgs, con: loadContacts, map: () => MAP.open(), dev: loadDevTab, rpt: loadRptTab, net: loadNetTab, test: loadTestTab, log: loadLog, rem: loadRemote}[id];
+  const f = {msg: loadMsgs, con: loadContacts, map: () => MAP.open(), dev: loadDevTab, rpt: loadRptTab, net: loadNetTab, test: loadTestTab, log: loadLog, rem: loadRemote, upd: loadUpdTab}[id];
   if (f) f().catch(e => { if (state.devices.length) toast(e.message, true); });  // bez urządzeń nie ma czego zgłaszać
 }
 function renderDevs() {
@@ -1003,12 +1013,61 @@ function connectWS() {
     else if (m.type === 'test') showTestLog(m); };
   ws.onclose = () => setTimeout(connectWS, 3000);
 }
+// ---------- aktualizacje
+function renderUpdResult(r) {
+  const box = $('#ures'); box.innerHTML = '';
+  const when = r.latest ? r.latest.date.slice(0, 16).replace('T', ' ') : '';
+  if (r.status === 'current') { box.append(el('div', {className: 'st good', textContent: t('✓ Masz aktualną wersję: pliki programu zgadzają się z repozytorium (ostatnia zmiana: {when}).', {when})})); return; }
+  if (r.status === 'local_newer') { box.append(el('div', {className: 'st', textContent: t('Pliki programu różnią się od repozytorium, ale są nowsze niż jego ostatnia zmiana (lokalne zmiany lub wersja robocza). Aktualizacja nie jest proponowana.')})); return; }
+  const n = r.changed.length + r.missing.length;
+  box.append(el('div', {className: 'st', textContent: t('Dostępna aktualizacja: {n} plików różni się od repozytorium (ostatnia zmiana: {when}).', {n, when})}));
+  const ul = el('ul'); r.log.slice(0, 10).forEach(c => ul.append(el('li', {textContent: c.date + ' · ' + c.msg}))); box.append(el('div', {className: 'mute', textContent: t('Ostatnie zmiany w repozytorium:')}), ul);
+  const det = el('details'); det.append(el('summary', {textContent: t('Pliki do zmiany ({n})', {n})}), el('div', {className: 'mute', textContent: r.changed.concat(r.missing).join(', ')})); box.append(det);
+  if (r.can_apply) {
+    const b = el('button', {className: 'b', id: 'uinst', textContent: t('Zainstaluj aktualizację'), style: 'margin-top:10px'});
+    b.onclick = () => installUpdate(r, b); box.append(b);
+  } else box.append(el('div', {className: 'mute', style: 'margin-top:8px', textContent: r.git ? t('Ten folder to repozytorium git: zaktualizuj poleceniem git pull.') : t('Instalacja z programu działa tylko w Windows. Pobierz najnowszy ZIP z GitHub i uruchom instalator.')}));
+}
+async function checkUpdates() {
+  $('#uinfo').textContent = t('Sprawdzam…'); $('#ures').innerHTML = '';
+  try { renderUpdResult(await api('update_check')); $('#uinfo').textContent = ''; } catch (e) { $('#uinfo').textContent = ''; throw e; }
+}
+async function installUpdate(r, btn) {
+  if (!confirm(t('Zainstalować aktualizację? Program zamknie się na około 1–3 minuty, zainstaluje nową wersję (z kopią poprzedniej, dane zostają) i uruchomi się ponownie. Połączenia z radiami zostaną na ten czas zerwane.'))) return;
+  await act(btn, async () => {
+    await api('update_apply', {sha: r.latest.sha});
+    $('#ures').innerHTML = ''; $('#ures').append(el('div', {className: 'st', textContent: t('Instalacja trwa… ta strona odświeży się sama, gdy program wróci.')}));
+    let wasDown = false;
+    for (let i = 0; i < 150; i++) {
+      await new Promise(x => setTimeout(x, 4000));
+      try { const ok = (await fetch('/api/state', {method: 'POST', body: '{}', headers: {'Content-Type': 'application/json'}})).ok; if (ok && wasDown) { location.reload(); return; } } catch (e) { wasDown = true; }
+    }
+    throw new Error(t('Program nie wrócił w oczekiwanym czasie. Sprawdź plik update.log w folderze danych.'));
+  });
+}
+async function loadUpdTab() {
+  const s = await api('update_status');
+  $('#uver').textContent = t('Zainstalowana wersja: {v}', {v: s.version});
+  const box = $('#ulast'); box.innerHTML = '';
+  const r = s.result; if (!r) return;
+  box.append(el('div', {className: 'st ' + (r.ok ? 'good' : 'bad'), textContent: r.ok ? t('Ostatnia aktualizacja: zainstalowano commit {sha}.', {sha: String(r.sha).slice(0, 7)}) : t('Ostatnia aktualizacja nie powiodła się (kod {code}); instalator cofnął zmiany. Szczegóły w update.log.', {code: r.exit})}));
+  if (!r.ok && r.log_tail && r.log_tail.length) box.append(el('pre', {className: 'mute', textContent: r.log_tail.join('\n')}));
+}
+async function notifyUpdateResult() {  // po aktualizacji: raz pokaz wynik
+  try {
+    const s = await api('update_status'), r = s.result; if (!r || !r.at) return;
+    if (localStorage.getItem('mc_upd_seen') === String(r.at)) return;
+    localStorage.setItem('mc_upd_seen', String(r.at));
+    if (Date.now() / 1000 - r.at < 3600) toast(r.ok ? t('Program zaktualizowany do {sha}', {sha: String(r.sha).slice(0, 7)}) : t('Aktualizacja nie powiodła się, przywrócono poprzednią wersję (szczegóły w zakładce Aktualizacje)'), !r.ok);
+  } catch (e) {}
+}
 async function init() {
   await I18N.init($('#lang'));
   $('#theme').value = document.documentElement.dataset.theme || 'dark';
   $('#theme').onchange = e => { try { localStorage.setItem('mc_theme', e.target.value); } catch (x) {} document.documentElement.dataset.theme = e.target.value; MAP.redraw(); if (state.tab === 'rpt') loadCharts().catch(() => {}); };
   const s = await api('state'); state.devices = s.devices; state.sel = (s.devices[0] || {}).id; state.home = s.home;
   renderDevs(); renderNav(); connectWS();
+  if (!REMOTE_VIEW) notifyUpdateResult();
   const B = (id, fn) => { $(id).onclick = e => act(e.target, fn); };
   $('#msgtext').addEventListener('input', limitInput); $('#msgtext').addEventListener('compositionend', () => limitInput()); updateCounter();
   B('#msgsend', sendMsg); $('#msgtext').onkeydown = e => { if (e.key === 'Enter') act($('#msgsend'), sendMsg); };
@@ -1017,6 +1076,7 @@ async function init() {
     toast(t('W radiu: {n} z {max} · usunięto z pamięci programu: {pruned} · baza programu: {known}', {n: r.in_radio, max: r.max, pruned: r.pruned, known: r.known})); loadContacts(); });
   ['#cfilter', '#ctype', '#cfav', '#cchat', '#csrc'].forEach(i => $(i).oninput = () => loadContacts().catch(() => {}));
   B('#ccopy', async () => { const r = await api('contacts_copy', {from: state.sel, to: $('#ccopyto').value, only_fav: true}); toast(t('Skopiowano ulubionych: {n}', {n: r.copied})); });
+  B('#ucheck', checkUpdates);
   B('#scanbtn', scan); B('#hlinks', openLinks);
   B('#rstart', async () => { toast(t('Uruchamiam tunel (do 40 s)…')); await api('remote_start'); toast(t('Dostęp zdalny włączony')); loadRemote(); });
   B('#rstop', async () => { await api('remote_stop'); toast(t('Dostęp zdalny wyłączony')); loadRemote(); });

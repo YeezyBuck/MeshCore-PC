@@ -200,7 +200,7 @@ function Stop-Instances([string]$installDir, [string[]]$dataDirs) {
 }
 
 # ---------------------------------------------------------------- kopia poprzedniej wersji i cofanie przy bledzie
-$ProgFiles = @('server.py', 'remote.py', 'i18n.py', 'migrate.py', 'requirements.txt', 'VERSION', 'LICENSE', 'README.md', 'README.pl.md', 'SECURITY.md',
+$ProgFiles = @('server.py', 'remote.py', 'i18n.py', 'migrate.py', 'updater.py', 'requirements.txt', 'VERSION', 'LICENSE', 'README.md', 'README.pl.md', 'SECURITY.md',
                'THIRD_PARTY_NOTICES.md', 'start.bat', 'uninstall.bat', 'selftest.py', 'selftest_remote.py')
 $ProgDirs = @('web', 'tools', 'assets')
 $script:Rb = $null   # punkt cofania: Dir (kopia programu), Armed, DataBackup, FinalData, VenvOld, PipTouched
