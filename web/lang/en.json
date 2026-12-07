@@ -511,5 +511,6 @@
  "wysłano '{text}' na kanał #bot (miejsce {chan}): {result}; nasłuch do {s} s": "sent '{text}' on channel #bot (slot {chan}): {result}; listening for {s} s",
  "w radiu {name} nie ma kanału #bot; dodaj go w zakładce Urządzenia → Kanały": "the radio {name} has no #bot channel; add it in Devices → Channels",
  "Kanał testowy: #bot (miejsce {n})": "Test channel: #bot (slot {n})",
- "To radio nie ma kanału #bot: test się nie uruchomi. Dodaj go w zakładce Urządzenia → Kanały.": "This radio has no #bot channel: the test will not run. Add it in Devices → Channels."
+ "To radio nie ma kanału #bot: test się nie uruchomi. Dodaj go w zakładce Urządzenia → Kanały.": "This radio has no #bot channel: the test will not run. Add it in Devices → Channels.",
+ "Dotarła zapisaną trasą bezpośrednią (repeatery nie są znane: ścieżka zużywa się po drodze)": "It arrived over the saved direct route (the repeaters are not known: the path is used up on the way)"
 }

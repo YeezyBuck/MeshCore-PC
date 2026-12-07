@@ -617,6 +617,10 @@ function addDmRoute(node, m) {
   }
   if (!i.hash8) return;
   const hops = i.route || [];
+  if (i.direct) {  // trasa bezposrednia: sciezka zuzywa sie po drodze, wiec nie znamy repeaterow i nie ma czego rysowac
+    line(t('Dotarła zapisaną trasą bezpośrednią (repeatery nie są znane: ścieżka zużywa się po drodze)'), i.hash8, t('Pakiet {hash} (hash policzony lokalnie)', {hash: i.hash8}), null, false);
+    return;
+  }
   line(hops.length ? t('Trasa: {route}', {route: [peer, ...nm(hops), t('ja')].join(' → ')}) : t('bezpośrednio, bez repeaterów'),
     i.hash8, t('Pakiet {hash} (hash policzony lokalnie)', {hash: i.hash8}), hops.map(h => h.hash), false);
 }

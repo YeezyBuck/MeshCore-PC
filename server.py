@@ -524,13 +524,17 @@ class Device:
         (wolimy nic nie pokazac niz zgadywac)."""
         try:
             hops, snr, t = p.get("path_len"), p.get("SNR"), now()
-            if hops is None or not 0 <= int(hops) < 64:  # 255 itp. = trasa nieznana
+            direct = hops is not None and int(hops) == 255  # 255: wiadomosc dotarla zapisana trasa bezposrednia (sciezka zuzyta po drodze)
+            if hops is None or not (direct or 0 <= int(hops) < 64):
                 return None
             cands = []
             for e in self.rx_recent:
                 if t - e["ts"] > 120 or e.get("ptype") is None or int(e["ptype"]) != 2 or not e.get("hash8"):
                     continue
-                if len(split_path(e["path"], e["psize"])) != int(hops):
+                if direct:
+                    if str(e.get("route") or "").upper() not in ("DIRECT", "TC_DIRECT"):
+                        continue
+                elif len(split_path(e["path"], e["psize"])) != int(hops):
                     continue
                 if snr is not None and e.get("snr") is not None and abs(float(e["snr"]) - float(snr)) > 0.5:
                     continue
@@ -538,6 +542,8 @@ class Device:
             if len({e["hash8"] for e in cands}) != 1:
                 return None
             first = min(cands, key=lambda e: e["ts"])  # ta sama wiadomosc moze dojsc kilkoma trasami; radio oddaje pierwsza kopie
+            if direct:  # po drodze sciezka jest zuzywana, wiec repeaterow nie znamy; hash pakietu i link zostaja
+                return {"hash8": first["hash8"], "direct": True, "route": []}
             nm = lambda h: (resolve_hash(h) or ["?"])[0]
             return {"hash8": first["hash8"],
                     "route": [{"hash": h, "name": nm(h)} for h in split_path(first["path"], first["psize"])]}
@@ -556,8 +562,20 @@ class Device:
                 name = c.get("adv_name", pre)
         except Exception:
             pass
-        await store_message(self.id, "dm", None, pre, name, str(p.get("text", "")),
-                            p.get("path_len"), p.get("SNR"), "in", p.get("sender_timestamp"), info=self.dm_packet_info(p))
+        msg = await store_message(self.id, "dm", None, pre, name, str(p.get("text", "")),
+                                  p.get("path_len"), p.get("SNR"), "in", p.get("sender_timestamp"), info=self.dm_packet_info(p))
+        if msg and not msg.get("info"):  # wpis w dzienniku odbioru moze dojsc chwile po wiadomosci: ponawiamy dopasowanie
+            asyncio.create_task(self.late_dm_info(msg["id"], p))
+
+    async def late_dm_info(self, mid, p, tries=8, pause=1.0):
+        for _ in range(tries):
+            await asyncio.sleep(pause)
+            info = self.dm_packet_info(p)
+            if info:
+                db.execute("update messages set info=? where id=? and info is null", (json.dumps(info, ensure_ascii=False), mid))
+                db.commit()
+                await broadcast({"type": "msg_info", "id": mid, "info": info})
+                return
 
     async def on_adv(self, ev):
         p = ev.payload or {}
