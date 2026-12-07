@@ -4,6 +4,7 @@ Uruchomienie: start.bat  ->  http://127.0.0.1:8765
 Wszystkie dane (historia, ustawienia, kopie) zostaja w folderze data/. Nic nie wychodzi poza komputer.
 """
 import asyncio, hashlib, json, math, os, re, sqlite3, sys, time, traceback
+import aiohttp
 from aiohttp import web, WSMsgType
 from meshcore import MeshCore, EventType
 from remote import Remote, IS_REMOTE, PUBLIC_PATHS
@@ -98,9 +99,61 @@ def node_upsert(key, name=None, typ=None, lat=None, lon=None, adv_ts=None, flags
                         flags if flags is not None else o_flags, key))
         else:
             db.execute("update nodes set last_seen=? where key=?", (t, key))
+    if pos and air:  # pozycja z anonsu z poprawnym podpisem zastepuje dane pobrane z zewnatrz
+        db.execute("update nodes set pos_src=null where key=?", (key,))
     if t - _last_commit[0] > 5:
         db.commit()
         _last_commit[0] = t
+
+
+LITESCOPE_API = "https://litescope.riko.dev/api/nodes/"
+LITESCOPE_ROLES = {"companion": 1, "chat": 1, "repeater": 2, "room": 3, "room_server": 3, "sensor": 4}
+_last_lookup = [0.0]
+
+
+async def litescope_lookup(key):
+    """Publiczne dane wezla z Litescope (nazwa, rola, pozycja) po kluczu publicznym; None, gdy nie znaleziono.
+    To dane z zewnatrz i bez naszej kontroli podpisu, wiec pozycje oznaczamy w bazie jako pochodzaca z Litescope."""
+    key = str(key).lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", key):
+        raise ValueError(tr("niepoprawny klucz publiczny"))
+    wait = 0.6 - (time.time() - _last_lookup[0])  # grzeczne tempo wobec cudzego serwera
+    if wait > 0:
+        await asyncio.sleep(wait)
+    _last_lookup[0] = time.time()
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15), headers={"User-Agent": "MeshCore-PC-node-lookup"}) as s:
+            async with s.get(LITESCOPE_API + key) as r:
+                if r.status == 404:
+                    return None
+                if r.status != 200:
+                    raise ValueError(tr("Litescope odpowiedział błędem {code}", code=r.status))
+                j = await r.json(content_type=None)
+    except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+        raise ValueError(tr("brak połączenia z Litescope: {why}", why=e or type(e).__name__))
+    if not isinstance(j, dict) or str(j.get("pubKey", "")).lower() != key:
+        return None
+    lat, lon = j.get("lat"), j.get("lon")
+    return {"key": key, "name": re.sub(r"[\x00-\x1f\x7f]", "", str(j.get("name") or "")).strip()[:40] or None,
+            "type": LITESCOPE_ROLES.get(str(j.get("role") or "").lower()), "lat": lat if valid_pos(lat, lon) else None,
+            "lon": lon if valid_pos(lat, lon) else None, "has_position": bool(valid_pos(lat, lon)), "last_seen": j.get("lastSeen")}
+
+
+def apply_lookup(info):
+    """Wpisuje do bazy wezlow to, czego tam brakuje (nazwa, typ, pozycja); niczego, co juz znamy z anonsow, nie nadpisuje."""
+    key = info["key"]
+    row = db.execute("select name,type,lat,lon from nodes where key=?", (key,)).fetchone()
+    if row is None:
+        db.execute("insert into nodes(key,name,type,lat,lon,first_seen,last_seen,adv_ts,flags,heard,pos_src) values(?,?,?,?,?,?,?,0,0,0,?)",
+                   (key, info.get("name") or "", info.get("type"), info.get("lat"), info.get("lon"), now(), now(), "litescope" if info["has_position"] else None))
+        db.commit()
+        return bool(info["has_position"])
+    o_name, o_type, o_lat, o_lon = row
+    set_pos = info["has_position"] and not valid_pos(o_lat, o_lon)
+    db.execute("update nodes set name=?, type=?, lat=?, lon=?, pos_src=case when ? then 'litescope' else pos_src end where key=?",
+               (o_name or info.get("name") or "", o_type if o_type else info.get("type"), info["lat"] if set_pos else o_lat, info["lon"] if set_pos else o_lon, 1 if set_pos else 0, key))
+    db.commit()
+    return set_pos
 
 
 def channel_upsert(secret, name):
@@ -956,7 +1009,7 @@ async def op_radio_history(body):
 
 async def op_state(body):
     return {"version": APP_VERSION, "devices": [d.info() for d in devices.values()], "rpt_name": CFG["rpt_name"],
-            "bot_channel": CFG["bot_channel"], "bot_channel_auto": next((i for i in (bot_index(dv) for dv in devices.values()) if i is not None), CFG["bot_channel"]), "home": CFG["home"]}
+            "auto_position_lookup": CFG.get("auto_position_lookup", True), "bot_channel": CFG["bot_channel"], "bot_channel_auto": next((i for i in (bot_index(dv) for dv in devices.values()) if i is not None), CFG["bot_channel"]), "home": CFG["home"]}
 
 
 async def op_devices_scan(body):
@@ -1286,6 +1339,17 @@ def parse_contact_text(text):
     t = (text or "").strip().strip('"').strip()
     if not t:
         raise ValueError(tr("pusty tekst"))
+    if re.match(r"https?://", t, re.I):  # link z analizatora: z niego bierzemy tylko klucz publiczny, reszte program zna z anonsow
+        u = urlparse(t)
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        pk = (q.get("public_key") or q.get("key") or "").lower()
+        if not re.fullmatch(r"[0-9a-f]{64}", pk):
+            m = re.search(r"(?<![0-9a-fA-F])([0-9a-fA-F]{64})(?![0-9a-fA-F])", u.path)
+            pk = m.group(1).lower() if m else ""
+        if not pk:
+            raise ValueError(tr("nie rozpoznano linku kontaktu (brak public_key)"))
+        path = u.path.lower()
+        return None, {"public_key": pk, "adv_name": None, "type": 2 if "repeater" in path else 3 if "room" in path else 4 if "sensor" in path else None}
     if t.lower().startswith("meshcore://"):
         rest = t[len("meshcore://"):]
         if re.fullmatch(r"[0-9a-fA-F]+", rest):
@@ -1295,8 +1359,8 @@ def parse_contact_text(text):
         pk = (q.get("public_key") or q.get("key") or "").lower()
         if len(pk) != 64:
             raise ValueError(tr("nie rozpoznano linku kontaktu (brak public_key)"))
-        return None, {"public_key": pk, "adv_name": unquote(q.get("name", pk[:8])),
-                      "type": int(q.get("type", 1))}
+        name = unquote(q.get("name", "")) or None
+        return None, {"public_key": pk, "adv_name": name, "type": int(q["type"]) if q.get("type") else None}
     if re.fullmatch(r"[0-9a-fA-F]+", t) and len(t) % 2 == 0:
         return bytes.fromhex(t), None
     raise ValueError(tr("to nie wygląda na link meshcore:// ani kartę kontaktu (hex)"))
@@ -1305,13 +1369,29 @@ def parse_contact_text(text):
 async def op_contact_import(body):
     d = dev_of(body)
     card, ct = parse_contact_text(body["text"])
+    info = {}
+    if ct is not None:  # sam klucz z linku: nazwe, typ, pozycje i czas anonsu bierzemy z bazy wezlow (z anonsow z poprawnym podpisem)
+        row = db.execute("select name,type,lat,lon,adv_ts from nodes where key=?", (ct["public_key"],)).fetchone()
+        has_pos = bool(row and valid_pos(row[2], row[3]))
+        if body.get("lookup") and not has_pos:  # brak pozycji w bazie: na zadanie pytamy Litescope (wysyla klucz publiczny wezla)
+            try:
+                found = await litescope_lookup(ct["public_key"])
+            except ValueError:
+                found = None
+            if found:
+                apply_lookup(found)
+                row = db.execute("select name,type,lat,lon,adv_ts from nodes where key=?", (ct["public_key"],)).fetchone()
+                has_pos = bool(row and valid_pos(row[2], row[3]))
+        ct.update({"adv_name": ct.get("adv_name") or (row[0] if row and row[0] else ct["public_key"][:8]),
+                   "type": ct.get("type") or (row[1] if row and row[1] else 1),
+                   "adv_lat": float(row[2]) if has_pos else 0.0, "adv_lon": float(row[3]) if has_pos else 0.0,
+                   "last_advert": int(row[4]) if row and row[4] else int(time.time())})
+        info = {"name": ct["adv_name"], "has_position": has_pos, "from_db": bool(row), "looked_up": bool(body.get("lookup")) and bool(row)}
     async with d.lock:
         if card is not None:
             r = await d.mc.commands.import_contact(card)
         else:
-            ct.update({"flags": 0, "out_path_len": -1, "out_path": "", "out_path_hash_mode": 0,
-                       "last_advert": int(time.time()),
-                       "adv_lat": 0.0, "adv_lon": 0.0, "lastmod": int(time.time())})
+            ct.update({"flags": 0, "out_path_len": -1, "out_path": "", "out_path_hash_mode": 0, "lastmod": int(time.time())})
             r = await d.mc.commands.add_contact(ct)
         ok = ok_event(r)
         if ok:
@@ -1319,7 +1399,7 @@ async def op_contact_import(body):
     if not ok:
         raise ValueError(tr("urządzenie odrzuciło kontakt: {why} (lista pełna albo niepoprawna karta?)", why=r.type))
     await sync_contacts(d)  # pelny odczyt tabeli, nie przyrostowy
-    return {"ok": True, "contacts": len(d.mc.contacts)}
+    return {"ok": True, "contacts": len(d.mc.contacts), **info}
 
 
 async def read_profile(d):
@@ -1383,20 +1463,135 @@ async def op_nodes(body):
     """Wszystkie wezly znane programowi, z oznaczeniem, czy sa teraz w tabeli radia wybranego urzadzenia."""
     d = dev_of(body)
     h, radio, out = d.home(), d.mc.contacts, []
-    for k, name, typ, lat, lon, ls, ts, flags, heard in db.execute("select key,name,type,lat,lon,last_seen,adv_ts,flags,heard from nodes"):
+    for k, name, typ, lat, lon, ls, ts, flags, heard, pos_src in db.execute("select key,name,type,lat,lon,last_seen,adv_ts,flags,heard,pos_src from nodes"):
         c = radio.get(k)
         if c:
             name, typ, flags = c.get("adv_name") or name, c.get("type", typ), c.get("flags", flags)
             if valid_pos(c.get("adv_lat"), c.get("adv_lon")):
-                lat, lon = c["adv_lat"], c["adv_lon"]
+                lat, lon, pos_src = c["adv_lat"], c["adv_lon"], None  # radio ma pozycje z anonsu
             ts = c.get("last_advert") or ts
         dist = az = None
         if h and valid_pos(lat, lon):
             dist, az = hav(h["lat"], h["lon"], lat, lon)
         out.append({"key": k, "name": name, "type": typ, "fav": bool((flags or 0) & 1), "last_advert": ts or None, "last_seen": ls,
                     "lat": lat or 0, "lon": lon or 0, "path": c.get("out_path_len") if c else None, "dist": dist, "az": az,
-                    "in_radio": c is not None, "heard": heard})
+                    "in_radio": c is not None, "heard": heard, "pos_src": pos_src})
     return {"nodes": out, "in_radio": len(radio), "max": d.max_contacts, "last_sync": d.last_sync, "adverts": ADV_STATS}
+
+
+POS_CYCLE_S = 600
+POS_RETRY_S = 86400
+_lookup_tried = {}  # klucz -> kiedy ostatnio pytalismy (takze gdy Litescope nie zna wezla)
+
+
+async def fill_positions(limit=10, only=None, force=False):
+    """Kontaktom w radiu bez pozycji szuka pozycji: najpierw w bazie wezlow (z anonsow), potem w Litescope, i dopisuje ja do radia.
+    Ulubionych nie zapisujemy do radia z komputera (zapis flagi ulubionego potrafil wywolac awarie firmware), zostaja w bazie programu."""
+    res = {"looked_up": 0, "found": 0, "written": 0, "fav_skipped": 0, "names": [], "missing": 0}
+    devs = [d for d in devices.values() if d.mc is not None and d.connected() and d.status == "connected"]
+    t = now()
+    lookups, writes, seen = [], [], set()
+    for d in devs:
+        for k, c in list(d.mc.contacts.items()):
+            if only is not None and k not in only:
+                continue
+            if valid_pos(c.get("adv_lat"), c.get("adv_lon")):
+                continue
+            res["missing"] += 1
+            row = db.execute("select lat,lon from nodes where key=?", (k,)).fetchone()
+            if row and valid_pos(row[0], row[1]):
+                writes.append((d, k))  # baza zna pozycje, a radio nie
+            elif k not in seen and (force or t - _lookup_tried.get(k, 0) > POS_RETRY_S):
+                seen.add(k)
+                lookups.append(k)
+    for k in lookups[:limit]:
+        _lookup_tried[k] = now()
+        try:
+            info = await litescope_lookup(k)
+        except ValueError:
+            break  # blad sieci albo serwera: nie meczymy go dalej, nastepny cykl sprobuje ponownie
+        res["looked_up"] += 1
+        if info and apply_lookup(info):
+            res["found"] += 1
+            writes.extend((d, k) for d in devs if k in d.mc.contacts)
+    done = set()
+    for d, k in writes:
+        if (d.id, k) in done or res["written"] >= 8 + (30 if force else 0):
+            continue
+        done.add((d.id, k))
+        c, row = d.mc.contacts.get(k), db.execute("select lat,lon from nodes where key=?", (k,)).fetchone()
+        if not c or not row or not valid_pos(row[0], row[1]) or valid_pos(c.get("adv_lat"), c.get("adv_lon")):
+            continue
+        if (c.get("flags") or 0) & 1:
+            res["fav_skipped"] += 1
+            continue
+        new = dict(c)
+        new.update({"adv_lat": float(row[0]), "adv_lon": float(row[1]), "lastmod": int(time.time())})
+        try:
+            async with d.lock:
+                r = await d.mc.commands.add_contact(new)
+        except Exception:
+            continue
+        if ok_event(r):
+            d.mc._contacts[k] = new
+            res["written"] += 1
+            res["names"].append(c.get("adv_name") or k[:8])
+            await asyncio.sleep(1.2)
+    db.commit()
+    if res["found"] or res["written"]:
+        if res["written"] and devs:
+            await broadcast({"type": "radio_event", "event": radio_event(devs[0].id, "positions_filled", {"names": res["names"][:8], "count": res["written"]})})
+        await broadcast({"type": "positions_filled", "found": res["found"], "written": res["written"]})
+    return res
+
+
+async def position_filler():
+    await asyncio.sleep(90)  # po starcie radia maja chwile na odczyt kontaktow
+    while True:
+        try:
+            if CFG.get("auto_position_lookup", True):
+                await fill_positions()
+        except Exception:
+            traceback.print_exc()
+        await asyncio.sleep(POS_CYCLE_S)
+
+
+async def op_positions_fill(body):
+    """Uzupelnia teraz brakujace pozycje kontaktow (Litescope + zapis do radia); keys = tylko wskazane kontakty."""
+    if IS_REMOTE.get():
+        raise ValueError(tr("pobieranie danych z zewnątrz jest niedostępne przy dostępie zdalnym"))
+    keys = {str(k).lower() for k in (body.get("keys") or [])}
+    return await fill_positions(limit=40, only=keys or None, force=True)
+
+
+async def op_lookup_setting(body):
+    if IS_REMOTE.get():
+        raise ValueError(tr("zmiana ustawień jest niedostępna przy dostępie zdalnym"))
+    CFG["auto_position_lookup"] = bool(body.get("enabled"))
+    save_config()
+    return {"enabled": CFG["auto_position_lookup"]}
+
+
+async def op_node_lookup(body):
+    """Pobiera z Litescope brakujace dane wezlow (pozycja, nazwa, typ) i wpisuje je do bazy; tylko na zadanie, do 40 kluczy naraz."""
+    if IS_REMOTE.get():
+        raise ValueError(tr("pobieranie danych z zewnątrz jest niedostępne przy dostępie zdalnym"))
+    keys = [str(k).lower() for k in (body.get("keys") or [body.get("key")]) if k][:40]
+    out = []
+    for k in keys:
+        try:
+            info = await litescope_lookup(k)
+        except ValueError as e:
+            out.append({"key": k, "error": str(e)})
+            if "Litescope" in str(e):  # blad serwera lub sieci: nie meczymy go kolejnymi zapytaniami
+                break
+            continue
+        if info is None:
+            out.append({"key": k, "found": False})
+            continue
+        got = apply_lookup(info)
+        out.append({"key": k, "found": True, "name": info.get("name"), "has_position": info["has_position"], "position_added": got})
+    return {"results": out, "added": sum(1 for r in out if r.get("position_added"))}
 
 
 async def op_node_forget(body):
@@ -1421,7 +1616,12 @@ async def op_contact_readd(body):
              "last_advert": int(row[4] or time.time()), "flags": int(row[5] or 0)}
     else:
         raise ValueError(tr("nie ma takiego kontaktu"))
-    c.update({"out_path_len": -1, "out_path": "", "out_path_hash_mode": 0, "lastmod": int(time.time())})
+    if row and not valid_pos(c.get("adv_lat"), c.get("adv_lon")) and valid_pos(row[2], row[3]):
+        c["adv_lat"], c["adv_lon"] = float(row[2]), float(row[3])  # radio nie ma pozycji, a baza ma (np. z anonsu albo Litescope)
+    if body.get("keep_path") and key in d.mc.contacts:
+        c["lastmod"] = int(time.time())
+    else:
+        c.update({"out_path_len": -1, "out_path": "", "out_path_hash_mode": 0, "lastmod": int(time.time())})
     c.setdefault("flags", 0)
     victim = None
     if key not in d.mc.contacts and len(d.mc.contacts) >= d.max_contacts:  # pelna tabela: trzeba zwolnic miejsce
@@ -2444,6 +2644,7 @@ async def on_startup(app):
     for cfg in CFG["devices"]:
         add_device_obj(cfg)
     app["sampler"] = asyncio.create_task(sampler())
+    app["position_filler"] = asyncio.create_task(position_filler())
 
 
 async def on_cleanup(app):

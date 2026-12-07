@@ -217,6 +217,8 @@ OPS = {
         {"id": 2, "ts": NOW - 3602, "device": "b", "kind": "restarted", "data": {"previous": 93000, "uptime": 40}},
         {"id": 1, "ts": NOW - 7200, "device": "a", "kind": "radio_deleted", "data": {"name": "Far-Peak-RPT", "key": "112233445566"}}],
     "radio_history": lambda b: [],
+    "positions_fill": lambda b: {"looked_up": 4, "found": 3, "written": 2, "fav_skipped": 1, "names": ["Old-Mill-RPT", "Quarry-RPT"], "missing": 5},
+    "lookup_setting": lambda b: {"enabled": bool(b.get("enabled"))},
     "update_status": lambda b: {"version": "1.0.0", "can_apply": True, "result": {"ok": True, "sha": "7c1e9b2a4d05f83e6a1b", "exit": 0, "at": int(NOW) - 86400, "log_tail": []}},
     "update_check": lambda b: {"status": "available", "version": "1.0.0", "changed": ["server.py", "web/index.html", "web/map.js"], "missing": ["updater.py"], "same": 22,
                                "latest": {"sha": "9f3a1c7e5b2d4a60c8e1", "date": "2026-12-07T10:15:00Z", "message": "Demo: nowa funkcja"},
