@@ -512,5 +512,8 @@
  "w radiu {name} nie ma kanału #bot; dodaj go w zakładce Urządzenia → Kanały": "the radio {name} has no #bot channel; add it in Devices → Channels",
  "Kanał testowy: #bot (miejsce {n})": "Test channel: #bot (slot {n})",
  "To radio nie ma kanału #bot: test się nie uruchomi. Dodaj go w zakładce Urządzenia → Kanały.": "This radio has no #bot channel: the test will not run. Add it in Devices → Channels.",
- "Dotarła zapisaną trasą bezpośrednią (repeatery nie są znane: ścieżka zużywa się po drodze)": "It arrived over the saved direct route (the repeaters are not known: the path is used up on the way)"
+ "Dotarła zapisaną trasą bezpośrednią (repeatery nie są znane: ścieżka zużywa się po drodze)": "It arrived over the saved direct route (the repeaters are not known: the path is used up on the way)",
+ "moje radio (brak pozycji)": "my radio (no position)",
+ "Nie da się narysować trasy: znam za mało pozycji. Brakuje: {list}. Węzły bez współrzędnych lub jeszcze nieznane w bazie nie mają punktu na mapie (baza uzupełnia się z odbieranych anonsów).": "The route cannot be drawn: too few known positions. Missing: {list}. Nodes without coordinates, or not yet known in the database, have no point on the map (the database fills up from received adverts).",
+ "Narysowano część trasy; nie znam pozycji: {list}": "Part of the route was drawn; unknown positions: {list}"
 }

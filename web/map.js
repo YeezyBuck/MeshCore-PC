@@ -290,11 +290,14 @@ const MAP = (() => {
     const pts = [], missing = [], me = own();
     const from = items.find(i => i.key.startsWith(mr.peer));
     const peerPt = from ? {lat: from.lat, lon: from.lon, name: from.name} : null;
-    if (!from) missing.push(mr.peer.slice(0, 6));
+    if (!from) missing.push(mr.peerName || mr.peer.slice(0, 6));
+    if (!me) missing.push(t('moje radio (brak pozycji)'));
     if (mr.rev) { if (me) pts.push(me); } else if (peerPt) pts.push(peerPt);  // wyslana: ja → repeatery → odbiorca, przychodzaca: nadawca → repeatery → ja
-    mr.hops.forEach(h => { const c = byHash(h, pts[pts.length - 1]); c ? pts.push({lat: c.lat, lon: c.lon, name: c.name}) : missing.push(h); });
+    mr.hops.forEach(h => { const c = byHash(h.hash, pts[pts.length - 1]); c ? pts.push({lat: c.lat, lon: c.lon, name: c.name}) : missing.push(h.name && h.name !== '?' ? h.name : h.hash); });
     if (mr.rev) { if (peerPt) pts.push(peerPt); } else if (me) pts.push(me);
     setRoute(pts, missing);
+    if (pts.length < 2) toast(t('Nie da się narysować trasy: znam za mało pozycji. Brakuje: {list}. Węzły bez współrzędnych lub jeszcze nieznane w bazie nie mają punktu na mapie (baza uzupełnia się z odbieranych anonsów).', {list: missing.join(', ')}), true);
+    else if (missing.length) toast(t('Narysowano część trasy; nie znam pozycji: {list}', {list: missing.join(', ')}));
   }
   return {open, redraw, resize};
 })();
