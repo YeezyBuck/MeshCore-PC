@@ -138,9 +138,10 @@ canvas{width:100%;height:170px;display:block}
   <div class="card">
     <h3>Dodaj kontakt i udostępnij (urządzenie: <span id="cvia" class="mute"></span>)</h3>
     <div class="row">
-      <textarea id="cimp" class="wide" rows="2" placeholder="Wklej link meshcore://… lub kartę kontaktu (hex)"></textarea>
+      <textarea id="cimp" class="wide" rows="2" placeholder="Wklej link meshcore://…, link z analizatora (z kluczem public_key) lub kartę kontaktu (hex)"></textarea>
       <button class="b" id="cimpbtn">Dodaj kontakt</button>
     </div>
+    <div class="row"><label title="Jeśli program nie zna pozycji tego węzła z anonsów, pyta Litescope o jego publiczne dane (wysyła klucz publiczny)"><input type="checkbox" id="cimplookup" checked> jeśli brakuje pozycji, pobierz ją z Litescope</label></div>
     <div class="row">
       <label class="b" style="cursor:pointer">Odczytaj QR z obrazu<input type="file" id="cqrfile" accept="image/*" hidden></label>
       <button class="b" id="cqrcam">Skanuj QR aparatem</button>
@@ -161,6 +162,12 @@ canvas{width:100%;height:170px;display:block}
       <span class="mute" id="ccount"></span>
     </div>
     <div class="mute" id="csummary"></div>
+    <div class="row">
+      <label title="Gdy kontaktowi w radiu brakuje pozycji, program szuka jej w bazie węzłów, a potem na litescope.riko.dev, i dopisuje do radia (ulubione zostają tylko w programie)"><input type="checkbox" id="cauto"> uzupełniaj brakujące pozycje automatycznie (Litescope)</label>
+      <button class="b s" id="cfill" title="Pyta Litescope o kontakty bez pozycji i dopisuje znalezione do radia">Uzupełnij pozycje teraz</button>
+      <span class="mute" id="cfillinfo"></span>
+    </div>
+    <div class="mute">Wysyłany jest tylko publiczny klucz węzła, który nie ma pozycji. Nic więcej o Tobie ani o radiach nie trafia do Litescope.</div>
     <div class="row">
       <span class="mute">Kopiuj ulubione do:</span><select id="ccopyto"></select>
       <button class="b" id="ccopy">Kopiuj</button>
@@ -702,7 +709,7 @@ async function loadContacts() {
   const rows = list.filter(c => (!q || (c.name||'').toLowerCase().includes(q)) && (!ty || String(c.type) === ty) && (!fav || c.fav) && (!chat || peers.some(p => c.key.startsWith(p)))
     && (!src || (src === 'radio') === c.in_radio)).sort((a, b) => (b.fav - a.fav) || ((b.last_advert||b.last_seen||0) - (a.last_advert||a.last_seen||0)));
   $('#ccount').textContent = t('{n} z {total}', {n: rows.length, total: list.length});
-  $('#csummary').textContent = t('W radiu: {n} z {max} · baza programu: {known} · tylko u nas: {only}', {n: res.in_radio, max: res.max, known: list.length, only: list.filter(c => !c.in_radio).length});
+  $('#csummary').textContent = t('W radiu: {n} z {max} · baza programu: {known} · tylko u nas: {only}', {n: res.in_radio, max: res.max, known: list.length, only: list.filter(c => !c.in_radio).length}) + ' · ' + t('bez pozycji: {n}', {n: list.filter(c => c.in_radio && !(c.lat || c.lon)).length});
   const tb = $('#ctab'); tb.innerHTML = '';
   rows.forEach(c => {
     const star = el('span', {textContent: c.fav ? '★' : '☆', style: 'font-size:16px' + (c.in_radio ? ';cursor:pointer' : ';opacity:.5')});
@@ -724,8 +731,12 @@ async function loadContacts() {
     rad.title = t('Rozgłasza ten kontakt do sąsiadów (zero-hop)');
     rad.onclick = () => act(rad, async () => { await api('contact_share_radio', {device: d.id, key: c.key}); toast(t('Kontakt {name} wysłany radiem', {name: c.name}) + ' ' + new Date().toLocaleTimeString(I18N.locale())); });
     const name = el('td', {textContent: c.name}); if (!c.in_radio) name.append(' ', el('span', {className: 'mute', textContent: t('(tylko u nas)')}));
+    if (c.pos_src) name.append(' ', el('span', {className: 'mute', textContent: t('(pozycja z Litescope)'), title: t('Pozycja pobrana z zewnątrz, bez sprawdzenia podpisu; zastąpi ją pierwszy anons tego węzła')}));
+    const getpos = el('button', {className: 'b s', textContent: t('Pobierz pozycję'), title: t('Pyta Litescope o ten węzeł i dopisuje pozycję do radia')});
+    getpos.onclick = () => act(getpos, async () => { const r = await api('positions_fill', {keys: [c.key]}); toast(r.found || r.written ? t('Pozycja uzupełniona') : t('Litescope nie zna pozycji tego węzła'), !(r.found || r.written)); loadContacts(); });
+    const nopos = !(c.lat || c.lon);
     const lastA = c.last_advert || c.last_seen;
-    const acts = c.in_radio ? [dm, net, onmap, qr, rad, linkEl(liteUrl(c.key), 'Litescope'), del] : [back, onmap, linkEl(liteUrl(c.key), 'Litescope'), forget];
+    const acts = (c.in_radio ? [dm, net, onmap, qr, rad, linkEl(liteUrl(c.key), 'Litescope'), del] : [back, onmap, linkEl(liteUrl(c.key), 'Litescope'), forget]).concat(nopos ? [getpos] : []);
     const cell = el('td'); acts.forEach((x, k) => { if (k) cell.append(' '); cell.append(x); });
     tb.append(el('tr', {}, el('td', {}, star), name, el('td', {textContent: typeName(c.type)}),
       el('td', {textContent: lastA ? fmtT(lastA) : '-'}), el('td', {textContent: c.dist != null ? c.dist.toFixed(1) + ' km / ' + Math.round(c.az) + '°' : '-'}),
@@ -755,7 +766,8 @@ async function decodeQr(source) {
   if (!r.length) throw new Error(t('Nie znaleziono kodu QR')); return r[0].rawValue;
 }
 async function importText(text) {
-  const r = await api('contact_import', {device: curDev().id, text}); toast(t('Kontakt dodany (kontaktów: {n})', {n: r.contacts})); $('#cimp').value = ''; loadContacts();
+  let lk = true; try { lk = localStorage.getItem('mc_implookup') !== '0'; } catch (e) {}
+  const r = await api('contact_import', {device: curDev().id, text, lookup: $('#cimplookup') ? $('#cimplookup').checked : lk}); toast(t('Kontakt dodany (kontaktów: {n})', {n: r.contacts}) + (r.name ? ' · ' + r.name + ': ' + (r.has_position ? t('z pozycją z bazy węzłów') : t('bez pozycji: program nie słyszał jeszcze jego anonsu, pozycja pojawi się po następnym anonsie węzła')) : ''), r.name && !r.has_position); $('#cimp').value = ''; loadContacts();
 }
 async function scanCamera() {
   const v = el('video', {autoplay: true, playsInline: true, muted: true}); const st = el('div', {className: 'mute', textContent: t('Skieruj aparat na kod QR…')});
@@ -821,6 +833,7 @@ function ccEventText(e) {
   if (e.kind === 'reset_suspected') return t('Wygląda na reset pamięci radia: naraz zmieniły się ustawienia ({fields}), zniknęło kanałów: {ch} i kontaktów: {co}', {fields: (d.fields || []).join(', '), ch: d.channels, co: d.contacts});
   if (e.kind === 'channels_gone') return t('Z radia zniknęły kanały: {names} ({before} → {total})', {names: (d.names || []).join(', '), before: d.before, total: d.total});
   if (e.kind === 'restarted') return t('Radio uruchomiło się ponownie (czas pracy {prev} → {now})', {prev: fmtUptime(d.previous), now: fmtUptime(d.uptime)});
+  if (e.kind === 'positions_filled') return t('Dopisano do radia pozycje kontaktów ({n}): {names}', {n: d.count, names: (d.names || []).join(', ')});
   if (e.kind === 'restored') return d.verified === false ? t('Przywrócono kontakt {name}, ale radio go nie zwraca (nie zapisało)', {name: d.name}) : t('Przywrócono kontakt {name} do radia', {name: d.name});
   return e.kind;
 }
@@ -1094,6 +1107,7 @@ function connectWS() {
     else if (m.type === 'msg_status') { const n = document.getElementById('m' + m.id);
       if (n) { const mm = {id: m.id, kind: state.dm === null ? 'chan' : 'dm', status: m.status, info: m.info, peer: state.dm, peer_name: state.dmName, direction: 'out'}; applyStatus(n, mm); if (mm.kind === 'dm' && (m.status === 'ack' || m.status === 'noack')) addDmRoute(n, mm); } }
     else if (m.type === 'radio_event') { if (state.tab === 'dev') ccLoadEvents().catch(() => {}); if (['contacts_gone', 'channels_gone', 'restarted', 'reset_suspected'].includes(m.event.kind)) toast(ccEventText(m.event), true); }
+    else if (m.type === 'positions_filled') { toast(t('Uzupełniono pozycje kontaktów: znaleziono {f}, dopisano do radia {w}', {f: m.found, w: m.written})); if (state.tab === 'con') loadContacts().catch(() => {}); }
     else if (m.type === 'msg_info') { const n = document.getElementById('m' + m.id); if (n && state.dm !== null) addDmRoute(n, {id: m.id, kind: 'dm', peer: state.dm, peer_name: state.dmName, info: m.info}); }
     else if (m.type === 'msg_heard_by') { const n = document.getElementById('m' + m.id), s = n && n.querySelector('small');
       if (s) { const nm = (state.devices.find(d => d.id === m.device) || {}).name || m.device; if (!s.textContent.includes(nm)) s.textContent += ' · ' + t('słyszał też: {list}', {list: nm + ' (' + (m.hops ?? '?') + ' hop, SNR ' + (m.snr ?? '?') + ')'}); } }
@@ -1188,6 +1202,11 @@ async function init() {
 
   $('#mclose').onclick = closeModal; $('#modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
   B('#cimpbtn', () => importText($('#cimp').value));
+  try { $('#cimplookup').checked = localStorage.getItem('mc_implookup') !== '0'; } catch (e) {}
+  $('#cimplookup').onchange = e => { try { localStorage.setItem('mc_implookup', e.target.checked ? '1' : '0'); } catch (x) {} };
+  $('#cauto').checked = !!s.auto_position_lookup;
+  $('#cauto').onchange = e => api('lookup_setting', {enabled: e.target.checked}).then(() => toast(e.target.checked ? t('Automatyczne uzupełnianie pozycji włączone') : t('Automatyczne uzupełnianie pozycji wyłączone'))).catch(err => { toast(err.message, true); e.target.checked = !e.target.checked; });
+  B('#cfill', async () => { $('#cfillinfo').textContent = t('Pytam Litescope…'); try { const r = await api('positions_fill', {}); $('#cfillinfo').textContent = t('Bez pozycji: {m} · zapytano: {q} · znaleziono: {f} · dopisano do radia: {w}{fav}', {m: r.missing, q: r.looked_up, f: r.found, w: r.written, fav: r.fav_skipped ? ' · ' + t('ulubione tylko w programie: {n}', {n: r.fav_skipped}) : ''}); loadContacts(); } catch (e) { $('#cfillinfo').textContent = ''; throw e; } });
   B('#cmyqr', async () => showQR(await api('contact_uri', {device: curDev().id})));
   B('#cqrcam', scanCamera);
   $('#cqrfile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const raw = await decodeQr(await createImageBitmap(f)); $('#cimp').value = raw; await importText(raw); } catch (x) { toast(x.message, true); } };

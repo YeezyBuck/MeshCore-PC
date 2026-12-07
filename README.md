@@ -15,6 +15,7 @@ The interface is available in **English and Polish** (selector in the top bar).
 - **Several companions at once**, scan, PIN pairing, add and remove
 - **Node database:** remembers every node it hears (adverts are checked against their Ed25519 signature), so the list and the map are not limited to the radio's 350-contact table; shows which nodes are in the radio and which only in the program, syncs with the radio, and restores a node to the radio with one click
 - Contacts: favourites, adding by link or QR code, QR export, copying between devices
+- **Missing positions are filled in automatically:** a contact without a position is looked up in the node database and, if needed, on Litescope (only the node's public key is sent), and the position is written to the radio (favourites are kept in the program only). Adding a contact from an analyzer link also completes its name, type and position. Can be switched off in the Contacts tab or with `auto_position_lookup` in `config.json`
 - **Contacts in the radio:** read and change the radio's auto-add settings (overwrite oldest, node types, hop limit, manual mode), compare your devices side by side, and keep a log of radio events: contacts or channels that disappeared, the contact table filling up, radio restarts, and whether a restored contact was really saved
 - Device configuration, channels, GPS variables, backup and restore
 - Repeaters: status, neighbours, login, commands, configuration copy, noise and CRC error charts
@@ -112,6 +113,7 @@ While the program runs it keeps the Bluetooth connections, so the phone cannot c
 | `rpt_name` | name of your default repeater contact |
 | `bot_channel` | fallback channel index for the **Tests** tab, used only while the radio's channel list is not loaded yet (the tab looks for the channel named `#bot`, wherever it sits) |
 | `sample_every_s` | how often noise and error counters are sampled |
+| `auto_position_lookup` | `true` (default): contacts without a position are looked up on Litescope and the position is written to the radio; `false` turns it off |
 
 The **Tests** tab sends a message on that channel and looks for a reply from a bot that mentions you. Such bots and
 their commands differ between networks. Remember that it transmits on a real, shared radio channel.

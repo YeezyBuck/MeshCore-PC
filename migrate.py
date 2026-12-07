@@ -31,6 +31,7 @@ DEFAULT_CONFIG = {
     "bot_channel": 1,
     "sample_every_s": 300,
     "rpt_poll": [],
+    "auto_position_lookup": True,  # brakujace pozycje kontaktow dopytuje w Litescope i dopisuje do radia (wylacz: false)
     "devices": [],       # companiony dodaje sie w aplikacji (karta Urzadzenia)
 }
 
@@ -60,7 +61,7 @@ create table if not exists radio_state(
 create index if not exists ix_radio_state on radio_state(device, ts);
 """
 # kolumny dodane po pierwszych wersjach: (tabela, kolumna, definicja)
-LATE_COLUMNS = [("messages", "status", "text"), ("messages", "info", "text"), ("messages", "via", "text")]
+LATE_COLUMNS = [("messages", "status", "text"), ("messages", "info", "text"), ("messages", "via", "text"), ("nodes", "pos_src", "text"), ("nodes", "lookup_ts", "real")]
 EXPECTED = {"messages": None, "samples": None, "rxlog": None, "nodes": None, "tests": None, "channels": None,
             "radio_events": None, "radio_state": None}
 
