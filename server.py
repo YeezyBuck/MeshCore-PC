@@ -355,17 +355,25 @@ def outgoing_packet_info(entries, hd, t0, t1):
     return out
 
 
-def ack_packet_info(rx_recent, code):
+def ack_packet_info(rx_recent, code, hdp=None, t0=None, t1=None):
     """Pakiet ACK o danym kodzie z dziennika odbioru radia (dopasowanie dokladne po 4 bajtach kodu).
     ACK idzie tez wieloma sciezkami i slychac kopie posrednie, wiec bierzemy pierwsza odebrana: to ta, ktora radio dostarczylo.
     Dla trasy flood sciezka w naglowku to repeatery, ktorymi ACK przeszedl od odbiorcy do nas; dla trasy bezposredniej
     naglowek niesie tylko pozostale przeskoki, wiec listy repeaterow nie podajemy."""
     code = str(code or "").lower()
     cands = [e for e in rx_recent if e.get("pl") and e["pl"].lower() == code and e.get("hash8")]
+    via_path = False
+    if code and not cands and hdp and t0 is not None:
+        # ACK wraca tez w pakiecie PATH (szyfrowany): kodu nie odczytamy, ale widac adresata i nadawce (pierwsze dwa bajty ladunku:
+        # skrot nas, skrot odbiorcy wiadomosci), wiec bierzemy ostatni taki pakiet PATH tuz przed ACK
+        cands = [e for e in rx_recent if e.get("hdp") == hdp and e.get("hash8") and t0 <= e["ts"] <= (t1 if t1 is not None else e["ts"])]
+        via_path = bool(cands)
     if not code or not cands:
         return None
-    first = min(cands, key=lambda e: e["ts"])
+    first = max(cands, key=lambda e: e["ts"]) if via_path else min(cands, key=lambda e: e["ts"])
     out = {"hash8": first["hash8"], "ack": True}
+    if via_path:
+        out["ack_in_path"] = True
     if str(first.get("route") or "").upper() in ("FLOOD", "TC_FLOOD"):
         nm = lambda h: (resolve_hash(h) or ["?"])[0]
         out["route"] = [{"hash": h, "name": nm(h)} for h in split_path(first["path"], first["psize"])]
@@ -387,6 +395,7 @@ async def send_dm_attempts(d, c, text, mid, ts):
     t0 = t_att = now()
     me = str((getattr(d.mc, "self_info", None) or {}).get("public_key", ""))[:2].lower()
     dst = str(c.get("public_key", ""))[:2].lower()
+    hdp = me + dst if len(me) == 2 and len(dst) == 2 else None  # PATH od odbiorcy do nas: skrot adresata (my), skrot nadawcy (odbiorca)
     hd = dst + me if len(me) == 2 and len(dst) == 2 else None  # pierwsze 2 bajty ladunku TEXT_MSG: skrot odbiorcy, skrot nadawcy
 
     def msg_info():
@@ -420,7 +429,7 @@ async def send_dm_attempts(d, c, text, mid, ts):
             info = {"rtt_ms": int((now() - t0) * 1000), "attempt": attempt + 1, "max": DM_MAX_ATTEMPTS}
             try:
                 for _ in range(8):  # wpis w dzienniku odbioru zwykle jest juz na miejscu; chwila zapasu na kolejnosc zdarzen
-                    extra = ack_packet_info(d.rx_recent, acked[-1] if acked else "")
+                    extra = ack_packet_info(d.rx_recent, acked[-1] if acked else "", hdp, t0 - 1, now() + 1)
                     if extra:
                         info.update(extra)
                         break
@@ -774,6 +783,7 @@ class Device:
             "ts": now(), "ptype": p.get("payload_type"), "pkt_hash": p.get("pkt_hash"),
             "route": p.get("route_typename"),
             "pl": pl.hex() if p.get("payload_type") == 3 and isinstance(pl, (bytes, bytearray)) else None,  # ACK: 4 bajty kodu
+            "hdp": pl[:2].hex() if p.get("payload_type") == 8 and isinstance(pl, (bytes, bytearray)) and len(pl) >= 2 else None,
             "hd": pl[:2].hex() if p.get("payload_type") == 2 and isinstance(pl, (bytes, bytearray)) and len(pl) >= 2 else None,  # TEXT_MSG: skroty odbiorcy i nadawcy
             "path": str(p.get("path") or ""), "psize": p.get("path_hash_size") or 1, "snr": p.get("snr"),
             "blob": " ".join(str(v) for v in p.values() if isinstance(v, str))[:600]})
