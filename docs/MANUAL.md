@@ -143,6 +143,10 @@ Optional access to the program from a phone or another computer through a Cloudf
 
 ## What's new
 
+**1.0.27**
+
+- A **← Back to …** button in Help after opening it from a “?” button.
+
 **1.0.26**
 
 - A **Help** tab with search and “?” buttons next to the trickier features.

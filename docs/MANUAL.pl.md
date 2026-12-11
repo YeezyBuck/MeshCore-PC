@@ -143,6 +143,10 @@ Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloud
 
 ## Co nowego
 
+**1.0.27**
+
+- W Pomocy przycisk **← Wróć do …** po wejściu z przycisku „?”.
+
 **1.0.26**
 
 - Zakładka **Pomoc** z wyszukiwarką i przyciskami „?” przy trudniejszych funkcjach.

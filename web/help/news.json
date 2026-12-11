@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.0.27",
+  "pl": [
+   "W Pomocy przycisk **← Wróć do …** po wejściu z przycisku „?”."
+  ],
+  "en": [
+   "A **← Back to …** button in Help after opening it from a “?” button."
+  ]
+ },
+ {
   "version": "1.0.26",
   "pl": [
    "Zakładka **Pomoc** z wyszukiwarką i przyciskami „?” przy trudniejszych funkcjach.",
