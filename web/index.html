@@ -522,6 +522,7 @@ function renderDevs() {
   const box = $('#devs'); box.innerHTML = '';
   state.devices.forEach(d => {
     const e = el('div', {className: 'dev' + (d.id === state.sel ? ' sel' : ''), title: (d.err || d.status) + ' | ' + d.address});
+    e.dataset.id = d.id; e.title = devState(d) + ' | ' + d.address;
     e.append(el('span', {className: 'dot ' + d.status}), d.name);
     if (d.me && d.me !== curMe()) {
       const n = Object.entries(state.unread || {}).reduce((a, [k, v]) => a + (k.startsWith('dm:' + d.me + ':') ? v : 0), 0);
@@ -914,6 +915,29 @@ function profileText(d) {  // ostatnio odczytana konfiguracja radia (z podłącz
     p.channels && p.channels.length && t('kanały: {list}', {list: p.channels.join(', ')}), t('kontaktów: {n}', {n: p.contacts}) + (p.max_contacts ? '/' + p.max_contacts : ''),
     p.read_at && t('odczyt: {time}', {time: fmtT(p.read_at)})].filter(Boolean).join(' · ');
 }
+// co dzieje się przy łączeniu: etap i upływający czas, a po błędzie odliczanie do ponownej próby
+function devState(d) {
+  const gone = d.got ? Math.floor((Date.now() - d.got) / 1000) : 0;
+  if (d.status === 'connecting') {
+    const step = {ble: t('łączę przez Bluetooth'), contacts: t('czytam kontakty'), channels: t('czytam kanały'), finish: t('kończę')}[d.stage] || stateName(d.status);
+    return step + '… ' + ((d.elapsed || 0) + gone) + ' s';
+  }
+  if (d.status === 'error') {
+    const left = d.retry_in != null ? Math.max(0, d.retry_in - gone) : null;
+    return stateName(d.status) + (d.err ? ' — ' + d.err : '') + (left ? ' · ' + t('ponawiam za {s} s', {s: left}) : '');
+  }
+  return stateName(d.status) + (d.err ? ' — ' + d.err : '');
+}
+setInterval(() => {
+  document.querySelectorAll('[data-devstate]').forEach(n => { const d = state.devices.find(x => x.id === n.dataset.devstate); if (d) n.textContent = devState(d); });
+  state.devices.forEach(d => { const n = document.querySelector('.dev[data-id="' + d.id + '"]'); if (n) n.title = devState(d) + ' | ' + d.address; });
+}, 1000);
+function reconnectBtn(d) {
+  const b = el('button', {className: 'b s', textContent: t('Połącz ponownie'), title: t('Przerywa bieżącą próbę i łączy od zera')});
+  b.onclick = () => act(b, async () => { await api('device_reconnect', {device: d.id}); toast(t('Łączę ponownie: {name}', {name: d.name})); });
+  return b;
+}
+function stateCell(d) { const n = el('div', {textContent: devState(d)}); n.dataset.devstate = d.id; return n; }
 function renderDevTable() {
   const tb = $('#devtab'); tb.innerHTML = '';
   state.devices.forEach(d => {
@@ -921,7 +945,7 @@ function renderDevTable() {
     const ten = el('button', {className: 'b s', textContent: d.enabled ? t('Wyłącz') : t('Włącz')}); ten.onclick = () => act(ten, () => api('device_update', {device: d.id, enabled: !d.enabled}));
     const pick = el('button', {className: 'b s', textContent: t('Wybierz')}); pick.onclick = () => { state.sel = d.id; renderDevs(); loadDevTab(); };
     const del = el('button', {className: 'b d s', textContent: t('Usuń z listy')}); del.onclick = () => { if (confirm(t('Usunąć {name} z aplikacji? (urządzenie nie jest kasowane)', {name: d.name}))) act(del, () => api('device_remove', {device: d.id})); };
-    tb.append(el('tr', {}, el('td', {}, name), el('td', {textContent: d.address}), el('td', {textContent: stateName(d.status) + (d.err ? ' — ' + d.err : '')}),
+    tb.append(el('tr', {}, el('td', {}, name), el('td', {textContent: d.address}), el('td', {}, stateCell(d), ...(d.enabled ? [reconnectBtn(d)] : [])),
       el('td', {}, (d.node_name || '-') + (d.pubkey ? ' · ' + d.pubkey.slice(0, 8) : ''), el('div', {className: 'mute', style: 'font-size:11px', textContent: profileText(d)})), el('td', {}, pick, ' ', ten, ' ', del)));
   });
 }
@@ -1226,7 +1250,7 @@ async function loadLog() {
 function connectWS() {
   const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
   ws.onmessage = ev => { const m = JSON.parse(ev.data);
-    if (m.type === 'device') { const i = state.devices.findIndex(d => d.id === m.device.id), old = i >= 0 ? state.devices[i] : null;
+    if (m.type === 'device') { m.device.got = Date.now(); const i = state.devices.findIndex(d => d.id === m.device.id), old = i >= 0 ? state.devices[i] : null;
       if (i >= 0) state.devices[i] = m.device; else state.devices.push(m.device); renderDevs();
       // radio dopiero co się podłączyło albo odczytano jego konfigurację: pokaż świeże dane (kanały, kontakty, ustawienia)
       if (m.device.id === state.sel) {
@@ -1318,7 +1342,7 @@ async function init() {
   await I18N.init($('#lang'));
   $('#theme').value = document.documentElement.dataset.theme || 'dark';
   $('#theme').onchange = e => { try { localStorage.setItem('mc_theme', e.target.value); } catch (x) {} document.documentElement.dataset.theme = e.target.value; MAP.redraw(); if (state.tab === 'rpt') loadCharts().catch(() => {}); };
-  const s = await api('state'); state.devices = s.devices; state.sel = (s.devices[0] || {}).id; state.home = s.home; state.watched = s.watched || [];
+  const s = await api('state'); s.devices.forEach(d => d.got = Date.now()); state.devices = s.devices; state.sel = (s.devices[0] || {}).id; state.home = s.home; state.watched = s.watched || [];
   renderDevs(); renderNav(); connectWS();
   if (!REMOTE_VIEW) notifyUpdateResult();
   const B = (id, fn) => { $(id).onclick = e => act(e.target, fn); };

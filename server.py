@@ -613,6 +613,10 @@ async def send_dm_attempts(d, c, text, mid, ts):
 
 
 # ---------------------------------------------------------------- urzadzenie
+BLE_CONNECT_S = 40  # limit na samo polaczenie Bluetooth
+RETRY_S = 20        # przerwa po nieudanej probie
+
+
 class Device:
     def __init__(self, cfg):
         self.id = cfg["id"]
@@ -639,6 +643,10 @@ class Device:
         self.expected_chan_gone = set()
         self.last_full_event = 0.0
         self.sync_ok = False             # czy ostatni odczyt kontaktow i kanalow z radia byl kompletny
+        self.stage = ""                  # etap laczenia (ble, contacts, channels, finish)
+        self.since = 0.0                 # kiedy zaczela sie biezaca proba polaczenia
+        self.retry_at = 0.0              # kiedy nastepna proba po bledzie
+        self.wake = None                 # przerwanie oczekiwania na ponowienie
 
     def me(self):
         si = getattr(self.mc, "self_info", None) or {}
@@ -674,6 +682,8 @@ class Device:
             "node_name": si.get("name"), "pubkey": (si.get("public_key") or "")[:16],
             "pubkey_full": si.get("public_key") or "",
             "me": self.me(),
+            "stage": self.stage, "elapsed": int(now() - self.since) if self.since and self.status == "connecting" else None,
+            "retry_in": max(0, int(self.retry_at - now())) if self.retry_at and self.status == "error" else None,
             "radio": [si.get("radio_freq"), si.get("radio_bw"), si.get("radio_sf"), si.get("radio_cr")],
             "tx": si.get("tx_power"), "lat": si.get("adv_lat"), "lon": si.get("adv_lon"),
             "stats": self.last_stats,
@@ -682,13 +692,21 @@ class Device:
             "profile": self.profile,
         }
 
+    async def set_stage(self, stage):
+        self.stage = stage
+        await self.push_status()
+
     async def connect(self):
         self.status = "connecting"
         self.err = ""
-        await self.push_status()
+        self.since, self.retry_at = now(), 0.0
+        await self.set_stage("ble")
         if not str(self.addr or "").strip():  # pusty adres lacz z pierwszym lepszym radiem w okolicy: nigdy
             raise ConnectionError(tr("brak adresu Bluetooth; usuń to urządzenie i dodaj je przez skanowanie"))
-        mc = await MeshCore.create_ble(self.addr)
+        try:
+            mc = await asyncio.wait_for(MeshCore.create_ble(self.addr), BLE_CONNECT_S)
+        except asyncio.TimeoutError:
+            raise ConnectionError(tr("radio nie odpowiada od {s} s: sprawdź zasilanie, zasięg Bluetooth i czy telefon nie jest z nim połączony", s=BLE_CONNECT_S))
         if mc is None:
             raise ConnectionError(tr("nie można połączyć: sparuj urządzenie z komputerem (PIN) i rozłącz je w telefonie"))
         self.mc = mc
@@ -710,11 +728,13 @@ class Device:
         except Exception:
             pass
         contacts_ok = False
+        await self.set_stage("contacts")
         try:
             contacts_ok = bool((await sync_contacts(self)).get("complete"))  # pelny odczyt tabeli radia (nie tylko doklejanie do pamieci biblioteki)
         except Exception:
             await mc.ensure_contacts()
         chans_ok = False
+        await self.set_stage("channels")
         try:
             mc.set_decrypt_channel_logs(True)  # biblioteka potrzebuje kluczy kanalow, zeby odszyfrowac dziennik
             chans = await read_channels(mc, self.max_channels)
@@ -732,6 +752,7 @@ class Device:
                 await sync_channels(self, chans)
         except Exception:
             pass
+        await self.set_stage("finish")
         try:
             await mc.commands.set_time(int(time.time()))
         except Exception:
@@ -742,6 +763,7 @@ class Device:
         except Exception:
             pass
         self.status = "connected"
+        self.stage = ""
         await self.push_status()
         asyncio.create_task(read_profile(self))  # pelna konfiguracja radia w tle (kilka sekund)
 
@@ -852,13 +874,15 @@ class Device:
                 raise
             except Exception as e:
                 self.status = "error"
-                self.err = f"{type(e).__name__}: {e}"[:200]
+                self.stage = ""
+                self.err = (str(e) if isinstance(e, ConnectionError) and str(e) else f"{type(e).__name__}: {e}")[:200]
+                self.retry_at = now() + RETRY_S
                 try:
                     await self.push_status()
                 except Exception:
                     pass
                 await self.disconnect()
-                await asyncio.sleep(20)
+                await asyncio.sleep(RETRY_S)
 
     async def on_chan(self, ev):
         p = ev.payload
@@ -1296,6 +1320,23 @@ async def op_device_update(body):
             d.status = "disabled"
     save_config()
     await d.push_status()
+    return True
+
+
+async def op_device_reconnect(body):
+    """Przerywa biezaca (albo czekajaca) probe i laczy od zera, bez restartu programu."""
+    d = devices.get(body["device"])
+    if d is None:
+        raise ValueError(tr("nieznane urządzenie"))
+    if not d.enabled:
+        raise ValueError(tr("urządzenie jest wyłączone: najpierw je włącz"))
+    if d.task:
+        d.task.cancel()
+        await asyncio.gather(d.task, return_exceptions=True)
+    await d.disconnect()
+    d.status, d.err, d.stage, d.retry_at, d.since = "connecting", "", "ble", 0.0, now()
+    await d.push_status()
+    d.task = asyncio.get_running_loop().create_task(d.supervisor())
     return True
 
 
