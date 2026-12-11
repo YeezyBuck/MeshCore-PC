@@ -606,5 +606,11 @@
  "podaj adres Bluetooth (użyj skanowania urządzeń)": "enter the Bluetooth address (use device scan)",
  "Radio {dev}: wyrównano kanały. Dodane: {added} · usunięte: {removed}": "Radio {dev}: channels synchronised. Added: {added} · removed: {removed}",
  "Wyrównano kanały z pozostałymi radiami. Dodane: {added} · usunięte: {removed}": "Channels synchronised with your other radios. Added: {added} · removed: {removed}",
- "Usunąć kanał {idx}? Zniknie też z pozostałych radiów z tym samym kluczem.": "Delete channel {idx}? It will also disappear from your other radios with the same key."
+ "Usunąć kanał {idx}? Zniknie też z pozostałych radiów z tym samym kluczem.": "Delete channel {idx}? It will also disappear from your other radios with the same key.",
+ "odpowiedział też po {s} s: {reply}": "also answered after {s} s: {reply}",
+ "prawdopodobnie do Ciebie (bez Twojej nazwy) po {s} s: {reply}": "probably for you (without your name) after {s} s: {reply}",
+ "uwaga: w tym czasie pytał też: {names}, więc to może być odpowiedź dla kogoś z nich": "note: {names} also asked at that time, so the answer may be for one of them",
+ "i jeszcze {n}": "and {n} more",
+ "prawdopodobnie do Ciebie:": "probably for you:",
+ "(pytał też: {names})": "(also asked: {names})"
 }
