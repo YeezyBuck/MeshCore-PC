@@ -246,6 +246,8 @@ The version number (1.0.N) grows with every change. After an update the program 
 ]
 
 NEWS = [
+ ("1.0.27", ["W Pomocy przycisk **← Wróć do …** po wejściu z przycisku „?”."],
+            ["A **← Back to …** button in Help after opening it from a “?” button."]),
  ("1.0.26", ["Zakładka **Pomoc** z wyszukiwarką i przyciskami „?” przy trudniejszych funkcjach.", "Okienko **Co nowego** po aktualizacji."],
             ["A **Help** tab with search and “?” buttons next to the trickier features.", "A **What's new** window after an update."]),
  ("1.0.25", ["**Zasięg odbioru** na mapie: kolor wg SNR, źródła (radia i odpytywane repeatery), porównanie przed i po zmianie anteny, wykluczanie węzłów."],

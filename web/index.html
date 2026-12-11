@@ -545,6 +545,7 @@ function renderNav() {
   TABS.forEach(([id, name]) => { const b = el('button', {textContent: t(name), className: state.tab === id ? 'on' : ''}); if (id === 'msg' && total) b.append(el('span', {className: 'ub', textContent: total})); b.onclick = () => showTab(id); nav.append(b); });
 }
 function showTab(id) {
+  if (id !== 'help' && typeof HELP !== 'undefined') HELP.from = null;
   state.tab = id; renderNav();
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 't-'+id));
   const f = {msg: loadMsgs, con: loadContacts, map: () => MAP.open(), dev: loadDevTab, rpt: loadRptTab, net: loadNetTab, test: loadTestTab, log: loadLog, rem: loadRemote, upd: loadUpdTab, help: loadHelpTab}[id];
@@ -580,7 +581,7 @@ function renderDevs() {
 }
 
 // ---------- pomoc w programie
-const HELP = {list: null, news: null, sel: 'start', q: ''};
+const HELP = {list: null, news: null, sel: 'start', q: '', from: null};
 async function helpData() {
   if (HELP.list) return;
   const v = typeof I18N_V !== 'undefined' && I18N_V ? '?v=' + I18N_V : '';
@@ -607,10 +608,15 @@ function renderHelp() {
   hit.forEach(s => { const b = el('button', {textContent: s.title, className: s.id === HELP.sel ? 'on' : ''}); b.onclick = () => { HELP.sel = s.id; renderHelp(); }; list.append(b); });
   if (!hit.length) { box.append(el('p', {className: 'mute', textContent: t('Nic nie znaleziono.')})); return; }
   const s = hit.find(x => x.id === HELP.sel) || hit[0];
+  if (HELP.from) {  // wejscie z przycisku "?": powrot do miejsca, z ktorego przyszlismy
+    const name = (TABS.find(x => x[0] === HELP.from) || [0, HELP.from])[1], back = el('button', {className: 'b s', textContent: t('← Wróć do: {tab}', {tab: t(name)})});
+    back.onclick = () => { const to = HELP.from; HELP.from = null; showTab(to); };
+    box.append(el('div', {style: 'margin-bottom:10px'}, back));
+  }
   box.append(el('h2', {textContent: s.title}), ...helpBlocks(s.body));
 }
 async function loadHelpTab() { await helpData(); $('#hsearch').value = HELP.q; renderHelp(); }
-function openHelp(id) { HELP.sel = id; HELP.q = ''; showTab('help'); }
+function openHelp(id) { HELP.sel = id; HELP.q = ''; if (state.tab !== 'help') HELP.from = state.tab; showTab('help'); }
 function newsEl(items) {
   const lang = I18N.lang === 'pl' ? 'pl' : 'en', box = el('div', {className: 'news'});
   items.forEach(n => { box.append(el('h4', {textContent: n.version}), el('ul', {}, ...n[lang].map(x => el('li', {}, ...helpBlocks(x)[0].childNodes)))); });
