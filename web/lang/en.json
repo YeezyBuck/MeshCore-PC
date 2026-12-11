@@ -666,5 +666,16 @@
  "Przywrócono {name}: liczony od nowa": "Restored {name}: counted again from now",
  "radio: {name}": "radio: {name}",
  "sąsiedzi repeatera: {name}": "repeater neighbours: {name}",
- "wszystkie moje radia": "all my radios"
+ "wszystkie moje radia": "all my radios",
+ "Pomoc": "Help",
+ "Szukaj w pomocy": "Search help",
+ "Co nowego": "What's new",
+ "Co nowego w wersji {v}": "What's new in version {v}",
+ "Nic nie znaleziono.": "Nothing found.",
+ "Pomoc: łączenie z radiem": "Help: connecting to a radio",
+ "Pomoc: testy #bot": "Help: #bot tests",
+ "Pomoc: repeatery": "Help: repeaters",
+ "Pomoc: aktualizacje": "Help: updates",
+ "Pomoc: zasięg odbioru": "Help: reception range",
+ "Pomoc: kontakty i pilnowanie": "Help: contacts and watching"
 }

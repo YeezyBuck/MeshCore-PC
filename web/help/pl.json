@@ -1,0 +1,67 @@
+[
+ {
+  "id": "start",
+  "title": "Pierwsze kroki",
+  "body": "Program łączy się z Twoimi radiami MeshCore przez Bluetooth i pokazuje wiadomości, kontakty, mapę i narzędzia w przeglądarce.\n\n**Podłączenie radia:**\n- Rozłącz radio w telefonie (Bluetooth pozwala na jednego klienta naraz).\n- Wejdź w **Urządzenia** i kliknij **Skanuj urządzenia BLE**.\n- Wpisz PIN z ekranu radia i kliknij **Paruj (PIN)**, potem **Dodaj**.\n- Poczekaj, aż kropka przy radiu zzielenieje. Wczytywanie kilkuset kontaktów trwa chwilę.\n\nPrzy wyjściu z domu **wyłącz** radio w programie (**Urządzenia → Wyłącz**), żeby telefon mógł się z nim połączyć.\n\nCo dalej: [[connect|łączenie z radiem]], [[messages|wiadomości]], [[contacts|kontakty]]."
+ },
+ {
+  "id": "connect",
+  "title": "Łączenie z radiem",
+  "body": "Przy łączeniu widać etap i upływający czas: **łączę przez Bluetooth**, **czytam kontakty**, **czytam kanały**.\n\n- Na samo połączenie program czeka do 40 s. Jeśli radio nie odpowiada, pojawia się błąd z podpowiedzią i odliczanie do ponowienia.\n- Przycisk **Połącz ponownie** (Urządzenia) przerywa bieżącą próbę i zaczyna od zera.\n- Jeśli połączenie pęka podczas czytania kontaktów: przysuń radio do komputera, zasil je z ładowarki i wyłącz Bluetooth w telefonie.\n- Radio, które trzyma telefon albo inny program, nie jest widoczne dla komputera.\n\nWięcej: [[trouble|kiedy coś nie działa]]."
+ },
+ {
+  "id": "messages",
+  "title": "Wiadomości",
+  "body": "**Kanały** są wspólne dla wszystkich Twoich radiów: ta sama historia, niezależnie od tego, na którym miejscu kanał stoi w danym radiu. Wiadomość wysyłasz z radia wybranego na górnym pasku.\n\n**Wiadomości prywatne** należą do klucza radia: radia z tym samym kluczem (np. V3, Lily i telefon) mają wspólne rozmowy, radio z innym kluczem ma osobne. Zobacz [[identity|klucz i tożsamość]].\n\n**Status wiadomości prywatnej:**\n- Program wysyła do 5 prób. Pierwsze dwie idą zapisaną trasą, od trzeciej kasuje trasę i wysyła flood.\n- Zielone **ACK** oznacza, że odbiorca potwierdził odbiór. **Brak ACK** nie zawsze znaczy, że nie dotarło, bo samo potwierdzenie mogło zginąć.\n- **Ponów (flood)** wysyła ponownie z wymuszeniem floodu.\n- **Pokaż trasę na mapie** i link do analizatora pojawiają się, gdy któreś z radiów usłyszało pakiet."
+ },
+ {
+  "id": "contacts",
+  "title": "Kontakty",
+  "body": "Lista pokazuje wszystkie węzły, które program zna, i oznacza, które są w pamięci radia, a które tylko w bazie programu (radio ma limit 350 kontaktów i nadpisuje najstarsze).\n\n- **Kontakty z:** wybierasz radio albo **wszystkie radia**. Przy wszystkich widać przy kontakcie, w których radiach jest.\n- **Przywróć do radia** dopisuje węzeł znany tylko programowi z powrotem do radia.\n- Gwiazdka oznacza ulubiony; ulubione radio nadpisuje na końcu.\n- **Dodaj kontakt** przyjmuje link z analizatora albo kod QR i sam uzupełnia nazwę, typ i pozycję.\n- **Brakujące pozycje** program uzupełnia sam z bazy węzłów i z Litescope (wysyła tylko klucz publiczny) i dopisuje do radia; ulubione zostają tylko w programie. Można to wyłączyć przełącznikiem nad listą.\n- **Kopiuj ulubione do** przenosi ulubione do drugiego radia.\n\nUstawienia radia dotyczące kontaktów (nadpisywanie, typy, dziennik zdarzeń) są w **Urządzenia → Kontakty w radiu**."
+ },
+ {
+  "id": "watch",
+  "title": "Pilnowane kontakty",
+  "body": "Dzwonek **🔕 pilnuj** przy kontakcie (w Kontaktach albo nad rozmową) włącza okienko: gdy ten kontakt napisze do Ciebie wiadomość prywatną, wyskakuje okienko z treścią i polem szybkiej odpowiedzi.\n\n- Odpowiedź wychodzi z radia, które odebrało wiadomość, i w okienku widać ACK.\n- Kolejne wiadomości od tej osoby dopisują się do tego samego okienka.\n- Dźwięk wyłączysz polem **dźwięk** w okienku. Gdy karta jest w tle, przeglądarka pokaże też powiadomienie systemowe (zgódź się, gdy zapyta).\n- Okienko działa tylko wtedy, gdy strona programu jest otwarta."
+ },
+ {
+  "id": "channels",
+  "title": "Kanały",
+  "body": "Radia z tym samym kluczem mają te same kanały: kanał dodany na jednym trafia do pozostałych, gdy się połączą (w wolne miejsca, nic nie jest nadpisywane).\n\n- **Dodanie** kanału: Urządzenia → Kanały. Nazwa z # liczy klucz z nazwy, inne nazwy wymagają klucza hex.\n- **Usunięcie w programie** usuwa kanał ze wszystkich Twoich radiów. Usunięcie tylko w telefonie nie wystarczy, kanał wróci po połączeniu z komputerem.\n- Test z zakładki Testy używa kanału **#bot**, gdziekolwiek stoi.\n- Radio z innym kluczem ma własne kanały i nie jest synchronizowane."
+ },
+ {
+  "id": "identity",
+  "title": "Klucz i tożsamość",
+  "body": "Każde radio ma klucz. Dla innych użytkowników klucz to Ty.\n\n- **Ten sam klucz** (klony): jedna tożsamość. Wiadomość prywatna może dotrzeć do kilku radiów naraz i każde odeśle ACK. Nadawca zobaczy „doręczone”, nawet jeśli telefon w tym czasie był poza zasięgiem; wiadomość czeka wtedy w programie na komputerze.\n- **Inny klucz**: osobna tożsamość z własnymi rozmowami, kontaktami i kanałami.\n- Wiadomości nie synchronizują się między radiami: każde ma to, co samo usłyszało. W programie widzisz wiadomości wszystkich radiów podłączonych do komputera.\n- Wysyłasz zawsze z radia wybranego na górnym pasku."
+ },
+ {
+  "id": "coverage",
+  "title": "Zasięg odbioru",
+  "body": "Mapa → **Zasięg odbioru** pokazuje, kogo Twoje radia słyszą **bezpośrednio** i z jakim SNR. Kolor punktu to najlepszy SNR (czerwony słaby, zielony dobry), grubość linii to liczba pakietów.\n\n**Źródło** do wyboru:\n- **wszystkie moje radia** albo konkretne radio: to, co ono samo słyszy (ostatni repeater na trasie pakietu i anonsy z bliska),\n- **sąsiedzi repeatera: …**: lista sąsiadów odpytywanego repeatera, rysowana od jego pozycji. Repeater odpytujesz w zakładce Repeatery (**Odpytuj co…**); wymaga hasła, wystarcza hasło gościa.\n\n**Porównanie przed i po** (np. po zmianie anteny): ustaw **znacznik zmiany: dziś**, odczekaj kilka dni, potem wybierz **Przed zmianą** albo **Różnica**. W różnicy nowo usłyszani mają niebieską obwódkę, przy pozostałych widać zmianę SNR, a ci, którzy zniknęli, mają obwódkę kropkowaną.\n\n**Wykluczanie:** węzeł, który nie powinien się liczyć (np. radio, które stało przy komputerze), wykluczasz w jego panelu. Znika z mapy, jego historia jest kasowana i nie jest dalej liczony; **Wykluczone (N)** pozwala go przywrócić.\n\n**Ograniczenia:** to zasięg odbioru, nie nadawania. Krótkie skróty tras (1–2 B) pasują czasem do kilku repeaterów, takich węzłów program nie zgaduje. Dane zbierają się tylko wtedy, gdy program działa; statystyki starsze niż rok są kasowane."
+ },
+ {
+  "id": "repeaters",
+  "title": "Repeatery",
+  "body": "Zakładka służy do odczytu i obsługi repeaterów przez radio (repeater nie musi być podłączony do komputera).\n\n- **Logowanie:** hasło admina daje pełną obsługę, hasło gościa wystarcza do odczytu **statusu** i **listy sąsiadów**. Komendy i odczyt konfiguracji wymagają hasła admina.\n- **Status:** napięcie, szum, odebrane i błędne pakiety, czas pracy. Wykresy szumu i błędów rosną z odpytywania.\n- **Odpytuj co…** zapisuje status co jakiś czas (i raz na godzinę listę sąsiadów do statystyk zasięgu).\n- Nie loguj się na cudzym repeaterze bez zgody właściciela."
+ },
+ {
+  "id": "tests",
+  "title": "Testy #bot",
+  "body": "Zakładka Testy wysyła krótką wiadomość (np. T, P, Mt) na kanał **#bot** i czeka na odpowiedź bota. **To jest nadawanie na prawdziwym, wspólnym kanale**, więc nie rób tego bez potrzeby.\n\nWynik:\n- **zielone**: bot odpowiedział z Twoją nazwą (w dowolnym zapisie); jeśli odpowiedziało kilka botów, widać wszystkie,\n- **żółte** „prawdopodobnie do Ciebie”: bot odpowiedział bez nazwy tuż po Twoim zapytaniu. Jeśli w tym czasie pytał też ktoś inny, program to napisze,\n- **czerwone** „BRAK”: w czasie nasłuchu nic nie przyszło.\n\nKanał musi nazywać się **#bot** (miejsce w radiu nie ma znaczenia)."
+ },
+ {
+  "id": "updates",
+  "title": "Aktualizacje",
+  "body": "Zakładka **Aktualizacje** porównuje pliki programu z repozytorium na GitHubie (po sumach kontrolnych, bez git) i po potwierdzeniu instaluje nową wersję: robi kopię poprzedniej, zachowuje Twoje dane i cofa zmiany przy błędzie. Tylko Windows, nigdy zdalnie.\n\nNumer wersji (1.0.N) rośnie z każdą zmianą. Po aktualizacji program pokazuje okienko **Co nowego**, a pełna lista jest na końcu tej pomocy."
+ },
+ {
+  "id": "remote",
+  "title": "Dostęp zdalny",
+  "body": "Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloudflare, włączany na żądanie, chroniony hasłem i TOTP. Przy dostępie zdalnym część operacji (zmiana ustawień, instalacja aktualizacji, klucze) jest zablokowana. Przeczytaj SECURITY.md w repozytorium przed włączeniem."
+ },
+ {
+  "id": "trouble",
+  "title": "Kiedy coś nie działa",
+  "body": "**Radio wisi na „łączenie”:** użyj **Połącz ponownie**. Jeśli radia nie widać w skanie BLE: sprawdź zasilanie, wciśnij RST, rozłącz je w telefonie. Gdy po resecie nadal znika (nie widać go też na USB), to zwykle sprzęt: zasilanie, kabel albo gniazdo.\n\n**Błąd „sparuj urządzenie z komputerem”:** Windows nie ma jeszcze parowania. Urządzenia → Skanuj → PIN → Paruj.\n\n**Telefon nie łączy się z radiem:** trzyma je komputer. Kliknij przy nim **Wyłącz** w programie.\n\n**Pusty albo dziwny wpis na liście urządzeń** (bez adresu): usuń go i dodaj radio przez skanowanie.\n\n**Kontakty znikają z radia:** radio ma limit 350 i nadpisuje najstarsze. Program pamięta wszystkie w bazie (**Przywróć do radia**). Podgląd zdarzeń: Urządzenia → Kontakty w radiu.\n\n**Test #bot świeci na czerwono, choć bot odpowiedział:** zobacz [[tests|Testy #bot]]. Odpowiedź mogła być bez Twojej nazwy; sprawdź też, czy radio ma kanał o nazwie #bot.\n\n**Brak trasy przy wiadomości:** trasę widać tylko wtedy, gdy któreś z radiów podłączonych do komputera usłyszało pakiet.\n\n**Nie widać nowej funkcji po aktualizacji:** odśwież stronę klawiszami Ctrl+F5."
+ }
+]

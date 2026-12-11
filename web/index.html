@@ -91,6 +91,16 @@ canvas{width:100%;height:170px;display:block}
 .mzoom{position:absolute;left:10px;top:10px;display:flex;flex-direction:column;gap:4px;z-index:2}.mzoom button{min-width:34px;padding:2px 0;text-align:center}
 .sw{display:inline-block;width:10px;height:10px;border-radius:50%}
 #watch{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;pointer-events:none;z-index:15;padding:16px}
+.hgrid{display:grid;grid-template-columns:230px minmax(0,1fr);gap:16px;margin-top:10px}
+@media (max-width:760px){.hgrid{grid-template-columns:minmax(0,1fr)}}
+#hlist{display:flex;flex-direction:column;gap:2px}
+#hlist button{text-align:left;background:transparent;border:0;border-radius:6px;padding:6px 10px;color:var(--ink);cursor:pointer;font:inherit}
+#hlist button:hover{background:var(--acc2)}#hlist button.on{background:var(--acc2);color:var(--acc);font-weight:600}
+#hbody{max-width:760px;line-height:1.55}
+#hbody h2{margin:0 0 8px;font-size:18px}#hbody p{margin:0 0 10px}#hbody ul{margin:0 0 10px;padding-left:20px}#hbody li{margin:3px 0}
+#hbody code{background:var(--acc2);border-radius:4px;padding:0 4px}
+#hbody a.hl{color:var(--acc);cursor:pointer;text-decoration:underline}
+.news h4{margin:10px 0 2px}.news ul{margin:0;padding-left:20px}
 .b.cur{background:var(--acc2);border-color:var(--acc);color:var(--acc)}
 .wbox{pointer-events:auto;width:min(520px,100%);max-height:80vh;display:flex;flex-direction:column;gap:8px;background:var(--panel);border:2px solid var(--acc);border-radius:12px;padding:12px;box-shadow:0 12px 40px rgba(0,0,0,.45)}
 .wbox .wlog{overflow:auto;max-height:36vh;display:flex;flex-direction:column;gap:6px}
@@ -165,6 +175,7 @@ canvas{width:100%;height:170px;display:block}
       <label><input type="checkbox" id="cfav"> tylko ulubione</label>
       <label><input type="checkbox" id="cchat"> tylko rozmowy</label>
       <select id="csrc"><option value="">w radiu i tylko u nas</option><option value="radio">tylko w radiu</option><option value="only">tylko u nas (poza radiem)</option></select>
+      <button class="b s" onclick="openHelp('contacts')" title="Pomoc: kontakty i pilnowanie">?</button>
       <button class="b" id="cref">Odśwież</button>
       <button class="b" id="csync" title="Czyta całą tabelę kontaktów z radia i usuwa z pamięci programu te, które radio już nadpisało">Synchronizuj z radiem</button>
       <span class="mute" id="ccount"></span>
@@ -213,6 +224,7 @@ canvas{width:100%;height:170px;display:block}
       <label>Tło mapy <select id="mbg"><option value="off">brak (tryb offline)</option><option value="osm">OpenStreetMap</option><option value="topo">OpenTopoMap (teren)</option><option value="dark">CARTO (ciemna)</option></select></label>
       <label id="mdimrow"><input type="checkbox" id="mdim"> przyciemnij mapę</label>
       <label title="Kogo słyszymy bezpośrednio i z jakim SNR: kolor punktu to najlepszy SNR, grubość linii to liczba pakietów"><input type="checkbox" id="mcov"> Zasięg odbioru</label>
+      <button class="b s" onclick="openHelp('coverage')" title="Pomoc: zasięg odbioru">?</button>
       <button class="b" id="mfit">Dopasuj widok</button>
       <button class="b" id="mhome">Moja pozycja</button>
       <a class="b" id="mpl" href="https://mapa.meshcorepolska.org/" target="_blank" rel="noopener noreferrer" title="Otwiera zewnętrzną stronę mapa.meshcorepolska.org dla tego widoku">Otwórz w mapie MeshCore Polska</a>
@@ -238,7 +250,7 @@ canvas{width:100%;height:170px;display:block}
 <!-- URZĄDZENIA -->
 <section class="tab" id="t-dev">
   <div class="card">
-    <h3>Lista companionów</h3>
+    <h3>Lista companionów <button class="b s" onclick="openHelp('connect')" title="Pomoc: łączenie z radiem">?</button></h3>
     <table><thead><tr><th>Nazwa w aplikacji</th><th>Adres BLE</th><th>Stan</th><th>Węzeł / klucz</th><th></th></tr></thead><tbody id="devtab"></tbody></table>
   </div>
   <div class="card">
@@ -325,7 +337,7 @@ canvas{width:100%;height:170px;display:block}
 <!-- REPEATERY -->
 <section class="tab" id="t-rpt">
   <div class="card">
-    <h3>Repeater (przez urządzenie: <span id="rvia" class="mute"></span>)</h3>
+    <h3>Repeater (przez urządzenie: <span id="rvia" class="mute"></span>) <button class="b s" onclick="openHelp('repeaters')" title="Pomoc: repeatery">?</button></h3>
     <div class="row">
       <select id="rsel" style="min-width:260px"></select>
       <button class="b s" id="rlist">Odśwież listę</button>
@@ -391,7 +403,7 @@ canvas{width:100%;height:170px;display:block}
 <!-- TESTY -->
 <section class="tab" id="t-test">
   <div class="card">
-    <h3>Test jednym przyciskiem (z wybranego urządzenia)</h3>
+    <h3>Test jednym przyciskiem (z wybranego urządzenia) <button class="b s" onclick="openHelp('tests')" title="Pomoc: testy #bot">?</button></h3>
     <div class="row">
       <label><input type="checkbox" id="t_rpt" checked> anons repeatera</label>
       <select id="t_rptsel"></select>
@@ -456,9 +468,17 @@ canvas{width:100%;height:170px;display:block}
 </section>
 
 <!-- DZIENNIK -->
+<section class="tab" id="t-help">
+  <div class="card">
+    <div class="row"><b>Pomoc</b><input id="hsearch" type="search" placeholder="Szukaj w pomocy" autocomplete="off" style="flex:1;min-width:200px">
+      <button class="b s" id="hnews">Co nowego</button></div>
+    <div class="hgrid"><div id="hlist"></div><div id="hbody"></div></div>
+  </div>
+</section>
+
 <section class="tab" id="t-upd">
   <div class="card">
-    <h3>Aktualizacje programu</h3>
+    <h3>Aktualizacje programu <button class="b s" onclick="openHelp('updates')" title="Pomoc: aktualizacje">?</button></h3>
     <div class="mute">Program porównuje swoje pliki z repozytorium na GitHub (sumy plików). Do GitHub trafia tylko zwykłe zapytanie o publiczne repozytorium, bez żadnych danych o Tobie ani o radiach. Instalacja robi kopię poprzedniej wersji, zachowuje dane i w razie błędu cofa zmiany.</div>
     <div class="row" style="margin-top:10px"><b id="uver"></b></div>
     <div class="row"><button class="b" id="ucheck">Sprawdź aktualizacje</button><span class="mute" id="uinfo"></span></div>
@@ -490,7 +510,7 @@ canvas{width:100%;height:170px;display:block}
 const $ = s => document.querySelector(s);
 const state = {devices: [], sel: null, tab: 'msg', chan: 0, dm: null, chans: ['Public'], home: null, hops: [], cfg: null, contacts: []};
 const REMOTE_VIEW = location.protocol === 'https:';  // lokalnie jest http://127.0.0.1, przez tunel https
-const TABS = [['msg','Wiadomości'],['con','Kontakty'],['map','Mapa'],['dev','Urządzenia'],['rpt','Repeatery'],['net','Trasy i ping'],['test','Testy'],['log','Dziennik odbioru'],['rem','Dostęp zdalny'],['upd','Aktualizacje']]
+const TABS = [['msg','Wiadomości'],['con','Kontakty'],['map','Mapa'],['dev','Urządzenia'],['rpt','Repeatery'],['net','Trasy i ping'],['test','Testy'],['log','Dziennik odbioru'],['rem','Dostęp zdalny'],['upd','Aktualizacje'],['help','Pomoc']]
   .filter(t => !(REMOTE_VIEW && (t[0] === 'rem' || t[0] === 'upd')));
 const STATES = {connected: 'połączone', connecting: 'łączenie', disconnected: 'rozłączone', error: 'błąd'};
 const stateName = s => STATES[s] ? t(STATES[s]) : s;
@@ -527,7 +547,7 @@ function renderNav() {
 function showTab(id) {
   state.tab = id; renderNav();
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 't-'+id));
-  const f = {msg: loadMsgs, con: loadContacts, map: () => MAP.open(), dev: loadDevTab, rpt: loadRptTab, net: loadNetTab, test: loadTestTab, log: loadLog, rem: loadRemote, upd: loadUpdTab}[id];
+  const f = {msg: loadMsgs, con: loadContacts, map: () => MAP.open(), dev: loadDevTab, rpt: loadRptTab, net: loadNetTab, test: loadTestTab, log: loadLog, rem: loadRemote, upd: loadUpdTab, help: loadHelpTab}[id];
   if (f) f().catch(e => { if (state.devices.length) toast(e.message, true); });  // bez urządzeń nie ma czego zgłaszać
 }
 function renderDevs() {
@@ -557,6 +577,53 @@ function renderDevs() {
   ['#ccopyto', '#chcopyto'].forEach(i => { const sel = $(i), cur = sel.value; sel.innerHTML = ''; others.forEach(d => sel.append(el('option', {value: d.id, textContent: d.name}))); if (cur) sel.value = cur; });
   if (state.tab === 'dev') renderDevTable();
   updateCounter();
+}
+
+// ---------- pomoc w programie
+const HELP = {list: null, news: null, sel: 'start', q: ''};
+async function helpData() {
+  if (HELP.list) return;
+  const v = typeof I18N_V !== 'undefined' && I18N_V ? '?v=' + I18N_V : '';
+  const get = n => fetch('/static/help/' + n + '.json' + v).then(r => r.json());
+  [HELP.list, HELP.news] = await Promise.all([get(I18N.lang === 'pl' ? 'pl' : 'en'), get('news')]);
+}
+function helpBlocks(body) {  // akapity, punkty, **pogrubienie**, `kod`, [[id|tekst]]
+  const out = [], inline = txt => { const f = document.createDocumentFragment(); let last = 0;
+    txt.replace(/\*\*(.+?)\*\*|`(.+?)`|\[\[(\w+)\|([^\]]+)\]\]/g, (m, b, k, id, lt, at) => { f.append(txt.slice(last, at)); last = at + m.length;
+      if (b) f.append(el('b', {textContent: b})); else if (k) f.append(el('code', {textContent: k}));
+      else { const a = el('a', {className: 'hl', textContent: lt}); a.onclick = () => openHelp(id); f.append(a); } return m; });
+    f.append(txt.slice(last)); return f; };
+  body.split(/\n\s*\n/).forEach(par => {
+    const lines = par.split('\n'), pre = [], items = [];
+    lines.forEach(l => (l.startsWith('- ') ? items : (items.length ? items : pre)).push(l.startsWith('- ') ? l.slice(2) : l));
+    if (pre.length) out.push(el('p', {}, inline(pre.join(' '))));
+    if (items.length) out.push(el('ul', {}, ...items.map(i => el('li', {}, inline(i)))));
+  });
+  return out;
+}
+function renderHelp() {
+  const q = fold(HELP.q.trim()), list = $('#hlist'), box = $('#hbody'); list.innerHTML = ''; box.innerHTML = '';
+  const hit = HELP.list.filter(s => !q || fold(s.title + ' ' + s.body).includes(q));
+  hit.forEach(s => { const b = el('button', {textContent: s.title, className: s.id === HELP.sel ? 'on' : ''}); b.onclick = () => { HELP.sel = s.id; renderHelp(); }; list.append(b); });
+  if (!hit.length) { box.append(el('p', {className: 'mute', textContent: t('Nic nie znaleziono.')})); return; }
+  const s = hit.find(x => x.id === HELP.sel) || hit[0];
+  box.append(el('h2', {textContent: s.title}), ...helpBlocks(s.body));
+}
+async function loadHelpTab() { await helpData(); $('#hsearch').value = HELP.q; renderHelp(); }
+function openHelp(id) { HELP.sel = id; HELP.q = ''; showTab('help'); }
+function newsEl(items) {
+  const lang = I18N.lang === 'pl' ? 'pl' : 'en', box = el('div', {className: 'news'});
+  items.forEach(n => { box.append(el('h4', {textContent: n.version}), el('ul', {}, ...n[lang].map(x => el('li', {}, ...helpBlocks(x)[0].childNodes)))); });
+  return box;
+}
+const verNum = v => { const p = String(v || '').split('.').map(Number); return (p[0] || 0) * 1e6 + (p[1] || 0) * 1e3 + (p[2] || 0); };
+async function showNews(force) {  // po aktualizacji jednorazowo: zmiany od ostatnio widzianej wersji (przy pierwszym razie tylko bieżąca)
+  await helpData();
+  let seen = null; try { seen = localStorage.getItem('mc_seen_ver'); } catch (e) {}
+  const cur = state.version, items = HELP.news.filter(n => force || (seen ? verNum(n.version) > verNum(seen) && verNum(n.version) <= verNum(cur) : n.version === cur)).slice(0, force ? 99 : 6);
+  try { localStorage.setItem('mc_seen_ver', cur); } catch (e) {}
+  if (!items.length) return;
+  openModal(force ? t('Co nowego') : t('Co nowego w wersji {v}', {v: cur}), newsEl(items));
 }
 
 // ---------- pilnowane kontakty: okienko z wiadomością prywatną i szybką odpowiedzią
@@ -1354,9 +1421,12 @@ async function init() {
   await I18N.init($('#lang'));
   $('#theme').value = document.documentElement.dataset.theme || 'dark';
   $('#theme').onchange = e => { try { localStorage.setItem('mc_theme', e.target.value); } catch (x) {} document.documentElement.dataset.theme = e.target.value; MAP.redraw(); if (state.tab === 'rpt') loadCharts().catch(() => {}); };
-  const s = await api('state'); s.devices.forEach(d => d.got = Date.now()); state.devices = s.devices; state.sel = (s.devices[0] || {}).id; state.home = s.home; state.watched = s.watched || [];
+  const s = await api('state'); s.devices.forEach(d => d.got = Date.now()); state.devices = s.devices; state.sel = (s.devices[0] || {}).id; state.home = s.home; state.watched = s.watched || []; state.version = s.version;
   renderDevs(); renderNav(); connectWS();
   if (!REMOTE_VIEW) notifyUpdateResult();
+  showNews(false).catch(() => {});
+  $('#hsearch').oninput = e => { HELP.q = e.target.value; if (HELP.list) renderHelp(); };
+  $('#hnews').onclick = () => showNews(true).catch(e => toast(e.message, true));
   const B = (id, fn) => { $(id).onclick = e => act(e.target, fn); };
   $('#msgtext').addEventListener('input', limitInput); $('#msgtext').addEventListener('compositionend', () => limitInput()); updateCounter();
   B('#msgsend', sendMsg); $('#msgtext').onkeydown = e => { if (e.key === 'Enter') act($('#msgsend'), sendMsg); };

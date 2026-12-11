@@ -1,0 +1,89 @@
+[
+ {
+  "version": "1.0.26",
+  "pl": [
+   "Zakładka **Pomoc** z wyszukiwarką i przyciskami „?” przy trudniejszych funkcjach.",
+   "Okienko **Co nowego** po aktualizacji."
+  ],
+  "en": [
+   "A **Help** tab with search and “?” buttons next to the trickier features.",
+   "A **What's new** window after an update."
+  ]
+ },
+ {
+  "version": "1.0.25",
+  "pl": [
+   "**Zasięg odbioru** na mapie: kolor wg SNR, źródła (radia i odpytywane repeatery), porównanie przed i po zmianie anteny, wykluczanie węzłów."
+  ],
+  "en": [
+   "**Reception range** on the map: colour by SNR, sources (radios and polled repeaters), before and after an antenna change, excluding nodes."
+  ]
+ },
+ {
+  "version": "1.0.24",
+  "pl": [
+   "Łączenie z radiem: widoczny etap i czas, limit 40 s, odliczanie do ponowienia i przycisk **Połącz ponownie**."
+  ],
+  "en": [
+   "Connecting to a radio: visible stage and time, a 40 s limit, a countdown to the retry and a **Reconnect** button."
+  ]
+ },
+ {
+  "version": "1.0.23",
+  "pl": [
+   "**Pilnowane kontakty**: dzwonek przy kontakcie i okienko z szybką odpowiedzią, dźwiękiem i powiadomieniem."
+  ],
+  "en": [
+   "**Watched contacts**: a bell next to a contact and a pop-up with quick reply, sound and notification."
+  ]
+ },
+ {
+  "version": "1.0.22",
+  "pl": [
+   "Testy #bot rozpoznają różne sposoby zwracania się botów, pokazują wszystkie odpowiedzi i odpowiedzi „prawdopodobnie do Ciebie”."
+  ],
+  "en": [
+   "#bot tests recognise the different ways bots address you, show all replies and “probably for you” replies."
+  ]
+ },
+ {
+  "version": "1.0.21",
+  "pl": [
+   "Radia z tym samym kluczem mają **wspólne kanały** (brakujące są dopisywane przy połączeniu).",
+   "Historia kanałów wg klucza kanału, nie numeru miejsca.",
+   "Nie da się dodać urządzenia bez adresu."
+  ],
+  "en": [
+   "Radios with the same key share their **channels** (missing ones are added on connect).",
+   "Channel history follows the channel key, not the slot number.",
+   "A device without an address can no longer be added."
+  ]
+ },
+ {
+  "version": "1.0.20",
+  "pl": [
+   "**Rozmowy prywatne osobno dla każdego klucza**; w Kontaktach wybór radia albo wszystkich radiów."
+  ],
+  "en": [
+   "**Direct messages per key**; in Contacts you can choose one radio or all radios."
+  ]
+ },
+ {
+  "version": "1.0.19",
+  "pl": [
+   "Trasa także przy ACK dostarczonym w pakiecie PATH."
+  ],
+  "en": [
+   "A route is also shown for an ACK delivered in a PATH packet."
+  ]
+ },
+ {
+  "version": "1.0.18",
+  "pl": [
+   "Numer wersji rośnie z każdą zmianą (1.0.N)."
+  ],
+  "en": [
+   "The version number grows with every change (1.0.N)."
+  ]
+ }
+]

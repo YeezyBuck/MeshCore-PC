@@ -1,0 +1,183 @@
+# MeshCore PC: manual
+
+The same content is in the program, in the **Help** tab. [Wersja polska](MANUAL.pl.md)
+
+## Getting started
+
+The program connects to your MeshCore radios over Bluetooth and shows messages, contacts, the map and tools in your browser.
+
+**Connecting a radio:**
+- Disconnect the radio from your phone (Bluetooth allows one client at a time).
+- Open **Devices** and click **Scan for BLE devices**.
+- Enter the PIN shown on the radio and click **Pair (PIN)**, then **Add**.
+- Wait until the dot next to the radio turns green. Loading a few hundred contacts takes a while.
+
+When you leave home, **switch the radio off** in the program (**Devices → Disable**) so your phone can connect to it.
+
+Next: [connecting to a radio](#connecting-to-a-radio), [messages](#messages), [contacts](#contacts).
+
+## Connecting to a radio
+
+While connecting you see the stage and the elapsed time: **connecting over Bluetooth**, **reading contacts**, **reading channels**.
+
+- The program waits up to 40 s for the connection itself. If the radio does not answer, you get an error with a hint and a countdown to the next try.
+- The **Reconnect** button (Devices) stops the current attempt and starts from scratch.
+- If the link drops while contacts are being read: move the radio closer to the computer, power it from a charger and switch Bluetooth off on your phone.
+- A radio held by your phone or another program is not visible to the computer.
+
+More: [when something does not work](#when-something-does-not-work).
+
+## Messages
+
+**Channels** are shared by all your radios: the same history, whatever slot the channel sits in on a given radio. You send from the radio selected in the top bar.
+
+**Direct messages** belong to the radio's key: radios with the same key (e.g. V3, Lily and your phone) share their conversations, a radio with a different key has its own. See [key and identity](#key-and-identity).
+
+**Direct message status:**
+- The program makes up to 5 tries. The first two use the stored route; from the third it clears the route and sends a flood.
+- A green **ACK** means the recipient confirmed reception. **No ACK** does not always mean it did not arrive, the acknowledgement itself may have been lost.
+- **Retry (flood)** sends it again, forcing a flood.
+- **Show route on map** and the analyzer link appear when one of the radios heard the packet.
+
+## Contacts
+
+The list shows every node the program knows and marks which are in the radio's memory and which only in the program database (the radio has a limit of 350 contacts and overwrites the oldest).
+
+- **Contacts from:** choose a radio or **all radios**. With all radios, each contact shows which radios have it.
+- **Restore to radio** writes a node known only to the program back into the radio.
+- A star marks a favourite; the radio overwrites favourites last.
+- **Add contact** accepts an analyzer link or a QR code and fills in the name, type and position by itself.
+- **Missing positions** are filled in automatically from the node database and from Litescope (only the public key is sent) and written to the radio; favourites stay only in the program. You can switch this off above the list.
+- **Copy favourites to** moves favourites to another radio.
+
+The radio's contact settings (overwrite, node types, event log) are in **Devices → Contacts in the radio**.
+
+## Watched contacts
+
+The **🔕 watch** bell next to a contact (in Contacts or above a conversation) turns on a pop-up: when that contact sends you a direct message, a window appears with the text and a quick reply box.
+
+- The reply goes out through the radio that received the message, and the window shows the ACK.
+- Further messages from that person are added to the same window.
+- Switch the sound off with the **sound** box in the window. When the tab is in the background the browser also shows a system notification (allow it when asked).
+- The pop-up only works while the program's page is open.
+
+## Channels
+
+Radios with the same key have the same channels: a channel added on one is added to the others when they connect (into free slots, nothing is overwritten).
+
+- **Adding** a channel: Devices → Channels. A name starting with # derives its key from the name, other names need a hex key.
+- **Deleting in the program** removes the channel from all your radios. Deleting it only on the phone is not enough, it comes back when the phone connects to the computer.
+- The test in the Tests tab uses the **#bot** channel, wherever it sits.
+- A radio with a different key has its own channels and is not synchronised.
+
+## Key and identity
+
+Every radio has a key. To other users, the key is you.
+
+- **The same key** (clones): one identity. A direct message can reach several radios at once and each sends an ACK. The sender sees "delivered" even if your phone was out of range at the time; the message then waits in the program on your computer.
+- **A different key**: a separate identity with its own conversations, contacts and channels.
+- Messages are not synchronised between radios: each has what it heard itself. In the program you see the messages of all radios connected to the computer.
+- You always send from the radio selected in the top bar.
+
+## Reception range
+
+Map → **Reception range** shows who your radios hear **directly** and with what SNR. The colour of a point is the best SNR (red weak, green good), line width is the number of packets.
+
+Choose the **Source**:
+- **all my radios** or one radio: what it hears itself (the last repeater on a packet's route and nearby adverts),
+- **repeater neighbours: …**: the neighbour list of a repeater you query, drawn from its position. You query a repeater in the Repeaters tab (**Poll every…**); it needs a password, the guest password is enough.
+
+**Before and after** (e.g. after changing an antenna): set the **change marker: today**, wait a few days, then choose **Before the change** or **Difference**. In the difference, newly heard nodes get a blue ring, the others show the SNR change, and nodes that disappeared get a dotted ring.
+
+**Excluding:** a node that should not count (e.g. a radio that stood next to the computer) is excluded in its panel. It disappears from the map, its history is deleted and it is no longer counted; **Excluded (N)** lets you restore it.
+
+**Limits:** this is reception range, not transmit range. Short route hashes (1–2 B) sometimes match several repeaters, the program does not guess such nodes. Data is collected only while the program is running; statistics older than a year are deleted.
+
+## Repeaters
+
+This tab reads and operates repeaters over the radio (the repeater does not have to be connected to the computer).
+
+- **Login:** the admin password gives full control, the guest password is enough to read the **status** and the **neighbour list**. Commands and reading the configuration need the admin password.
+- **Status:** voltage, noise, received and erroneous packets, uptime. The noise and error charts grow with polling.
+- **Poll every…** records the status regularly (and once an hour the neighbour list for the range statistics).
+- Do not log in to someone else's repeater without its owner's permission.
+
+## #bot tests
+
+The Tests tab sends a short message (e.g. T, P, Mt) to the **#bot** channel and waits for a bot reply. **This is transmitting on a real, shared channel**, so do not do it needlessly.
+
+Result:
+- **green**: a bot replied with your name (written in any way); if several bots replied, all are shown,
+- **yellow** "probably for you": a bot replied without a name right after your query. If someone else also asked at that time, the program says so,
+- **red** "NONE": nothing arrived while listening.
+
+The channel must be called **#bot** (its slot in the radio does not matter).
+
+## Updates
+
+The **Updates** tab compares the program files with the GitHub repository (by checksums, no git needed) and, after you confirm, installs the new version: it backs up the previous one, keeps your data and rolls back on error. Windows only, never remotely.
+
+The version number (1.0.N) grows with every change. After an update the program shows a **What's new** window, and the full list is at the end of this help.
+
+## Remote access
+
+Optional access to the program from a phone or another computer through a Cloudflare tunnel, started on demand and protected by a password and TOTP. Some operations (changing settings, installing updates, keys) are blocked over remote access. Read SECURITY.md in the repository before enabling it.
+
+## When something does not work
+
+**The radio is stuck on "connecting":** use **Reconnect**. If the radio does not show up in the BLE scan: check the power, press RST, disconnect it on your phone. If it keeps vanishing after a reset (and is not visible over USB either), it is usually hardware: power, cable or socket.
+
+**Error "pair the device with the computer":** Windows has no pairing yet. Devices → Scan → PIN → Pair.
+
+**Your phone cannot connect to the radio:** the computer is holding it. Click **Disable** next to it in the program.
+
+**An empty or odd entry in the device list** (no address): remove it and add the radio through scanning.
+
+**Contacts vanish from the radio:** the radio has a limit of 350 and overwrites the oldest. The program remembers all of them in its database (**Restore to radio**). Event view: Devices → Contacts in the radio.
+
+**The #bot test is red although the bot replied:** see [#bot tests](#bot-tests). The reply may have had no name in it; also check that the radio has a channel called #bot.
+
+**No route shown for a message:** the route is shown only when one of the radios connected to the computer heard the packet.
+
+**A new feature is not visible after an update:** refresh the page with Ctrl+F5.
+
+## What's new
+
+**1.0.26**
+
+- A **Help** tab with search and “?” buttons next to the trickier features.
+- A **What's new** window after an update.
+
+**1.0.25**
+
+- **Reception range** on the map: colour by SNR, sources (radios and polled repeaters), before and after an antenna change, excluding nodes.
+
+**1.0.24**
+
+- Connecting to a radio: visible stage and time, a 40 s limit, a countdown to the retry and a **Reconnect** button.
+
+**1.0.23**
+
+- **Watched contacts**: a bell next to a contact and a pop-up with quick reply, sound and notification.
+
+**1.0.22**
+
+- #bot tests recognise the different ways bots address you, show all replies and “probably for you” replies.
+
+**1.0.21**
+
+- Radios with the same key share their **channels** (missing ones are added on connect).
+- Channel history follows the channel key, not the slot number.
+- A device without an address can no longer be added.
+
+**1.0.20**
+
+- **Direct messages per key**; in Contacts you can choose one radio or all radios.
+
+**1.0.19**
+
+- A route is also shown for an ACK delivered in a PATH packet.
+
+**1.0.18**
+
+- The version number grows with every change (1.0.N).
