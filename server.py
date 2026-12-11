@@ -300,6 +300,122 @@ def claim_messages(dev_id, me):
     return len(ids)
 
 
+# ---------------------------------------------------------------- zasieg odbioru
+COV_MAX_KM = 60       # bezposredni sasiad dalej niz to jest malo prawdopodobny: nie dopasowujemy po skrocie
+_cov_nodes = {"t": 0.0, "rows": []}
+
+
+def cov_candidates():
+    """Wezly, ktore moga przekazywac floody (repeatery i pokoje) i maja pozycje."""
+    if now() - _cov_nodes["t"] > 300:
+        _cov_nodes["rows"] = db.execute("select key, lat, lon from nodes where type in (2,3) and lat is not null and lon is not null").fetchall()
+        _cov_nodes["t"] = now()
+    return _cov_nodes["rows"]
+
+
+def own_identities():
+    return {x for x in (getattr(d, "me", lambda: None)() for d in devices.values()) if x}
+
+
+def cov_source(j, ref, own=()):
+    """Od kogo bezposrednio usłyszelismy pakiet: (klucz, czy_zero_hop) albo None.
+    Zero-hop anons niesie klucz nadawcy. Przy flood nadawca to ostatni repeater na trasie (skrot 1-3 B): przyjmujemy go tylko
+    wtedy, gdy wsrod repeaterow w rozsadnej odleglosci pasuje dokladnie jeden. Cudzy skrot bez jednoznacznego wskazania pomijamy."""
+    route, plen = str(j.get("route_typename") or ""), j.get("path_len")
+    if str(j.get("payload_typename")) == "ADVERT" and j.get("adv_key") and plen == 0:
+        key = str(j["adv_key"]).lower()
+        return None if key[:12] in own else (key, True)
+    path = str(j.get("path") or "").lower()
+    if route in ("FLOOD", "TC_FLOOD") and plen and path:
+        hs = max(1, int(j.get("path_hash_size") or 1)) * 2
+        last = path[-hs:]
+        if len(last) < hs or not re.fullmatch(r"[0-9a-f]+", last):
+            return None
+        hits = [k for k, la, lo in cov_candidates()
+                if k.startswith(last) and k[:12] not in own and (not ref or hav(ref["lat"], ref["lon"], la, lo)[0] <= COV_MAX_KM)]
+        return (hits[0], False) if len(hits) == 1 else None
+    return None
+
+
+COV_KEEP_DAYS = 365
+
+
+def cov_ignored():
+    return set(CFG.get("coverage_ignore") or [])
+
+
+def prune_coverage():
+    """Statystyki starsze niz rok nie sa potrzebne do mapy ani porownan."""
+    cut = time.strftime("%Y-%m-%d", time.localtime(now() - COV_KEEP_DAYS * 86400))
+    n = db.execute("delete from coverage where day < ?", (cut,)).rowcount
+    db.commit()
+    return n
+
+
+def cov_add(dev_id, key, ts, snr, rssi, direct):
+    if snr is None or key[:12] in cov_ignored():
+        return
+    day = time.strftime("%Y-%m-%d", time.localtime(ts))
+    db.execute("insert into coverage(device,key,day,n,snr_max,snr_sum,rssi_max,last,direct) values(?,?,?,?,?,?,?,?,?) "
+               "on conflict(device,key,day) do update set n=n+1, snr_max=max(snr_max,excluded.snr_max), snr_sum=snr_sum+excluded.snr_sum, "
+               "rssi_max=max(coalesce(rssi_max,-999),coalesce(excluded.rssi_max,-999)), last=excluded.last, direct=max(direct,excluded.direct)",
+               (dev_id, key, day, 1, snr, snr, rssi if rssi else None, ts, 1 if direct else 0))
+
+
+_cov_adv = {}  # (zrodlo, klucz) -> czas ostatniego zapisanego anonsu sasiada, zeby ten sam anons nie liczyl sie przy kazdym odczycie
+
+
+def record_rpt_neighbours(dev_id, rpt_key, resp):
+    """Lista sasiadow repeatera (SNR anonsow zero-hop, ktore on sam slyszal) trafia do statystyk zasiegu jako zrodlo rpt:<klucz>."""
+    src = "rpt:" + str(rpt_key)[:8]
+    t = now()
+    for n in (resp.get("neighbours") or []) if isinstance(resp, dict) else []:
+        pre = str(n.get("pubkey") or "").lower()
+        if len(pre) < 6 or n.get("snr") is None:
+            continue
+        hits = [r[0] for r in db.execute("select key from nodes where key like ? and type in (2,3)", (pre + "%",))]
+        if len(hits) != 1:
+            continue
+        adv = t - float(n.get("secs_ago") or 0)
+        if abs(adv - _cov_adv.get((src, hits[0]), 0)) < 120:
+            continue
+        _cov_adv[(src, hits[0])] = adv
+        cov_add(src, hits[0], adv, float(n["snr"]), None, True)
+    db.commit()
+
+
+async def backfill_coverage():
+    """Jednorazowo: statystyki zasiegu z dotychczasowego dziennika odbioru (wiersze obciete do 600 znakow czytamy po polach)."""
+    if CFG.get("coverage_backfill"):
+        return
+    ref, own, n = CFG.get("home"), own_identities(), 0
+    rows = db.execute("select ts, device, snr, rssi, info from rxlog order by ts").fetchall()
+    for i, (ts, dev, snr, rssi, info) in enumerate(rows):
+        try:
+            j = json.loads(info)
+        except ValueError:
+            j = {}
+            for k in ("route_typename", "payload_typename", "path", "adv_key"):
+                m = re.search(r'"%s": "([^"]*)"' % k, info or "")
+                if m:
+                    j[k] = m.group(1)
+            for k in ("path_len", "path_hash_size"):
+                m = re.search(r'"%s": (\d+)' % k, info or "")
+                if m:
+                    j[k] = int(m.group(1))
+        src = cov_source(j, ref, own)
+        if src:
+            cov_add(dev, src[0], ts, snr, rssi, src[1])
+            n += 1
+        if i % 2000 == 1999:
+            db.commit()
+            await asyncio.sleep(0)
+    db.commit()
+    CFG["coverage_backfill"] = True
+    save_config()
+    print(f"zasieg: z dziennika odbioru uzupelniono {n} wpisow")
+
+
 def channel_id(secret):
     """Krotki, niejawny identyfikator kanalu liczony z jego klucza (klucz nie trafia na strone)."""
     secret = str(secret or "").lower()
@@ -1003,6 +1119,13 @@ class Device:
         self.rx_recent = self.rx_recent[-400:]
         db.execute("insert into rxlog values(?,?,?,?,?)",
                    (now(), self.id, p.get("snr"), p.get("rssi"), json.dumps(info, default=str)[:600]))
+        try:
+            adv_ok = p.get("payload_typename") != "ADVERT" or (p.get("adv_key") and verify_advert(p["pkt_payload"]))
+            src = cov_source(p, self.home(), own_identities()) if adv_ok else None
+            if src:
+                cov_add(self.id, src[0], now(), p.get("snr"), p.get("rssi"), src[1])
+        except Exception:
+            pass
         if now() % 50 < 1:
             db.commit()
 
@@ -1829,6 +1952,76 @@ async def op_positions_fill(body):
     return await fill_positions(limit=40, only=keys or None, force=True)
 
 
+async def op_coverage(body):
+    """Kogo slyszymy bezposrednio, z jakim SNR i ile razy, w oknie czasu (from/to w sekundach epoch albo days). device: id albo 'all'."""
+    t1 = float(body.get("to") or now())
+    t0 = float(body.get("from") or t1 - float(body.get("days") or 7) * 86400)
+    d0, d1 = (time.strftime("%Y-%m-%d", time.localtime(x)) for x in (t0, t1))
+    dev = body.get("device")
+    one = bool(dev and dev != "all")  # all = tylko nasze radia; repeater odpytywany przez radio jest osobnym zrodlem
+    q = ("select key, sum(n), max(snr_max), sum(snr_sum), max(rssi_max), max(last), max(direct) from coverage where day between ? and ?"
+         + (" and device=?" if one else " and device not like 'rpt:%'") + " group by key")
+    args = [d0, d1] + ([dev] if one else [])
+    d = devices.get(dev) if one else next((x for x in devices.values() if x.mc is not None), None)
+    ref = (d.home() if d else None) or CFG.get("home")
+    origin = None
+    if one and str(dev).startswith("rpt:"):  # zasieg repeatera liczymy i rysujemy od jego pozycji, nie od naszej
+        rp = db.execute("select name, lat, lon from nodes where key like ?", (dev[4:] + "%",)).fetchone()
+        if rp and valid_pos(rp[1], rp[2]):
+            ref = origin = {"lat": rp[1], "lon": rp[2], "name": rp[0]}
+    out, nopos, skip = [], [], cov_ignored()
+    for key, n, smax, ssum, rmax, last, direct in db.execute(q, args):
+        if key[:12] in skip:
+            continue
+        row = db.execute("select name, type, lat, lon, pos_src from nodes where key=?", (key,)).fetchone()
+        name, typ, lat, lon, ps = row if row else (None, None, None, None, None)
+        item = {"key": key, "name": name or key[:8], "type": typ, "n": n, "snr_best": smax, "snr_avg": round(ssum / n, 1),
+                "rssi_best": rmax, "last": last, "direct": bool(direct)}
+        if valid_pos(lat, lon):
+            item.update(lat=lat, lon=lon, pos_src=ps)
+            if ref:
+                item["dist"], item["az"] = hav(ref["lat"], ref["lon"], lat, lon)
+            out.append(item)
+        else:
+            nopos.append(item)
+    out.sort(key=lambda x: -x["snr_best"])
+    ignored = [{"key": k, "name": (db.execute("select name from nodes where key like ?", (k + "%",)).fetchone() or [k])[0]} for k in sorted(skip)]
+    sources = []
+    for (sd,) in db.execute("select distinct device from coverage order by device"):
+        if sd.startswith("rpt:"):
+            nm = (db.execute("select name from nodes where key like ?", (sd[4:] + "%",)).fetchone() or [sd[4:]])[0]
+            sources.append({"id": sd, "name": nm, "kind": "rpt"})
+        elif sd in devices:
+            sources.append({"id": sd, "name": devices[sd].name, "kind": "dev"})
+    return {"nodes": out, "nopos": nopos, "ref": ref, "mark": CFG.get("coverage_mark"), "from": t0, "to": t1, "ignored": ignored, "sources": sources, "origin": origin}
+
+
+async def op_coverage_exclude(body):
+    """Wezel, ktorego nie chcemy w zasiegu (np. radio, ktore stalo przy komputerze): znika ze statystyk i nie jest dalej liczony.
+    Wykluczenie kasuje jego dotychczasowe statystyki; przywrocenie (on=false) zaczyna liczyc od nowa."""
+    k = str(body.get("key") or "").lower()[:12]
+    if not re.fullmatch(r"[0-9a-f]{12}", k):
+        raise ValueError(tr("niepoprawny klucz publiczny"))
+    lst = cov_ignored()
+    removed = 0
+    if body.get("on", True):
+        lst.add(k)
+        removed = db.execute("delete from coverage where key like ?", (k + "%",)).rowcount
+        db.commit()
+    else:
+        lst.discard(k)
+    CFG["coverage_ignore"] = sorted(lst)
+    save_config()
+    return {"ignored": CFG["coverage_ignore"], "removed": removed}
+
+
+async def op_coverage_mark_set(body):
+    """Znacznik zmiany (np. nowa antena): porownujemy okresy przed nim i po nim. on=false kasuje."""
+    CFG["coverage_mark"] = now() if body.get("on", True) else None
+    save_config()
+    return CFG["coverage_mark"]
+
+
 async def op_watch_set(body):
     """Pilnowany kontakt: jego wiadomosci prywatne strona pokazuje w okienku. Zapis tylko w programie, nie w radiu."""
     peer = str(body.get("peer") or "")[:12].lower()
@@ -2434,6 +2627,10 @@ async def op_rpt_neighbours(body):
         raise ValueError(tr("brak odpowiedzi repeatera po 3 próbach"))
     for n in r.get("neighbours", []) if isinstance(r, dict) else []:
         n["names"] = resolve_hash(str(n.get("pubkey", ""))[:8]) if n.get("pubkey") else []
+    try:
+        record_rpt_neighbours(d.id, c["public_key"], r)
+    except Exception:
+        pass
     return r
 
 
@@ -2979,8 +3176,14 @@ async def index(request):
 
 async def sampler():
     await asyncio.sleep(20)
-    last_poll = {}
+    last_poll, last_nb, last_prune = {}, {}, 0.0
     while True:
+        if now() - last_prune > 86400:  # raz na dobe: stare statystyki zasiegu
+            last_prune = now()
+            try:
+                prune_coverage()
+            except Exception:
+                traceback.print_exc()
         for d in list(devices.values()):
             try:
                 await d.sample()
@@ -2997,6 +3200,12 @@ async def sampler():
                     await op_rpt_status({"device": d.id, "key": p["key"]})
                 except Exception:
                     pass
+                if now() - last_nb.get(k, 0) >= 3600:  # raz na godzine lista sasiadow repeatera do statystyk zasiegu
+                    last_nb[k] = now()
+                    try:
+                        await op_rpt_neighbours({"device": d.id, "key": p["key"]})
+                    except Exception:
+                        pass
         await asyncio.sleep(min(CFG["sample_every_s"], 60))
 
 
@@ -3005,6 +3214,7 @@ async def on_startup(app):
         add_device_obj(cfg)
     app["sampler"] = asyncio.create_task(sampler())
     app["position_filler"] = asyncio.create_task(position_filler())
+    app["coverage_backfill"] = asyncio.create_task(backfill_coverage())
 
 
 async def on_cleanup(app):

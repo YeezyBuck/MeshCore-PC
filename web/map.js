@@ -12,10 +12,72 @@ const MAP = (() => {
   const dark = () => { const t = document.documentElement.dataset.theme || 'dark'; return t === 'dark' || (t === 'auto' && !!window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); };
   const saved = (() => { try { return JSON.parse(localStorage.getItem('mc_map') || '{}'); } catch (e) { return {}; } })();
   const S = Object.assign({lat: 52, lon: 19, z: 6}, saved.view || {});
-  const opt = Object.assign({types: {1: true, 2: true, 3: true, 4: true}, age: 0, src: '', fav: false, chat: false, q: '', bg: 'off', dim: dark()}, saved, {view: undefined});
+  const opt = Object.assign({types: {1: true, 2: true, 3: true, 4: true}, age: 0, src: '', fav: false, chat: false, q: '', bg: 'off', dim: dark(), cov: false, covdev: 'all', covper: 7, covmode: 'now'}, saved, {view: undefined});
   if (!BG[opt.bg]) opt.bg = 'off';
   let cv, g, W = 0, H = 0, dpr = 1, items = [], hover = null, sel = null, route = null, raf = 0, ready = false, hadView = !!saved.view, dragged = false;
   const tiles = new Map();
+  // ---------------------------------------------------------------- zasięg odbioru
+  const cov = {rows: new Map(), before: new Map(), lost: [], nopos: [], ignored: [], sources: [], mark: null, stats: null};
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const snrColor = v => { const tt = Math.max(0, Math.min(1, (v + 10) / 22)), [a, b, u] = tt < .5 ? [hex('#f0605a'), hex('#d29922'), tt * 2] : [hex('#d29922'), hex('#3fb950'), (tt - .5) * 2];
+    return 'rgb(' + a.map((x, i) => Math.round(x + (b[i] - x) * u)).join(',') + ')'; };
+  const covOn = () => opt.cov && cov.stats;
+  async function loadCov() {
+    if (!opt.cov) return;
+    const dev = opt.covdev || 'all', per = +opt.covper || 7, t1 = Date.now() / 1000;
+    const q = w => api('coverage', {device: dev, from: w[0], to: w[1]});
+    let nowW = [t1 - per * 86400, t1], befW = null;
+    const r0 = await api('coverage', {device: dev, from: t1 - 60, to: t1}); cov.mark = r0.mark; cov.sources = r0.sources || [];
+    if (opt.covmode !== 'now' && !cov.mark) { opt.covmode = 'now'; }
+    if (opt.covmode === 'before') nowW = [cov.mark - per * 86400, cov.mark];
+    if (opt.covmode === 'diff') { nowW = [cov.mark, t1]; befW = [cov.mark - (t1 - cov.mark), cov.mark]; }
+    const r = await q(nowW); cov.rows = new Map(r.nodes.map(n => [n.key, n])); cov.nopos = r.nopos; cov.ignored = r.ignored || []; cov.origin = r.origin || null;
+    cov.before = new Map(); cov.lost = [];
+    if (befW) { const b = await q(befW); cov.before = new Map(b.nodes.map(n => [n.key, n])); cov.lost = b.nodes.filter(n => !cov.rows.has(n.key)); }
+    const far = r.nodes.reduce((m, n) => Math.max(m, n.dist || 0), 0), avg = r.nodes.length ? r.nodes.reduce((a, n) => a + n.snr_best, 0) / r.nodes.length : null;
+    cov.stats = {n: r.nodes.length, far, avg, nopos: r.nopos.length};
+    covUi(); redraw();
+  }
+  function covUi() {
+    $('#mcovbox').hidden = !opt.cov;
+    [['now', 'mcovnow'], ['before', 'mcovbefore'], ['diff', 'mcovdiff']].forEach(([m, id]) => { $('#' + id).classList.toggle('cur', opt.covmode === m); $('#' + id).disabled = m !== 'now' && !cov.mark; });
+    $('#mcovper').value = String(opt.covper);
+    const s = cov.stats, d = $('#mcovdev'), cur = opt.covdev || 'all';
+    const devs = cov.sources.filter(x => x.kind === 'dev'), rpts = cov.sources.filter(x => x.kind === 'rpt');
+    d.innerHTML = ''; d.append(el('option', {value: 'all', textContent: t('wszystkie moje radia')}));
+    devs.forEach(x => d.append(el('option', {value: x.id, textContent: t('radio: {name}', {name: x.name})})));
+    rpts.forEach(x => d.append(el('option', {value: x.id, textContent: t('sąsiedzi repeatera: {name}', {name: x.name})})));
+    d.value = [...d.options].some(o => o.value === cur) ? cur : 'all';
+    const nm = cov.nopos.map(n => n.name).join(', ');
+    $('#mcovinfo').textContent = !s ? '' : [t('słychać: {n}', {n: s.n}), t('najdalej: {km} km', {km: s.far.toFixed(1)}), s.avg != null ? t('średni SNR: {db} dB', {db: s.avg.toFixed(1)}) : '',
+      s.nopos ? t('bez pozycji: {n}', {n: s.nopos}) : '', cov.mark ? t('znacznik: {d}', {d: new Date(cov.mark * 1000).toLocaleDateString(I18N.locale())}) : t('brak znacznika zmiany')].filter(Boolean).join(' · ');
+    $('#mcovinfo').title = nm ? t('Słyszane, ale bez znanej pozycji: {list}', {list: nm}) : '';
+    $('#mcovign').hidden = !cov.ignored.length; $('#mcovign').textContent = t('Wykluczone ({n})', {n: cov.ignored.length});
+  }
+  function drawCoverage(css, ink) {
+    if (!covOn()) return;
+    const refs = cov.origin ? [cov.origin] : ownPoints(), maxN = Math.max(1, ...[...cov.rows.values()].map(n => n.n));
+    [...cov.rows.values()].forEach(n => {
+      const [x, y] = toScreen(n.lat, n.lon); n.sx = x; n.sy = y;
+      refs.forEach(p => { const [rx, ry] = toScreen(p.lat, p.lon); g.strokeStyle = snrColor(n.snr_best); g.globalAlpha = .6; g.lineWidth = 1 + 3.2 * Math.log1p(n.n) / Math.log1p(maxN);
+        g.beginPath(); g.moveTo(rx, ry); g.lineTo(x, y); g.stroke(); g.globalAlpha = 1; });
+    });
+    cov.lost.forEach(n => { const [x, y] = toScreen(n.lat, n.lon); g.setLineDash([3, 3]); g.strokeStyle = css.getPropertyValue('--mute'); g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 7, 0, 7); g.stroke(); g.setLineDash([]);
+      g.textAlign = 'left'; label(n.name + ' ' + t('(zniknął)'), x + 10, y + 4, css); });
+    cov.rows.forEach(n => {
+      g.fillStyle = snrColor(n.snr_best); g.strokeStyle = css.getPropertyValue('--panel') || '#000'; g.lineWidth = 2; g.beginPath(); g.arc(n.sx, n.sy, 7, 0, 7); g.fill(); g.stroke();
+      if (opt.covmode === 'diff' && !cov.before.has(n.key)) { g.strokeStyle = '#58a6ff'; g.lineWidth = 3; g.beginPath(); g.arc(n.sx, n.sy, 11, 0, 7); g.stroke(); }
+      const b = cov.before.get(n.key), dl = opt.covmode === 'diff' && b ? n.snr_best - b.snr_best : null;
+      label(n.name + (dl != null && Math.abs(dl) >= .5 ? ' ' + (dl > 0 ? '+' : '') + dl.toFixed(1) : '') + (opt.covmode === 'diff' && !b ? ' ' + t('(nowy)') : ''), n.sx + 10, n.sy + 4, css);
+    });
+    // legenda
+    const lx = W - 210, ly = H - 46, gr = g.createLinearGradient(lx, 0, lx + 120, 0); gr.addColorStop(0, snrColor(-10)); gr.addColorStop(.5, snrColor(1)); gr.addColorStop(1, snrColor(12));
+    g.fillStyle = css.getPropertyValue('--panel'); g.globalAlpha = .85; g.fillRect(lx - 8, ly - 20, 206, 56); g.globalAlpha = 1;
+    g.fillStyle = gr; g.fillRect(lx, ly, 120, 8); g.fillStyle = ink; g.font = '11px sans-serif'; g.textAlign = 'left';
+    g.fillText('SNR −10', lx, ly + 22); g.textAlign = 'right'; g.fillText('+12 dB', lx + 120, ly + 22); g.textAlign = 'left';
+    g.fillText(t('grubość linii = liczba pakietów'), lx, ly - 6);
+  }
+  const covTip = it => { const n = covOn() && cov.rows.get(it.key); return n ? ' · SNR ' + n.snr_best + ' dB · ' + t('pakiety: {n}', {n: n.n}) : ''; };
 
   const save = () => { try { localStorage.setItem('mc_map', JSON.stringify({...opt, view: S})); } catch (e) {} };
   const world = z => 256 * 2 ** z;
@@ -126,13 +188,15 @@ const MAP = (() => {
     vis.forEach(it => {
       const [x, y] = toScreen(it.lat, it.lon); it.sx = x; it.sy = y; it.on = x > -20 && x < W + 20 && y > -20 && y < H + 20;
       if (!it.on) return;
-      const age = it.last_advert ? (now - it.last_advert) / 86400 : 99; g.globalAlpha = age < 1 ? 1 : age < 7 ? 0.8 : age < 30 ? 0.55 : 0.3;
+      if (covOn() && cov.rows.has(it.key)) { const n = cov.rows.get(it.key); it.sx = n.sx = x; it.sy = n.sy = y; return; }
+      const age = it.last_advert ? (now - it.last_advert) / 86400 : 99; g.globalAlpha = covOn() ? 0.15 : age < 1 ? 1 : age < 7 ? 0.8 : age < 30 ? 0.55 : 0.3;
       g.fillStyle = g.strokeStyle = COLOR[it.type] || COLOR[1]; shape(it.type, x, y, it.type === 2 ? 5 : 4.5);
       if (it.in_radio) g.fill(); else { g.lineWidth = 1.6; g.stroke(); }  // pusty znacznik = tylko w bazie programu, nie ma go w radiu
       if (it.fav) { g.strokeStyle = ink; g.lineWidth = 1.5; g.stroke(); }
       g.globalAlpha = 1;
     });
-    vis.forEach(it => { if (it.on && (S.z >= 10 || (it.fav && S.z >= 7) || it === hover || it === sel)) label(it.name, it.sx + 8, it.sy + 4, css); });
+    vis.forEach(it => { if (it.on && !(covOn() && cov.rows.has(it.key) && it !== sel) && !(covOn() && it !== hover && it !== sel) && (S.z >= 10 || (it.fav && S.z >= 7) || it === hover || it === sel)) label(it.name, it.sx + 8, it.sy + 4, css); });
+    drawCoverage(css, ink);
     if (sel && sel.on && visible(sel)) { g.strokeStyle = '#ff7b72'; g.lineWidth = 2; g.beginPath(); g.arc(sel.sx, sel.sy, 11, 0, 7); g.stroke(); }
     // własne urządzenia
     ownPoints().forEach(p => { const [x, y] = toScreen(p.lat, p.lon); g.strokeStyle = '#f0883e'; g.fillStyle = '#f0883e'; g.lineWidth = 2;
@@ -205,6 +269,8 @@ const MAP = (() => {
   function panel(it) {
     const box = $('#mpanel'); box.innerHTML = ''; box.hidden = !it; if (!it) return;
     const when = it.last_advert ? fmtT(it.last_advert) : '-', dist = it.dist != null ? it.dist.toFixed(1) + ' km / ' + Math.round(it.az) + '°' : '-';
+    const cv0 = covOn() && cov.rows.get(it.key);
+    if (cv0) box.append(el('div', {textContent: t('Zasięg odbioru: najlepszy SNR {best} dB, średni {avg} dB, pakietów: {n}, ostatnio {when}', {best: cv0.snr_best, avg: cv0.snr_avg, n: cv0.n, when: fmtT(cv0.last)}) + (cv0.direct ? ' · ' + t('słyszany bezpośrednio') : '')}));
     box.append(el('h3', {textContent: (it.fav ? '★ ' : '') + it.name + ' (' + typeName(it.type) + ')'}),
       el('div', {className: 'mute', textContent: [t('klucz: {key}', {key: it.key.slice(0, 12)}), it.lat.toFixed(5) + ', ' + it.lon.toFixed(5), t('Odległość / azymut') + ': ' + dist,
         t('Ostatni anons') + ': ' + when, t('Trasa') + ': ' + (!it.in_radio ? '-' : it.path < 0 ? 'flood' : it.path + ' hop'), it.in_radio ? t('w radiu') : t('tylko u nas')].join(' · ')}));
@@ -214,6 +280,10 @@ const MAP = (() => {
     if (it.in_radio && (it.type === 1 || it.type === 2)) row.append(b('Napisz', async () => { state.dm = it.key.slice(0, 12); state.dmName = it.name; showTab('msg'); }));
     if (it.in_radio) row.append(b('Ping/trasa', async () => { state.netTarget = it.key; showTab('net'); }), b('Pokaż zapisaną trasę', () => drawSaved(it)));
     row.append(b('Wyśrodkuj', async () => center(it.lat, it.lon, Math.max(S.z, 12))));
+    if (cv0) row.append(b('Wyklucz z zasięgu', async () => {
+      if (!confirm(t('Wykluczyć {name} z zasięgu? Zniknie z mapy i statystyk, jego dotychczasowa historia zasięgu zostanie skasowana i nie będzie dalej liczony. Możesz go potem przywrócić.', {name: it.name}))) return;
+      const r = await api('coverage_exclude', {key: it.key, on: true}); toast(t('Wykluczono {name} (skasowano wpisów: {n})', {name: it.name, n: r.removed})); sel = null; panel(null); await loadCov();
+    }));
     if (it.in_radio && it.type === 2) row.append(b('Dodaj do trace', async () => { state.hops.push(it.key); toast(t('Dodano {name}', {name: it.name})); }));
     row.append(linkEl(liteUrl(it.key), 'Litescope'), linkEl(`${PL_MAP}?lat=${it.lat.toFixed(5)}&lon=${it.lon.toFixed(5)}&zoom=14`, t('Mapa MeshCore Polska'), t('Otwiera zewnętrzną stronę mapa.meshcorepolska.org z tą pozycją')));
     box.append(row);
@@ -225,7 +295,7 @@ const MAP = (() => {
   const plLink = () => `${PL_MAP}?lat=${S.lat.toFixed(4)}&lon=${S.lon.toFixed(4)}&zoom=${Math.max(3, Math.min(18, Math.round(S.z)))}`;
   function syncUi() {
     [1, 2, 3, 4].forEach(k => { $('#mt' + k).checked = !!opt.types[k]; }); $('#mage').value = String(opt.age); $('#msrc').value = opt.src; $('#mfav').checked = opt.fav; $('#mchat').checked = opt.chat; $('#mfind').value = opt.q;
-    $('#mbg').value = opt.bg; $('#mdim').checked = opt.dim; $('#mdimrow').hidden = !(BG[opt.bg] && !BG[opt.bg].native); bgNote();
+    $('#mcov').checked = !!opt.cov; $('#mbg').value = opt.bg; $('#mdim').checked = opt.dim; $('#mdimrow').hidden = !(BG[opt.bg] && !BG[opt.bg].native); bgNote();
   }
   function bgNote() {
     const bg = BG[opt.bg], a = $('#mattr'); a.innerHTML = ''; a.hidden = !bg;
@@ -248,7 +318,7 @@ const MAP = (() => {
       } else {
         const h = hit(e.offsetX, e.offsetY); if (h !== hover) { hover = h; redraw(); }
         tip.style.display = h ? 'block' : 'none'; cv.style.cursor = h ? 'pointer' : 'grab';
-        if (h) { tip.textContent = h.name + ' · ' + typeName(h.type) + (h.dist != null ? ' · ' + h.dist.toFixed(1) + ' km' : ''); tip.style.left = Math.min(e.offsetX + 12, W - tip.offsetWidth - 4) + 'px'; tip.style.top = Math.max(e.offsetY - 28, 2) + 'px'; }
+        if (h) { tip.textContent = h.name + ' · ' + typeName(h.type) + (h.dist != null ? ' · ' + h.dist.toFixed(1) + ' km' : '') + covTip(h); tip.style.left = Math.min(e.offsetX + 12, W - tip.offsetWidth - 4) + 'px'; tip.style.top = Math.max(e.offsetY - 28, 2) + 'px'; }
       }
     });
     const up = e => { ptr.delete(e.pointerId); pinch = 0; cv.style.cursor = 'grab'; if (!ptr.size) { save(); if (!dragged) select(hit(e.offsetX, e.offsetY), false); } };
@@ -267,6 +337,18 @@ const MAP = (() => {
     $('#mfind').oninput = e => { opt.q = e.target.value; save(); redraw(); };
     $('#mbg').onchange = e => { opt.bg = e.target.value; if (S.z > maxZ()) S.z = maxZ(); syncUi(); save(); redraw(); };
     $('#mdim').onchange = e => { opt.dim = e.target.checked; save(); redraw(); };
+    const covGo = () => loadCov().catch(e => toast(e.message, true));
+    $('#mcov').onchange = e => { opt.cov = e.target.checked; save(); covUi(); if (opt.cov) covGo(); else redraw(); };
+    $('#mcovdev').onchange = e => { opt.covdev = e.target.value; save(); covGo(); };
+    $('#mcovper').onchange = e => { opt.covper = +e.target.value; save(); covGo(); };
+    [['mcovnow', 'now'], ['mcovbefore', 'before'], ['mcovdiff', 'diff']].forEach(([id, m]) => { $('#' + id).onclick = () => { opt.covmode = m; save(); covGo(); }; });
+    $('#mcovign').onclick = () => {
+      const list = el('div', {style: 'display:flex;flex-direction:column;gap:8px'});
+      cov.ignored.forEach(x => { const bt = el('button', {className: 'b s', textContent: t('Przywróć')}); bt.onclick = () => act(bt, async () => { await api('coverage_exclude', {key: x.key, on: false}); closeModal(); await loadCov(); toast(t('Przywrócono {name}: liczony od nowa', {name: x.name})); });
+        list.append(el('div', {className: 'row'}, el('span', {textContent: x.name + ' · ' + x.key.slice(0, 8)}), bt)); });
+      openModal(t('Wykluczone z zasięgu'), list);
+    };
+    $('#mcovmark').onclick = () => act($('#mcovmark'), async () => { await api('coverage_mark_set', {on: true}); toast(t('Znacznik zmiany ustawiony na dziś')); await loadCov(); });
     $('#mdraw').onclick = () => act($('#mdraw'), async () => drawText($('#mroute').value));
     $('#mroute').onkeydown = e => { if (e.key === 'Enter') $('#mdraw').click(); };
     $('#mhops').onclick = () => drawHops();
@@ -278,6 +360,7 @@ const MAP = (() => {
     syncUi(); resize();
     const list = (await api('nodes', {device: curDev().id})).nodes, peers = (await api('dm_peers').catch(() => [])).map(p => p.peer);
     items = list.filter(c => c.lat || c.lon).map(c => ({...c, fl: fold(c.name) + ' ' + c.key.slice(0, 12), chat: peers.some(p => c.key.startsWith(p))}));
+    if (opt.cov) await loadCov().catch(e => toast(e.message, true)); else covUi();
     if (!hadView) { fit(); hadView = true; }
     const want = state.mapSel && items.find(i => i.key === state.mapSel); state.mapSel = null;
     const mr = state.msgRoute; state.msgRoute = null;
