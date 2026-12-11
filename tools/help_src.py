@@ -1,0 +1,267 @@
+"""Zrodlo tresci pomocy: z tego pliku powstaja web/help/pl.json, web/help/en.json, web/help/news.json (zakladka Pomoc, okienko
+"Co nowego") oraz docs/MANUAL.pl.md i docs/MANUAL.md (python tools/build_manual.py).
+
+Skladnia tresci: akapity oddzielone pusta linia, punkty zaczynaja sie od "- ", **pogrubienie**, `kod`, [[id|tekst]] = odnosnik do rozdzialu.
+"""
+
+SECTIONS = [
+ ("start",
+  "Pierwsze kroki", "Getting started",
+  """Program łączy się z Twoimi radiami MeshCore przez Bluetooth i pokazuje wiadomości, kontakty, mapę i narzędzia w przeglądarce.
+
+**Podłączenie radia:**
+- Rozłącz radio w telefonie (Bluetooth pozwala na jednego klienta naraz).
+- Wejdź w **Urządzenia** i kliknij **Skanuj urządzenia BLE**.
+- Wpisz PIN z ekranu radia i kliknij **Paruj (PIN)**, potem **Dodaj**.
+- Poczekaj, aż kropka przy radiu zzielenieje. Wczytywanie kilkuset kontaktów trwa chwilę.
+
+Przy wyjściu z domu **wyłącz** radio w programie (**Urządzenia → Wyłącz**), żeby telefon mógł się z nim połączyć.
+
+Co dalej: [[connect|łączenie z radiem]], [[messages|wiadomości]], [[contacts|kontakty]].""",
+  """The program connects to your MeshCore radios over Bluetooth and shows messages, contacts, the map and tools in your browser.
+
+**Connecting a radio:**
+- Disconnect the radio from your phone (Bluetooth allows one client at a time).
+- Open **Devices** and click **Scan for BLE devices**.
+- Enter the PIN shown on the radio and click **Pair (PIN)**, then **Add**.
+- Wait until the dot next to the radio turns green. Loading a few hundred contacts takes a while.
+
+When you leave home, **switch the radio off** in the program (**Devices → Disable**) so your phone can connect to it.
+
+Next: [[connect|connecting to a radio]], [[messages|messages]], [[contacts|contacts]]."""),
+
+ ("connect",
+  "Łączenie z radiem", "Connecting to a radio",
+  """Przy łączeniu widać etap i upływający czas: **łączę przez Bluetooth**, **czytam kontakty**, **czytam kanały**.
+
+- Na samo połączenie program czeka do 40 s. Jeśli radio nie odpowiada, pojawia się błąd z podpowiedzią i odliczanie do ponowienia.
+- Przycisk **Połącz ponownie** (Urządzenia) przerywa bieżącą próbę i zaczyna od zera.
+- Jeśli połączenie pęka podczas czytania kontaktów: przysuń radio do komputera, zasil je z ładowarki i wyłącz Bluetooth w telefonie.
+- Radio, które trzyma telefon albo inny program, nie jest widoczne dla komputera.
+
+Więcej: [[trouble|kiedy coś nie działa]].""",
+  """While connecting you see the stage and the elapsed time: **connecting over Bluetooth**, **reading contacts**, **reading channels**.
+
+- The program waits up to 40 s for the connection itself. If the radio does not answer, you get an error with a hint and a countdown to the next try.
+- The **Reconnect** button (Devices) stops the current attempt and starts from scratch.
+- If the link drops while contacts are being read: move the radio closer to the computer, power it from a charger and switch Bluetooth off on your phone.
+- A radio held by your phone or another program is not visible to the computer.
+
+More: [[trouble|when something does not work]]."""),
+
+ ("messages",
+  "Wiadomości", "Messages",
+  """**Kanały** są wspólne dla wszystkich Twoich radiów: ta sama historia, niezależnie od tego, na którym miejscu kanał stoi w danym radiu. Wiadomość wysyłasz z radia wybranego na górnym pasku.
+
+**Wiadomości prywatne** należą do klucza radia: radia z tym samym kluczem (np. V3, Lily i telefon) mają wspólne rozmowy, radio z innym kluczem ma osobne. Zobacz [[identity|klucz i tożsamość]].
+
+**Status wiadomości prywatnej:**
+- Program wysyła do 5 prób. Pierwsze dwie idą zapisaną trasą, od trzeciej kasuje trasę i wysyła flood.
+- Zielone **ACK** oznacza, że odbiorca potwierdził odbiór. **Brak ACK** nie zawsze znaczy, że nie dotarło, bo samo potwierdzenie mogło zginąć.
+- **Ponów (flood)** wysyła ponownie z wymuszeniem floodu.
+- **Pokaż trasę na mapie** i link do analizatora pojawiają się, gdy któreś z radiów usłyszało pakiet.""",
+  """**Channels** are shared by all your radios: the same history, whatever slot the channel sits in on a given radio. You send from the radio selected in the top bar.
+
+**Direct messages** belong to the radio's key: radios with the same key (e.g. V3, Lily and your phone) share their conversations, a radio with a different key has its own. See [[identity|key and identity]].
+
+**Direct message status:**
+- The program makes up to 5 tries. The first two use the stored route; from the third it clears the route and sends a flood.
+- A green **ACK** means the recipient confirmed reception. **No ACK** does not always mean it did not arrive, the acknowledgement itself may have been lost.
+- **Retry (flood)** sends it again, forcing a flood.
+- **Show route on map** and the analyzer link appear when one of the radios heard the packet."""),
+
+ ("contacts",
+  "Kontakty", "Contacts",
+  """Lista pokazuje wszystkie węzły, które program zna, i oznacza, które są w pamięci radia, a które tylko w bazie programu (radio ma limit 350 kontaktów i nadpisuje najstarsze).
+
+- **Kontakty z:** wybierasz radio albo **wszystkie radia**. Przy wszystkich widać przy kontakcie, w których radiach jest.
+- **Przywróć do radia** dopisuje węzeł znany tylko programowi z powrotem do radia.
+- Gwiazdka oznacza ulubiony; ulubione radio nadpisuje na końcu.
+- **Dodaj kontakt** przyjmuje link z analizatora albo kod QR i sam uzupełnia nazwę, typ i pozycję.
+- **Brakujące pozycje** program uzupełnia sam z bazy węzłów i z Litescope (wysyła tylko klucz publiczny) i dopisuje do radia; ulubione zostają tylko w programie. Można to wyłączyć przełącznikiem nad listą.
+- **Kopiuj ulubione do** przenosi ulubione do drugiego radia.
+
+Ustawienia radia dotyczące kontaktów (nadpisywanie, typy, dziennik zdarzeń) są w **Urządzenia → Kontakty w radiu**.""",
+  """The list shows every node the program knows and marks which are in the radio's memory and which only in the program database (the radio has a limit of 350 contacts and overwrites the oldest).
+
+- **Contacts from:** choose a radio or **all radios**. With all radios, each contact shows which radios have it.
+- **Restore to radio** writes a node known only to the program back into the radio.
+- A star marks a favourite; the radio overwrites favourites last.
+- **Add contact** accepts an analyzer link or a QR code and fills in the name, type and position by itself.
+- **Missing positions** are filled in automatically from the node database and from Litescope (only the public key is sent) and written to the radio; favourites stay only in the program. You can switch this off above the list.
+- **Copy favourites to** moves favourites to another radio.
+
+The radio's contact settings (overwrite, node types, event log) are in **Devices → Contacts in the radio**."""),
+
+ ("watch",
+  "Pilnowane kontakty", "Watched contacts",
+  """Dzwonek **🔕 pilnuj** przy kontakcie (w Kontaktach albo nad rozmową) włącza okienko: gdy ten kontakt napisze do Ciebie wiadomość prywatną, wyskakuje okienko z treścią i polem szybkiej odpowiedzi.
+
+- Odpowiedź wychodzi z radia, które odebrało wiadomość, i w okienku widać ACK.
+- Kolejne wiadomości od tej osoby dopisują się do tego samego okienka.
+- Dźwięk wyłączysz polem **dźwięk** w okienku. Gdy karta jest w tle, przeglądarka pokaże też powiadomienie systemowe (zgódź się, gdy zapyta).
+- Okienko działa tylko wtedy, gdy strona programu jest otwarta.""",
+  """The **🔕 watch** bell next to a contact (in Contacts or above a conversation) turns on a pop-up: when that contact sends you a direct message, a window appears with the text and a quick reply box.
+
+- The reply goes out through the radio that received the message, and the window shows the ACK.
+- Further messages from that person are added to the same window.
+- Switch the sound off with the **sound** box in the window. When the tab is in the background the browser also shows a system notification (allow it when asked).
+- The pop-up only works while the program's page is open."""),
+
+ ("channels",
+  "Kanały", "Channels",
+  """Radia z tym samym kluczem mają te same kanały: kanał dodany na jednym trafia do pozostałych, gdy się połączą (w wolne miejsca, nic nie jest nadpisywane).
+
+- **Dodanie** kanału: Urządzenia → Kanały. Nazwa z # liczy klucz z nazwy, inne nazwy wymagają klucza hex.
+- **Usunięcie w programie** usuwa kanał ze wszystkich Twoich radiów. Usunięcie tylko w telefonie nie wystarczy, kanał wróci po połączeniu z komputerem.
+- Test z zakładki Testy używa kanału **#bot**, gdziekolwiek stoi.
+- Radio z innym kluczem ma własne kanały i nie jest synchronizowane.""",
+  """Radios with the same key have the same channels: a channel added on one is added to the others when they connect (into free slots, nothing is overwritten).
+
+- **Adding** a channel: Devices → Channels. A name starting with # derives its key from the name, other names need a hex key.
+- **Deleting in the program** removes the channel from all your radios. Deleting it only on the phone is not enough, it comes back when the phone connects to the computer.
+- The test in the Tests tab uses the **#bot** channel, wherever it sits.
+- A radio with a different key has its own channels and is not synchronised."""),
+
+ ("identity",
+  "Klucz i tożsamość", "Key and identity",
+  """Każde radio ma klucz. Dla innych użytkowników klucz to Ty.
+
+- **Ten sam klucz** (klony): jedna tożsamość. Wiadomość prywatna może dotrzeć do kilku radiów naraz i każde odeśle ACK. Nadawca zobaczy „doręczone”, nawet jeśli telefon w tym czasie był poza zasięgiem; wiadomość czeka wtedy w programie na komputerze.
+- **Inny klucz**: osobna tożsamość z własnymi rozmowami, kontaktami i kanałami.
+- Wiadomości nie synchronizują się między radiami: każde ma to, co samo usłyszało. W programie widzisz wiadomości wszystkich radiów podłączonych do komputera.
+- Wysyłasz zawsze z radia wybranego na górnym pasku.""",
+  """Every radio has a key. To other users, the key is you.
+
+- **The same key** (clones): one identity. A direct message can reach several radios at once and each sends an ACK. The sender sees "delivered" even if your phone was out of range at the time; the message then waits in the program on your computer.
+- **A different key**: a separate identity with its own conversations, contacts and channels.
+- Messages are not synchronised between radios: each has what it heard itself. In the program you see the messages of all radios connected to the computer.
+- You always send from the radio selected in the top bar."""),
+
+ ("coverage",
+  "Zasięg odbioru", "Reception range",
+  """Mapa → **Zasięg odbioru** pokazuje, kogo Twoje radia słyszą **bezpośrednio** i z jakim SNR. Kolor punktu to najlepszy SNR (czerwony słaby, zielony dobry), grubość linii to liczba pakietów.
+
+**Źródło** do wyboru:
+- **wszystkie moje radia** albo konkretne radio: to, co ono samo słyszy (ostatni repeater na trasie pakietu i anonsy z bliska),
+- **sąsiedzi repeatera: …**: lista sąsiadów odpytywanego repeatera, rysowana od jego pozycji. Repeater odpytujesz w zakładce Repeatery (**Odpytuj co…**); wymaga hasła, wystarcza hasło gościa.
+
+**Porównanie przed i po** (np. po zmianie anteny): ustaw **znacznik zmiany: dziś**, odczekaj kilka dni, potem wybierz **Przed zmianą** albo **Różnica**. W różnicy nowo usłyszani mają niebieską obwódkę, przy pozostałych widać zmianę SNR, a ci, którzy zniknęli, mają obwódkę kropkowaną.
+
+**Wykluczanie:** węzeł, który nie powinien się liczyć (np. radio, które stało przy komputerze), wykluczasz w jego panelu. Znika z mapy, jego historia jest kasowana i nie jest dalej liczony; **Wykluczone (N)** pozwala go przywrócić.
+
+**Ograniczenia:** to zasięg odbioru, nie nadawania. Krótkie skróty tras (1–2 B) pasują czasem do kilku repeaterów, takich węzłów program nie zgaduje. Dane zbierają się tylko wtedy, gdy program działa; statystyki starsze niż rok są kasowane.""",
+  """Map → **Reception range** shows who your radios hear **directly** and with what SNR. The colour of a point is the best SNR (red weak, green good), line width is the number of packets.
+
+Choose the **Source**:
+- **all my radios** or one radio: what it hears itself (the last repeater on a packet's route and nearby adverts),
+- **repeater neighbours: …**: the neighbour list of a repeater you query, drawn from its position. You query a repeater in the Repeaters tab (**Poll every…**); it needs a password, the guest password is enough.
+
+**Before and after** (e.g. after changing an antenna): set the **change marker: today**, wait a few days, then choose **Before the change** or **Difference**. In the difference, newly heard nodes get a blue ring, the others show the SNR change, and nodes that disappeared get a dotted ring.
+
+**Excluding:** a node that should not count (e.g. a radio that stood next to the computer) is excluded in its panel. It disappears from the map, its history is deleted and it is no longer counted; **Excluded (N)** lets you restore it.
+
+**Limits:** this is reception range, not transmit range. Short route hashes (1–2 B) sometimes match several repeaters, the program does not guess such nodes. Data is collected only while the program is running; statistics older than a year are deleted."""),
+
+ ("repeaters",
+  "Repeatery", "Repeaters",
+  """Zakładka służy do odczytu i obsługi repeaterów przez radio (repeater nie musi być podłączony do komputera).
+
+- **Logowanie:** hasło admina daje pełną obsługę, hasło gościa wystarcza do odczytu **statusu** i **listy sąsiadów**. Komendy i odczyt konfiguracji wymagają hasła admina.
+- **Status:** napięcie, szum, odebrane i błędne pakiety, czas pracy. Wykresy szumu i błędów rosną z odpytywania.
+- **Odpytuj co…** zapisuje status co jakiś czas (i raz na godzinę listę sąsiadów do statystyk zasięgu).
+- Nie loguj się na cudzym repeaterze bez zgody właściciela.""",
+  """This tab reads and operates repeaters over the radio (the repeater does not have to be connected to the computer).
+
+- **Login:** the admin password gives full control, the guest password is enough to read the **status** and the **neighbour list**. Commands and reading the configuration need the admin password.
+- **Status:** voltage, noise, received and erroneous packets, uptime. The noise and error charts grow with polling.
+- **Poll every…** records the status regularly (and once an hour the neighbour list for the range statistics).
+- Do not log in to someone else's repeater without its owner's permission."""),
+
+ ("tests",
+  "Testy #bot", "#bot tests",
+  """Zakładka Testy wysyła krótką wiadomość (np. T, P, Mt) na kanał **#bot** i czeka na odpowiedź bota. **To jest nadawanie na prawdziwym, wspólnym kanale**, więc nie rób tego bez potrzeby.
+
+Wynik:
+- **zielone**: bot odpowiedział z Twoją nazwą (w dowolnym zapisie); jeśli odpowiedziało kilka botów, widać wszystkie,
+- **żółte** „prawdopodobnie do Ciebie”: bot odpowiedział bez nazwy tuż po Twoim zapytaniu. Jeśli w tym czasie pytał też ktoś inny, program to napisze,
+- **czerwone** „BRAK”: w czasie nasłuchu nic nie przyszło.
+
+Kanał musi nazywać się **#bot** (miejsce w radiu nie ma znaczenia).""",
+  """The Tests tab sends a short message (e.g. T, P, Mt) to the **#bot** channel and waits for a bot reply. **This is transmitting on a real, shared channel**, so do not do it needlessly.
+
+Result:
+- **green**: a bot replied with your name (written in any way); if several bots replied, all are shown,
+- **yellow** "probably for you": a bot replied without a name right after your query. If someone else also asked at that time, the program says so,
+- **red** "NONE": nothing arrived while listening.
+
+The channel must be called **#bot** (its slot in the radio does not matter)."""),
+
+ ("updates",
+  "Aktualizacje", "Updates",
+  """Zakładka **Aktualizacje** porównuje pliki programu z repozytorium na GitHubie (po sumach kontrolnych, bez git) i po potwierdzeniu instaluje nową wersję: robi kopię poprzedniej, zachowuje Twoje dane i cofa zmiany przy błędzie. Tylko Windows, nigdy zdalnie.
+
+Numer wersji (1.0.N) rośnie z każdą zmianą. Po aktualizacji program pokazuje okienko **Co nowego**, a pełna lista jest na końcu tej pomocy.""",
+  """The **Updates** tab compares the program files with the GitHub repository (by checksums, no git needed) and, after you confirm, installs the new version: it backs up the previous one, keeps your data and rolls back on error. Windows only, never remotely.
+
+The version number (1.0.N) grows with every change. After an update the program shows a **What's new** window, and the full list is at the end of this help."""),
+
+ ("remote",
+  "Dostęp zdalny", "Remote access",
+  """Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloudflare, włączany na żądanie, chroniony hasłem i TOTP. Przy dostępie zdalnym część operacji (zmiana ustawień, instalacja aktualizacji, klucze) jest zablokowana. Przeczytaj SECURITY.md w repozytorium przed włączeniem.""",
+  """Optional access to the program from a phone or another computer through a Cloudflare tunnel, started on demand and protected by a password and TOTP. Some operations (changing settings, installing updates, keys) are blocked over remote access. Read SECURITY.md in the repository before enabling it."""),
+
+ ("trouble",
+  "Kiedy coś nie działa", "When something does not work",
+  """**Radio wisi na „łączenie”:** użyj **Połącz ponownie**. Jeśli radia nie widać w skanie BLE: sprawdź zasilanie, wciśnij RST, rozłącz je w telefonie. Gdy po resecie nadal znika (nie widać go też na USB), to zwykle sprzęt: zasilanie, kabel albo gniazdo.
+
+**Błąd „sparuj urządzenie z komputerem”:** Windows nie ma jeszcze parowania. Urządzenia → Skanuj → PIN → Paruj.
+
+**Telefon nie łączy się z radiem:** trzyma je komputer. Kliknij przy nim **Wyłącz** w programie.
+
+**Pusty albo dziwny wpis na liście urządzeń** (bez adresu): usuń go i dodaj radio przez skanowanie.
+
+**Kontakty znikają z radia:** radio ma limit 350 i nadpisuje najstarsze. Program pamięta wszystkie w bazie (**Przywróć do radia**). Podgląd zdarzeń: Urządzenia → Kontakty w radiu.
+
+**Test #bot świeci na czerwono, choć bot odpowiedział:** zobacz [[tests|Testy #bot]]. Odpowiedź mogła być bez Twojej nazwy; sprawdź też, czy radio ma kanał o nazwie #bot.
+
+**Brak trasy przy wiadomości:** trasę widać tylko wtedy, gdy któreś z radiów podłączonych do komputera usłyszało pakiet.
+
+**Nie widać nowej funkcji po aktualizacji:** odśwież stronę klawiszami Ctrl+F5.""",
+  """**The radio is stuck on "connecting":** use **Reconnect**. If the radio does not show up in the BLE scan: check the power, press RST, disconnect it on your phone. If it keeps vanishing after a reset (and is not visible over USB either), it is usually hardware: power, cable or socket.
+
+**Error "pair the device with the computer":** Windows has no pairing yet. Devices → Scan → PIN → Pair.
+
+**Your phone cannot connect to the radio:** the computer is holding it. Click **Disable** next to it in the program.
+
+**An empty or odd entry in the device list** (no address): remove it and add the radio through scanning.
+
+**Contacts vanish from the radio:** the radio has a limit of 350 and overwrites the oldest. The program remembers all of them in its database (**Restore to radio**). Event view: Devices → Contacts in the radio.
+
+**The #bot test is red although the bot replied:** see [[tests|#bot tests]]. The reply may have had no name in it; also check that the radio has a channel called #bot.
+
+**No route shown for a message:** the route is shown only when one of the radios connected to the computer heard the packet.
+
+**A new feature is not visible after an update:** refresh the page with Ctrl+F5."""),
+]
+
+NEWS = [
+ ("1.0.26", ["Zakładka **Pomoc** z wyszukiwarką i przyciskami „?” przy trudniejszych funkcjach.", "Okienko **Co nowego** po aktualizacji."],
+            ["A **Help** tab with search and “?” buttons next to the trickier features.", "A **What's new** window after an update."]),
+ ("1.0.25", ["**Zasięg odbioru** na mapie: kolor wg SNR, źródła (radia i odpytywane repeatery), porównanie przed i po zmianie anteny, wykluczanie węzłów."],
+            ["**Reception range** on the map: colour by SNR, sources (radios and polled repeaters), before and after an antenna change, excluding nodes."]),
+ ("1.0.24", ["Łączenie z radiem: widoczny etap i czas, limit 40 s, odliczanie do ponowienia i przycisk **Połącz ponownie**."],
+            ["Connecting to a radio: visible stage and time, a 40 s limit, a countdown to the retry and a **Reconnect** button."]),
+ ("1.0.23", ["**Pilnowane kontakty**: dzwonek przy kontakcie i okienko z szybką odpowiedzią, dźwiękiem i powiadomieniem."],
+            ["**Watched contacts**: a bell next to a contact and a pop-up with quick reply, sound and notification."]),
+ ("1.0.22", ["Testy #bot rozpoznają różne sposoby zwracania się botów, pokazują wszystkie odpowiedzi i odpowiedzi „prawdopodobnie do Ciebie”."],
+            ["#bot tests recognise the different ways bots address you, show all replies and “probably for you” replies."]),
+ ("1.0.21", ["Radia z tym samym kluczem mają **wspólne kanały** (brakujące są dopisywane przy połączeniu).", "Historia kanałów wg klucza kanału, nie numeru miejsca.", "Nie da się dodać urządzenia bez adresu."],
+            ["Radios with the same key share their **channels** (missing ones are added on connect).", "Channel history follows the channel key, not the slot number.", "A device without an address can no longer be added."]),
+ ("1.0.20", ["**Rozmowy prywatne osobno dla każdego klucza**; w Kontaktach wybór radia albo wszystkich radiów."],
+            ["**Direct messages per key**; in Contacts you can choose one radio or all radios."]),
+ ("1.0.19", ["Trasa także przy ACK dostarczonym w pakiecie PATH."],
+            ["A route is also shown for an ACK delivered in a PATH packet."]),
+ ("1.0.18", ["Numer wersji rośnie z każdą zmianą (1.0.N)."],
+            ["The version number grows with every change (1.0.N)."]),
+]

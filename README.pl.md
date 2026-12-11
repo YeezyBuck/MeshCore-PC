@@ -8,6 +8,8 @@ aplikacja na telefonie, i dodaje narzędzia do sprawdzania, dlaczego wiadomości
 
 Interfejs jest **po polsku i po angielsku** (wybór na górnym pasku).
 
+**Pomoc** jest w programie (zakładka *Pomoc* z wyszukiwarką, przyciski „?” przy trudniejszych funkcjach i okienko *Co nowego* po aktualizacji). Ten sam tekst jest w [instrukcji](docs/MANUAL.pl.md) ([English](docs/MANUAL.md)), generowanej przez `tools/build_manual.py` z `tools/help_src.py`.
+
 ## Możliwości
 
 - Wiadomości na kanałach i prywatne, znaczniki nieprzeczytanych i wzmianek, licznik długości w bajtach
