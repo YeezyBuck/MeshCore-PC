@@ -11,6 +11,7 @@ The interface is available in **English and Polish** (selector in the top bar).
 ## Features
 
 - Channel and direct messages, unread and mention markers, byte-accurate length counter
+- **Watched contacts:** mark a contact with the bell and its direct messages pop up in a window with a quick-reply box and delivery status, with a sound and a system notification when the tab is in the background (the page has to be open)
 - Delivery information: ACK for direct messages (up to 5 tries), repeaters that repeated a channel message
 - **Several companions at once**, scan, PIN pairing, add and remove
 - **Each key is a separate identity:** radios with different keys have separate direct-message histories (radios sharing a key share one); the Contacts tab can show the contacts of one chosen radio or of all of them together
