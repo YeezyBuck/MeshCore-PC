@@ -624,5 +624,15 @@
  "dźwięk": "sound",
  "żadne radio z tym kluczem nie jest teraz połączone": "no radio with this key is connected right now",
  "do: {radio} · {time}": "to: {radio} · {time}",
- "wysyłam…": "sending…"
+ "wysyłam…": "sending…",
+ "łączę przez Bluetooth": "connecting over Bluetooth",
+ "czytam kontakty": "reading contacts",
+ "czytam kanały": "reading channels",
+ "kończę": "finishing",
+ "ponawiam za {s} s": "retrying in {s} s",
+ "Połącz ponownie": "Reconnect",
+ "Przerywa bieżącą próbę i łączy od zera": "Stops the current attempt and connects from scratch",
+ "Łączę ponownie: {name}": "Reconnecting: {name}",
+ "radio nie odpowiada od {s} s: sprawdź zasilanie, zasięg Bluetooth i czy telefon nie jest z nim połączony": "the radio has not answered for {s} s: check power, Bluetooth range and that your phone is not connected to it",
+ "urządzenie jest wyłączone: najpierw je włącz": "the device is disabled: enable it first"
 }
