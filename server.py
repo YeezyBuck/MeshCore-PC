@@ -2569,21 +2569,72 @@ def parse_bot_reply(text):
 
 
 def find_reply(me, chan, t0):
-    """Najwczesniejsza wiadomosc na kanale od kogos innego, w ktorej jest @[nasza nazwa] (bot zawsze wskazuje adresata).
-    Szukamy w odbiorze wszystkich podlaczonych urzadzen, bo odpowiedz moze dojsc tylko do jednego z nich."""
-    best = None
+    """Najlepsza odpowiedz skierowana do nas: (czas, urzadzenie, nadawca, tresc) albo None."""
+    for r in find_replies(me, chan, t0):
+        if r["direct"]:
+            return (r["ts"], r["dev"], r["sender"], r["body"])
+    return None
+
+
+def mentions(me, body):
+    """Czy tresc zwraca sie do nas. Boty robia to roznie: @[nazwa], @nazwa albo sama nazwa, czasem bez emoji."""
     if not me:
-        return None
+        return False
+    if f"@[{me}]" in body:
+        return True
+    plain = re.sub(r"[^\w\s\-./()]", "", me).strip()  # nazwa bez emoji i ozdobnikow
+    for name in {me.strip(), plain}:
+        if not name:
+            continue
+        # caly wyraz: "SP5ABC" nie pasuje do "SP5ABC-RPT" ani "SP5ABCD"; sama nazwa (bez @) tylko gdy ma co najmniej 4 znaki
+        at = "@" if len(name) < 4 else "@?"
+        if re.search(r"(?<![\w\-])" + at + re.escape(name) + r"(?![\w\-])", body, re.I):
+            return True
+    return False
+
+
+REPLY_LOOK = re.compile(r"\bhops?\b|\bpong\b|\bpaths?\b|\bsnr\b|\brssi\b|\back\b|\bcopy\b|^\s*[0-9a-f]{2,6}:\s", re.I)
+QUERY_LOOK = re.compile(r"^\s*(t|test|mt|p|ping|path)\s*[.!?]*\s*$", re.I)
+LIKELY_WINDOW_S = 45
+
+
+def find_replies(me, chan, t0):
+    """Odpowiedzi na nasz test, od wszystkich botow, ze wszystkich podlaczonych radiow (kanal rozpoznajemy po kluczu).
+    direct=True: zawiera nasza nazwe. direct=False: wyglada na odpowiedz bota bez nazwy adresata i przyszla zaraz po
+    naszym zapytaniu; 'others' to osoby, ktore pytaly w tym czasie (wtedy nie wiadomo, czyja to odpowiedz)."""
+    if not me:
+        return []
+    key = None
     for dv in devices.values():
+        ids = getattr(dv, "chan_ids", None) or []
+        if 0 <= chan < len(ids) and ids[chan] and any(ts >= t0 and ch == chan for ts, ch, _ in dv.recent_chan):
+            key = ids[chan]
+            break
+    heard = []
+    for dv in devices.values():
+        ids = getattr(dv, "chan_ids", None) or []
         for ts, ch, tx in list(dv.recent_chan):
-            if ts < t0 or ch != chan:
-                continue
-            sender, body = split_sender(tx)
-            if sender == me or f"@[{me}]" not in body:
-                continue
-            if best is None or ts < best[0]:
-                best = (ts, dv.id, sender, body)
-    return best
+            same = (0 <= ch < len(ids) and ids[ch] == key) if key and ids else ch == chan
+            if same and ts >= t0 - 30:
+                sender, body = split_sender(tx)
+                heard.append((ts, dv.id, sender, body))
+    heard.sort(key=lambda x: x[0])
+    asked, out, seen = [], [], set()
+    for ts, dev, sender, body in heard:
+        if QUERY_LOOK.match(body):
+            if sender != me and sender not in asked:
+                asked.append(sender)
+            continue
+        if ts < t0 or sender == me or (sender, body) in seen:
+            continue
+        seen.add((sender, body))
+        is_bot = "bot" in sender.lower()
+        if mentions(me, body):
+            out.append({"ts": ts, "dev": dev, "sender": sender, "body": body, "direct": True, "bot": is_bot or bool(REPLY_LOOK.search(body)), "others": []})
+        elif is_bot and "@" not in body and ts - t0 <= LIKELY_WINDOW_S and REPLY_LOOK.search(body):
+            out.append({"ts": ts, "dev": dev, "sender": sender, "body": body, "direct": False, "bot": True, "others": list(asked)})
+    out.sort(key=lambda r: (not r["direct"], not r["bot"], r["ts"]))  # najpierw do nas i od botow, potem wg czasu
+    return out
 
 
 async def run_test(d, body, tid):
@@ -2616,13 +2667,15 @@ async def run_test(d, body, tid):
         await say(tr("wysłano '{text}' na kanał #bot (miejsce {chan}): {result}; nasłuch do {s} s", text=text, chan=chan, result=r.type.name, s=listen))
         me = d.mc.self_info.get("name", "")
         await store_message(d.id, "chan", chan, "", me, text, 0, None, "out", int(time.time()))
-        reply = None
-        while now() < t0 + listen:  # konczymy zaraz po odpowiedzi do nas
+        reply, stop = None, t0 + listen
+        while now() < stop:
             await asyncio.sleep(1)
-            reply = find_reply(me, chan, t0)
-            if reply:
-                await asyncio.sleep(1.5)
-                break
+            found = find_replies(me, chan, t0)
+            if any(r["direct"] for r in found):  # mamy odpowiedz do nas: jeszcze chwila na pozostale boty
+                stop = min(stop, min(r["ts"] for r in found if r["direct"]) + 10)
+        found = find_replies(me, chan, t0)
+        reply = find_reply(me, chan, t0)
+        likely = [r for r in found if not r["direct"]]
         got = {tx for dv in devices.values() for ts, ch, tx in dv.recent_chan if ts >= t0 and ch == chan}
         bot = [reply[2] + ": " + reply[3]] if reply else []
         parsed = parse_bot_reply(reply[3]) if reply else {"route": None, "bot_hops": None, "bot_time_s": None, "bot_km": None}
@@ -2635,12 +2688,20 @@ async def run_test(d, body, tid):
         result = {"text": text, "listened": len(got), "bot_reply": bot[0] if bot else None, "route": route,
                   "route_names": names, "hops": len(route.split(",")) if route else None, "log": log,
                   "bot_hops": parsed["bot_hops"], "bot_time_s": parsed["bot_time_s"], "bot_km": parsed["bot_km"],
-                  "reply_after_s": round(reply[0] - t0, 1) if reply else None, "heard_by": reply[1] if reply else None}
+                  "reply_after_s": round(reply[0] - t0, 1) if reply else None, "heard_by": reply[1] if reply else None,
+                  "replies": [{"from": r["sender"], "text": r["body"], "after_s": round(r["ts"] - t0, 1), "heard_by": r["dev"]} for r in found if r["direct"]],
+                  "likely": [{"from": r["sender"], "text": r["body"], "after_s": round(r["ts"] - t0, 1), "others": r["others"]} for r in likely]}
         await say(tr("odpowiedź bota: {reply} | odebrano wiadomości: {n}", reply=bot[0][:120] if bot else tr("BRAK"), n=len(got)))
         if reply:
             await say(tr("odpowiedź po {s} s, usłyszało: {dev}", s=round(reply[0] - t0, 1), dev=reply[1]))
         if names:
             await say(tr("trasa: {route}", route=" > ".join(names)))
+        for r in [r for r in found if r["direct"]][1:]:
+            await say(tr("odpowiedział też po {s} s: {reply}", s=round(r["ts"] - t0, 1), reply=(r["sender"] + ": " + r["body"])[:120]))
+        for r in likely:
+            await say(tr("prawdopodobnie do Ciebie (bez Twojej nazwy) po {s} s: {reply}", s=round(r["ts"] - t0, 1), reply=(r["sender"] + ": " + r["body"])[:120]))
+            if r["others"]:
+                await say(tr("uwaga: w tym czasie pytał też: {names}, więc to może być odpowiedź dla kogoś z nich", names=", ".join(r["others"])))
     except Exception as e:
         result = {"error": f"{type(e).__name__}: {e}", "log": log}
         await say(tr("błąd: {why}", why=result["error"]))

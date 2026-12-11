@@ -82,7 +82,7 @@ th{color:var(--mute);font-weight:600}
 .kv div{background:var(--bg);border-radius:8px;padding:8px 10px}
 .kv b{display:block;font-size:17px}.kv span{color:var(--mute);font-size:12px}
 pre{background:var(--bg);padding:10px;border-radius:8px;overflow:auto;margin:0;white-space:pre-wrap}
-.err{color:var(--bad)}.okc{color:var(--ok)}.mute{color:var(--mute)}
+.err{color:var(--bad)}.okc{color:var(--ok)}.warnc{color:var(--warn)}.mute{color:var(--mute)}
 canvas{width:100%;height:170px;display:block}
 .mapwrap{position:relative;height:min(70vh,760px);min-height:380px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg)}
 #mapcv{height:100%;cursor:grab;touch-action:none}
@@ -1081,11 +1081,21 @@ async function runTest() {
   await api('run_test', {device: d.id, text: $('#t_text').value, listen: +$('#t_listen').value || 90, rpt_key: $('#t_rptsel').value || null, steps: {adv_rpt: $('#t_rpt').checked, adv_self: $('#t_self').checked}});
 }
 function showTestLog(m) { $('#t_log').textContent = m.log.map(l => `[${l.t}] ${l.s}`).join('\n') + (m.done ? '\n' + t('— koniec —') : '\n...'); if (m.done) loadTests(); }
+// zielone: odpowiedź z naszą nazwą; żółte: bot odpowiedział bez nazwy (prawdopodobnie do nas); czerwone: nic albo błąd
+function testReplyCell(r) {
+  const likely = (r.likely || [])[0], more = (r.replies || []).length - 1;
+  if (r.error) return el('td', {textContent: t('błąd: {why}', {why: r.error}), className: 'err'});
+  if (r.bot_reply) return el('td', {textContent: r.bot_reply + (more > 0 ? ' · ' + t('i jeszcze {n}', {n: more}) : ''), className: 'okc',
+    title: (r.replies || []).map(x => x.from + ': ' + x.text).join('\n')});
+  if (likely) return el('td', {textContent: t('prawdopodobnie do Ciebie:') + ' ' + likely.from + ': ' + likely.text +
+    (likely.others && likely.others.length ? ' · ' + t('(pytał też: {names})', {names: likely.others.join(', ')}) : ''), className: 'warnc'});
+  return el('td', {textContent: t('BRAK'), className: 'err'});
+}
 async function loadTests() {
   const rows = await api('tests'); const tb = $('#t_hist'); tb.innerHTML = '';
   rows.forEach(x => { const r = x.result || {};
     tb.append(el('tr', {}, el('td', {textContent: fmtT(x.ts)}), el('td', {textContent: x.device}), el('td', {textContent: x.text}),
-      el('td', {textContent: r.error ? t('błąd: {why}', {why: r.error}) : (r.bot_reply || t('BRAK')), className: r.bot_reply ? 'okc' : 'err'}),
+      testReplyCell(r),
       el('td', {textContent: ((r.route_names && r.route_names.length ? r.route_names.join(' > ') : r.route) || '-') + (r.bot_hops != null || r.bot_time_s != null || r.bot_km != null ? ' · ' + [r.bot_hops != null && r.bot_hops + ' hop', r.bot_time_s != null && r.bot_time_s + ' s', r.bot_km != null && r.bot_km + ' km'].filter(Boolean).join(' · ') : '')}), el('td', {textContent: r.listened ?? '-'}))); });
 }
 
