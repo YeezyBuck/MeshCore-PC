@@ -593,5 +593,13 @@
  "pobieranie danych z zewnątrz jest niedostępne przy dostępie zdalnym": "fetching outside data is not available over remote access",
  "zmiana ustawień jest niedostępna przy dostępie zdalnym": "changing settings is not available over remote access",
  "brak połączenia z Litescope: {why}": "cannot reach Litescope: {why}",
- "Litescope odpowiedział błędem {code}": "Litescope answered with error {code}"
+ "Litescope odpowiedział błędem {code}": "Litescope answered with error {code}",
+ "tę wiadomość wysłało radio z innym kluczem": "this message was sent by a radio with a different key",
+ "Nieprzeczytane wiadomości prywatne do tego radia": "Unread direct messages for this radio",
+ "radio wybrane na górnym pasku": "radio selected in the top bar",
+ "(rozłączone)": "(disconnected)",
+ "wszystkie radia": "all radios",
+ "We wszystkich radiach: {n} · baza programu: {known} · tylko u nas: {only}": "In all radios: {n} · program database: {known} · only here: {only}",
+ "Wybrane radio: {name}": "Selected radio: {name}",
+ "Kontakty z:": "Contacts from:"
 }

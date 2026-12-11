@@ -152,6 +152,7 @@ canvas{width:100%;height:170px;display:block}
   </div>
   <div class="card">
     <div class="row">
+      <label>Kontakty z: <select id="cfrom"></select></label>
       <input id="cfilter" placeholder="Szukaj kontaktu">
       <select id="ctype"><option value="">Wszystkie typy</option><option value="1">Companion</option><option value="2">Repeater</option><option value="3">Room</option></select>
       <label><input type="checkbox" id="cfav"> tylko ulubione</label>
@@ -515,6 +516,10 @@ function renderDevs() {
   state.devices.forEach(d => {
     const e = el('div', {className: 'dev' + (d.id === state.sel ? ' sel' : ''), title: (d.err || d.status) + ' | ' + d.address});
     e.append(el('span', {className: 'dot ' + d.status}), d.name);
+    if (d.me && d.me !== curMe()) {
+      const n = Object.entries(state.unread || {}).reduce((a, [k, v]) => a + (k.startsWith('dm:' + d.me + ':') ? v : 0), 0);
+      if (n) e.append(el('span', {className: 'ub', textContent: n, title: t('Nieprzeczytane wiadomości prywatne do tego radia')}));
+    }
     e.onclick = () => { state.sel = d.id; renderDevs(); showTab(state.tab); }; box.append(e);
   });
   const s = state.devices.find(d => d.id === state.sel);
@@ -522,6 +527,12 @@ function renderDevs() {
   $('#hstat').textContent = s && s.stats && s.stats.noise_floor != null ? t('szum {noise} dBm · odebrano {recv} · błędy {err}', {noise: s.stats.noise_floor, recv: s.stats.recv ?? '-', err: s.stats.recv_errors ?? '-'}) : '';
   $('#msgfrom').textContent = s ? t('z: {name}', {name: s.name}) : '';
   ['#rvia', '#nvia', '#cfgname', '#cvia'].forEach(i => $(i).textContent = s ? s.name : '');
+  const from = $('#cfrom'), fromVal = from.value;
+  from.innerHTML = '';
+  from.append(el('option', {value: '', textContent: t('radio wybrane na górnym pasku')}));
+  state.devices.forEach(d => from.append(el('option', {value: d.id, textContent: d.name + (d.status === 'connected' ? '' : ' ' + t('(rozłączone)'))})));
+  from.append(el('option', {value: 'all', textContent: t('wszystkie radia')}));
+  from.value = [...from.options].some(o => o.value === fromVal) ? fromVal : '';
   const others = state.devices.filter(d => d.id !== state.sel);
   ['#ccopyto', '#chcopyto'].forEach(i => { const sel = $(i), cur = sel.value; sel.innerHTML = ''; others.forEach(d => sel.append(el('option', {value: d.id, textContent: d.name}))); if (cur) sel.value = cur; });
   if (state.tab === 'dev') renderDevTable();
@@ -530,7 +541,11 @@ function renderDevs() {
 
 // ---------- wiadomości
 state.unread = {};
-const curKey = () => state.dm === null ? 'c' + state.chan : 'dm:' + state.dm.slice(0, 12);
+// tożsamość = początek klucza radia; radia z tym samym kluczem mają wspólne rozmowy prywatne
+const curMe = () => (state.devices.find(x => x.id === state.sel) || {}).me || '';
+const dmKey = (me, peer) => 'dm:' + (me || '') + ':' + String(peer || '').slice(0, 12);
+const curKey = () => state.dm === null ? 'c' + state.chan : dmKey(curMe(), state.dm);
+const dmPeers = () => api('dm_peers', {device: state.sel});
 // nazwa kanału z # (hashtag) pokazujemy tak, jak jest; pozostałe (np. Public) dostają znak # z przodu
 const chanLabel = n => String(n).startsWith('#') ? String(n) : '# ' + n;
 function badge(key) { const n = state.unread[key]; return n ? el('span', {className: 'ub', textContent: n}) : ''; }
@@ -541,15 +556,15 @@ function updateUnreadNav() {
 function renderSide(peers) {
   const box = $('#chlist'); box.innerHTML = '';
   state.chans.forEach((n, i) => { if (!n) return; const e = el('div', {className: (state.dm === null && state.chan === i) ? 'on' : ''}, chanLabel(n), badge('c' + i)); e.onclick = () => { state.chan = i; state.dm = null; loadMsgs(); }; box.append(e); });
-  (peers || []).forEach(p => { const e = el('div', {className: state.dm === p.peer ? 'on' : ''}, '✉ ' + (p.name || p.peer), badge('dm:' + p.peer.slice(0, 12))); e.onclick = () => { state.dm = p.peer; state.dmName = p.name; loadMsgs(); }; box.append(e); });
+  (peers || []).forEach(p => { const e = el('div', {className: state.dm === p.peer ? 'on' : ''}, '✉ ' + (p.name || p.peer), badge(dmKey(curMe(), p.peer))); e.onclick = () => { state.dm = p.peer; state.dmName = p.name; loadMsgs(); }; box.append(e); });
 }
 async function loadMsgs() {
   updateCounter();
   if (state.unread[curKey()]) { delete state.unread[curKey()]; updateUnreadNav(); }
-  const peers = await api('dm_peers').catch(() => []);
+  const peers = await dmPeers().catch(() => []);
   if (state.dm && !peers.find(p => p.peer === state.dm)) peers.unshift({peer: state.dm, name: state.dmName || state.dm});
   renderSide(peers);
-  const rows = await api('messages', state.dm === null ? {kind:'chan', chan: state.chan} : {kind:'dm', peer: state.dm});
+  const rows = await api('messages', state.dm === null ? {kind:'chan', chan: state.chan} : {kind:'dm', peer: state.dm, device: state.sel});
   const box = $('#msgs'); box.innerHTML = ''; rows.forEach(m => box.append(msgEl(m))); box.scrollTop = box.scrollHeight;
 }
 function statusText(m) {
@@ -693,8 +708,8 @@ async function sendMsg() {
 
 // ---------- kontakty
 // przywraca do radia węzeł znany tylko programowi (nadpisany w radiu); przy pełnej tabeli pyta, co usunąć
-async function restoreNode(c, after) {
-  const d = curDev(); let r = await api('contact_readd', {device: d.id, key: c.key});
+async function restoreNode(c, after, dev) {
+  const d = dev || curDev(); let r = await api('contact_readd', {device: d.id, key: c.key});
   if (r.needs_room) {
     if (!confirm(t('Tabela radia jest pełna. Usunąć z radia najstarszy nieulubiony kontakt „{victim}”, żeby zrobić miejsce? Zostanie w bazie programu i będzie można go przywrócić.', {victim: r.needs_room.name}))) return;
     r = await api('contact_readd', {device: d.id, key: c.key, make_room: true});
@@ -703,15 +718,23 @@ async function restoreNode(c, after) {
   await (after || loadContacts)();
 }
 async function loadContacts() {
-  const d = curDev(); const res = await api('nodes', {device: d.id}), list = res.nodes; state.contacts = list.filter(n => n.in_radio);
+  const src0 = $('#cfrom').value, every = src0 === 'all', byId = id => state.devices.find(x => x.id === id);
+  let base = (!every && byId(src0)) || curDev();
+  if (every && base.status !== 'connected') base = state.devices.find(x => x.status === 'connected') || base;
+  const res = await api('nodes', {device: base.id, source: every ? 'all' : ''}), list = res.nodes;
+  if (base.id === state.sel && !every) state.contacts = list.filter(n => n.in_radio);
   const q = $('#cfilter').value.toLowerCase(), ty = $('#ctype').value, fav = $('#cfav').checked, chat = $('#cchat').checked, src = $('#csrc').value;
-  const peers = chat ? (await api('dm_peers').catch(() => [])).map(p => p.peer) : [];  // rozmowy = kontakty z historią wiadomości prywatnych
+  const peers = chat ? (await api('dm_peers', {device: every ? '' : base.id}).catch(() => [])).map(p => p.peer) : [];  // rozmowy = kontakty z historią wiadomości prywatnych
   const rows = list.filter(c => (!q || (c.name||'').toLowerCase().includes(q)) && (!ty || String(c.type) === ty) && (!fav || c.fav) && (!chat || peers.some(p => c.key.startsWith(p)))
     && (!src || (src === 'radio') === c.in_radio)).sort((a, b) => (b.fav - a.fav) || ((b.last_advert||b.last_seen||0) - (a.last_advert||a.last_seen||0)));
   $('#ccount').textContent = t('{n} z {total}', {n: rows.length, total: list.length});
-  $('#csummary').textContent = t('W radiu: {n} z {max} · baza programu: {known} · tylko u nas: {only}', {n: res.in_radio, max: res.max, known: list.length, only: list.filter(c => !c.in_radio).length}) + ' · ' + t('bez pozycji: {n}', {n: list.filter(c => c.in_radio && !(c.lat || c.lon)).length});
+  const counts = {n: list.filter(c => c.in_radio).length, max: res.max, known: list.length, only: list.filter(c => !c.in_radio).length};
+  $('#csummary').textContent = (every ? t('We wszystkich radiach: {n} · baza programu: {known} · tylko u nas: {only}', counts) : t('W radiu: {n} z {max} · baza programu: {known} · tylko u nas: {only}', counts)) + ' · ' + t('bez pozycji: {n}', {n: list.filter(c => c.in_radio && !(c.lat || c.lon)).length});
   const tb = $('#ctab'); tb.innerHTML = '';
   rows.forEach(c => {
+    // w widoku "wszystkie radia" akcje idą do radia wybranego na pasku, a gdy ono nie ma tego kontaktu, do tego, które go ma
+    const d = (every && c.dev && byId(c.dev)) || base;
+    const use = () => { if (state.sel !== d.id) { state.sel = d.id; renderDevs(); toast(t('Wybrane radio: {name}', {name: d.name})); } };
     const star = el('span', {textContent: c.fav ? '★' : '☆', style: 'font-size:16px' + (c.in_radio ? ';cursor:pointer' : ';opacity:.5')});
     if (c.in_radio) star.onclick = () => act(star, async () => { await api('contact_fav', {device: d.id, key: c.key, fav: !c.fav}); loadContacts(); });
     const del = el('button', {className: 'b d s', textContent: t('Usuń')});
@@ -719,11 +742,11 @@ async function loadContacts() {
     const forget = el('button', {className: 'b d s', textContent: t('Usuń z bazy'), title: t('Usuwa węzeł z bazy programu (do czasu, aż znów da znać o sobie)')});
     forget.onclick = () => { if (confirm(t('Usunąć {name} z bazy programu?', {name: c.name}))) act(forget, async () => { await api('node_forget', {key: c.key, device: d.id}); loadContacts(); }); };
     const back = el('button', {className: 'b s', textContent: t('Przywróć do radia'), title: t('Dopisuje ten węzeł z powrotem do tabeli kontaktów radia, żeby można było do niego pisać')});
-    back.onclick = () => act(back, () => restoreNode(c));
+    back.onclick = () => act(back, () => restoreNode(c, null, d));
     const dm = el('button', {className: 'b s', textContent: t('Napisz')});
-    dm.onclick = () => { state.dm = c.key.slice(0,12); state.dmName = c.name; showTab('msg'); };
+    dm.onclick = () => { use(); state.dm = c.key.slice(0,12); state.dmName = c.name; showTab('msg'); };
     const net = el('button', {className: 'b s', textContent: t('Ping/trasa')});
-    net.onclick = () => { state.netTarget = c.key; showTab('net'); };
+    net.onclick = () => { use(); state.netTarget = c.key; showTab('net'); };
     const qr = el('button', {className: 'b s', textContent: 'QR'});
     qr.onclick = () => act(qr, async () => showQR(await api('contact_uri', {device: d.id, key: c.key})));
     const onmap = el('button', {className: 'b s', textContent: t('Na mapie')}); onmap.onclick = () => { state.mapSel = c.key; showTab('map'); }; onmap.hidden = !(c.lat || c.lon);
@@ -731,6 +754,7 @@ async function loadContacts() {
     rad.title = t('Rozgłasza ten kontakt do sąsiadów (zero-hop)');
     rad.onclick = () => act(rad, async () => { await api('contact_share_radio', {device: d.id, key: c.key}); toast(t('Kontakt {name} wysłany radiem', {name: c.name}) + ' ' + new Date().toLocaleTimeString(I18N.locale())); });
     const name = el('td', {textContent: c.name}); if (!c.in_radio) name.append(' ', el('span', {className: 'mute', textContent: t('(tylko u nas)')}));
+    if (every && c.radios && c.radios.length) name.append(' ', el('span', {className: 'mute', textContent: '[' + c.radios.map(id => (byId(id) || {}).name || id).join(', ') + ']'}));
     if (c.pos_src) name.append(' ', el('span', {className: 'mute', textContent: t('(pozycja z Litescope)'), title: t('Pozycja pobrana z zewnątrz, bez sprawdzenia podpisu; zastąpi ją pierwszy anons tego węzła')}));
     const getpos = el('button', {className: 'b s', textContent: t('Pobierz pozycję'), title: t('Pyta Litescope o ten węzeł i dopisuje pozycję do radia')});
     getpos.onclick = () => act(getpos, async () => { const r = await api('positions_fill', {keys: [c.key]}); toast(r.found || r.written ? t('Pozycja uzupełniona') : t('Litescope nie zna pozycji tego węzła'), !(r.found || r.written)); loadContacts(); });
@@ -1096,12 +1120,12 @@ function connectWS() {
         else if (newProfile && state.tab === 'dev') loadDevTab().catch(() => {});
       } }
     else if (m.type === 'devices_changed') { api('state').then(s => { state.devices = s.devices; if (!state.devices.find(d => d.id === state.sel)) state.sel = (state.devices[0] || {}).id; renderDevs(); }); }
-    else if (m.type === 'message') { const x = m.msg; const here = state.tab === 'msg' && ((state.dm === null && x.kind === 'chan' && x.chan === state.chan) || (state.dm !== null && x.kind === 'dm' && x.peer && state.dm.startsWith(x.peer.slice(0, 8))));
+    else if (m.type === 'message') { const x = m.msg; const here = state.tab === 'msg' && ((state.dm === null && x.kind === 'chan' && x.chan === state.chan) || (state.dm !== null && x.kind === 'dm' && x.peer && state.dm.startsWith(x.peer.slice(0, 8)) && (!x.me || !curMe() || x.me === curMe())));
       if (here) { const b = $('#msgs'); b.append(msgEl(x)); b.scrollTop = b.scrollHeight; }
       else if (x.direction === 'in') {
-        const key = x.kind === 'chan' ? 'c' + x.chan : 'dm:' + (x.peer || '').slice(0, 12);
-        state.unread[key] = (state.unread[key] || 0) + 1; updateUnreadNav();
-        if (state.tab === 'msg') api('dm_peers').then(renderSide).catch(() => {});
+        const key = x.kind === 'chan' ? 'c' + x.chan : dmKey(x.me, x.peer);
+        state.unread[key] = (state.unread[key] || 0) + 1; updateUnreadNav(); renderDevs();
+        if (state.tab === 'msg') dmPeers().then(renderSide).catch(() => {});
         if (x.kind === 'dm') toast('✉ ' + (x.sender || 'DM') + ': ' + x.text.slice(0, 80));
       } }
     else if (m.type === 'msg_status') { const n = document.getElementById('m' + m.id);
@@ -1185,6 +1209,7 @@ async function init() {
   B('#csync', async () => { toast(t('Czytam tabelę kontaktów z radia…')); const r = await api('contacts_sync', {device: curDev().id});
     toast(t('W radiu: {n} z {max} · usunięto z pamięci programu: {pruned} · baza programu: {known}', {n: r.in_radio, max: r.max, pruned: r.pruned, known: r.known})); loadContacts(); });
   ['#cfilter', '#ctype', '#cfav', '#cchat', '#csrc'].forEach(i => $(i).oninput = () => loadContacts().catch(() => {}));
+  $('#cfrom').onchange = () => loadContacts().catch(e => toast(e.message, true));
   B('#ccopy', async () => { const r = await api('contacts_copy', {from: state.sel, to: $('#ccopyto').value, only_fav: true}); toast(t('Skopiowano ulubionych: {n}', {n: r.copied})); });
   B('#ucheck', checkUpdates);
   B('#cc_save', ccSave); B('#cc_read', ccLoad); B('#cc_copy', ccCopy); B('#cc_evref', ccLoadEvents);
