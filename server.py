@@ -252,6 +252,9 @@ async def store_message(dev_id, kind, chan, peer, sender, text, hops, snr, direc
     me = identity_of(dev_id) if kind == "dm" else None  # rozmowy prywatne naleza do klucza; kanaly sa wspolne
     if me:
         dkey += "|" + me
+    ck = channel_key_of(dev_id, chan) if kind == "chan" else None
+    if ck:  # ten sam kanal bywa w roznych radiach pod roznymi numerami
+        dkey = f"chan|k{ck}||{sender_ts}|{sender}|{text}|{direction}"
     row = db.execute("select id, devices, info from messages where dkey=?", (dkey,)).fetchone()
     if row:
         devs = set(filter(None, (row[1] or "").split(",")))
@@ -266,12 +269,12 @@ async def store_message(dev_id, kind, chan, peer, sender, text, hops, snr, direc
         return None
     via = dev_id if direction == "out" else None
     cur = db.execute(
-        "insert into messages(ts,dkey,kind,chan,peer,sender,text,hops,snr,direction,devices,via,info,me) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "insert into messages(ts,dkey,kind,chan,peer,sender,text,hops,snr,direction,devices,via,info,me,chan_key) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (now(), dkey, kind, chan, peer, sender, text, hops, snr, direction, dev_id, via,
-         json.dumps(info, ensure_ascii=False) if info else None, me))
+         json.dumps(info, ensure_ascii=False) if info else None, me, ck))
     db.commit()
     msg = dict(id=cur.lastrowid, ts=now(), kind=kind, chan=chan, peer=peer, sender=sender, text=text,
-               hops=hops, snr=snr, direction=direction, devices=dev_id, via=via, status=None, info=info or None, me=me)
+               hops=hops, snr=snr, direction=direction, devices=dev_id, via=via, status=None, info=info or None, me=me, chan_key=ck)
     await broadcast({"type": "message", "msg": msg})
     return msg
 
@@ -295,6 +298,142 @@ def claim_messages(dev_id, me):
     db.executemany("update messages set me=? where id=?", [(me, i) for i in ids])
     db.commit()
     return len(ids)
+
+
+def channel_id(secret):
+    """Krotki, niejawny identyfikator kanalu liczony z jego klucza (klucz nie trafia na strone)."""
+    secret = str(secret or "").lower()
+    if len(secret) != 32 or secret == "0" * 32:
+        return ""
+    return hashlib.sha256(bytes.fromhex(secret)).hexdigest()[:12]
+
+
+def channel_key_of(dev_id, slot):
+    d = devices.get(dev_id)
+    ids = getattr(d, "chan_ids", None) or []
+    return ids[slot] if isinstance(slot, int) and 0 <= slot < len(ids) and ids[slot] else None
+
+
+def claim_channel_messages(dev_id, ids):
+    """Wiadomosci kanalowe sprzed tej zmiany maja tylko numer miejsca: przypisujemy je do kanalu wg ukladu radia,
+    ktore je odebralo (wpisy po radiach, ktorych juz nie ma na liscie, wg tego samego ukladu)."""
+    rows = [(i, slot, set(filter(None, (devs or "").split(",")))) for i, slot, devs in
+            db.execute("select id, chan, devices from messages where kind='chan' and chan_key is null")]
+    if not any(dev_id in devs for _, _, devs in rows):
+        return 0
+    known = set(devices) | {x["id"] for x in CFG["devices"]}
+    upd = [(ids[slot], i) for i, slot, devs in rows
+           if (dev_id in devs or not (devs & known)) and isinstance(slot, int) and 0 <= slot < len(ids) and ids[slot]]
+    db.executemany("update messages set chan_key=? where id=?", upd)
+    db.commit()
+    return len(upd)
+
+
+def set_slot(d, idx, name, secret_hex):
+    """Aktualizuje pamiec programu o jednym miejscu kanalu w radiu."""
+    for attr, val in (("chan_names", name), ("chan_ids", channel_id(secret_hex) if name else "")):
+        lst = getattr(d, attr)
+        lst += [""] * (idx + 1 - len(lst))
+        lst[idx] = val
+
+
+def remember_channels(d, chans):
+    names = [c["name"] for c in chans]
+    ids = [channel_id(c["secret"]) if c["name"] else "" for c in chans]
+    while names and not names[-1]:
+        names.pop()
+        ids.pop()
+    d.chan_names, d.chan_ids = names, ids
+    entry = next((x for x in CFG["devices"] if x["id"] == d.id), None)
+    if entry is not None and entry.get("chan_ids") != ids:
+        entry["chan_ids"] = ids
+        save_config()
+
+
+def share_channel(me, secret, name, removed=0):
+    """Wpis na wspolnej liscie kanalow tozsamosci (removed=1: usuniety w programie, ma zniknac ze wszystkich radiow)."""
+    secret = str(secret or "").lower()
+    if not me or not channel_id(secret):
+        return
+    db.execute("insert into shared_channels(me,secret,name,removed,ts) values(?,?,?,?,?) "
+               "on conflict(me,secret) do update set name=excluded.name, removed=excluded.removed, ts=excluded.ts",
+               (me, secret, name, int(removed), now()))
+    db.commit()
+
+
+_syncing = set()
+
+
+async def sync_channels(d, chans=None):
+    """Radia z tym samym kluczem maja miec te same kanaly: brakujace dopisujemy w wolne miejsca (nic nie nadpisujemy
+    i nie przestawiamy), a usuniete w programie kasujemy. Przy niepewnym odczycie nie ruszamy radia."""
+    me = identity_of(d.id)
+    if not me or d.id in _syncing:
+        return {"added": [], "removed": []}
+    _syncing.add(d.id)
+    added, removed = [], []
+    try:
+        async with d.lock:
+            if chans is None:
+                chans = await read_channels(d.mc, d.max_channels)
+            if any(c.get("unreliable") for c in chans):
+                return {"added": [], "removed": []}
+            chans = [dict(c) for c in chans]
+            shared = {s: (n, r) for s, n, r in db.execute("select secret, name, removed from shared_channels where me=?", (me,))}
+            fresh = False
+            for c in chans:
+                sec = str(c["secret"] or "").lower()
+                if not c["name"] or not channel_id(sec):
+                    continue
+                if sec not in shared:
+                    share_channel(me, sec, c["name"])
+                    shared[sec] = (c["name"], 0)
+                    fresh = True
+                elif shared[sec][1]:
+                    if ok_event(await d.mc.commands.set_channel(c["idx"], "", bytes(16))):
+                        d.expected_chan_gone.add(c["name"])
+                        removed.append(c["name"])
+                        c["name"], c["secret"] = "", ""
+            have = {str(c["secret"]).lower() for c in chans if c["name"]}
+            used = {c["idx"] for c in chans if c["name"]}
+            order = db.execute("select secret, name from shared_channels where me=? and removed=0 order by ts, rowid", (me,)).fetchall()
+            for sec, name in order:
+                if sec in have:
+                    continue
+                free = next((i for i in range(d.max_channels) if i not in used), None)
+                if free is None:
+                    break
+                if free >= len(chans):  # miejsce poza odczytanym zakresem: najpierw upewniamy sie, ze jest puste
+                    r = await d.mc.commands.get_channel(free)
+                    if r is None or r.type == EventType.ERROR or (r.payload or {}).get("channel_name"):
+                        break
+                if not ok_event(await d.mc.commands.set_channel(free, name, bytes.fromhex(sec))):
+                    break
+                used.add(free)
+                have.add(sec)
+                added.append(name)
+                while len(chans) <= free:
+                    chans.append({"idx": len(chans), "name": "", "secret": ""})
+                chans[free] = {"idx": free, "name": name, "secret": sec}
+        remember_channels(d, chans)
+        if added or removed:
+            radio_event(d.id, "channels_synced", {"added": added, "removed": removed})
+            await broadcast({"type": "channels_synced", "device": d.id, "added": added, "removed": removed})
+            await d.push_status()
+    finally:
+        _syncing.discard(d.id)
+    if fresh:  # to radio przynioslo nowy kanal: dopisujemy go pozostalym polaczonym radiom z tym samym kluczem
+        await sync_peers(me, d.id)
+    return {"added": added, "removed": removed}
+
+
+async def sync_peers(me, skip=None):
+    for x in list(devices.values()):
+        if x.id != skip and x.status == "connected" and x.mc is not None and x.connected() and identity_of(x.id) == me:
+            try:
+                await sync_channels(x)
+            except Exception:
+                pass
 
 
 async def set_status(mid, status, info=None):
@@ -491,6 +630,7 @@ class Device:
         self.profile = cfg.get("profile")  # ostatnio odczytana konfiguracja radia (pokazywana tez, gdy jest rozlaczone)
         self.pubkey = str(cfg.get("pubkey") or "")  # ostatnio znany klucz radia (potrzebny tez, gdy jest rozlaczone)
         self.chan_names = list((self.profile or {}).get("channels_idx") or [])  # ostatnio znana lista kanalow do czasu swiezego odczytu
+        self.chan_ids = list(cfg.get("chan_ids") or [])  # identyfikatory kanalow w tych samych miejscach
         self.last_sync = 0.0
         self.recent_chan = []
         self.rx_recent = []
@@ -538,6 +678,7 @@ class Device:
             "tx": si.get("tx_power"), "lat": si.get("adv_lat"), "lon": si.get("adv_lon"),
             "stats": self.last_stats,
             "channels": self.chan_names,
+            "chan_ids": self.chan_ids,
             "profile": self.profile,
         }
 
@@ -545,7 +686,11 @@ class Device:
         self.status = "connecting"
         self.err = ""
         await self.push_status()
+        if not str(self.addr or "").strip():  # pusty adres lacz z pierwszym lepszym radiem w okolicy: nigdy
+            raise ConnectionError(tr("brak adresu Bluetooth; usuń to urządzenie i dodaj je przez skanowanie"))
         mc = await MeshCore.create_ble(self.addr)
+        if mc is None:
+            raise ConnectionError(tr("nie można połączyć: sparuj urządzenie z komputerem (PIN) i rozłącz je w telefonie"))
         self.mc = mc
         self.remember_identity()
         mc.subscribe(EventType.CHANNEL_MSG_RECV, self.on_chan)
@@ -577,14 +722,14 @@ class Device:
                 await asyncio.sleep(2)  # podejrzany odczyt (slabe lacze BLE): jedna powtorka zamiast zapamietywania pustej listy
                 chans = await read_channels(mc, self.max_channels)
             chans_ok = not any(c.get("unreliable") for c in chans)
-            names = [c["name"] for c in chans]
-            while names and not names[-1]:
-                names.pop()
-            self.chan_names = names
+            remember_channels(self, chans)
             new = [c["name"] for c in chans if channel_upsert(c["secret"], c["name"])]  # kanaly, ktorych program jeszcze nie znal
             db.commit()
             if new:
                 await broadcast({"type": "channels_imported", "device": self.id, "names": new})
+            if chans_ok:
+                claim_channel_messages(self.id, self.chan_ids)
+                await sync_channels(self, chans)
         except Exception:
             pass
         try:
@@ -725,9 +870,10 @@ class Device:
         own = {dv.mc.self_info.get("name") for dv in devices.values() if dv.mc and getattr(dv.mc, "self_info", None)}
         if sender and sender in own:
             body_text = body
-            row = db.execute("select id, devices from messages where kind='chan' and chan=? and direction='out' "
-                             "and text=? and ts>? order by ts desc limit 1",
-                             (p.get("channel_idx"), body_text, now() - 180)).fetchone()
+            ck = channel_key_of(self.id, p.get("channel_idx"))
+            row = db.execute("select id, devices from messages where kind='chan' and " + ("chan_key=?" if ck else "chan=?") +
+                             " and direction='out' and text=? and ts>? order by ts desc limit 1",
+                             (ck or p.get("channel_idx"), body_text, now() - 180)).fetchone()
             if row:
                 devs = set(filter(None, (row[1] or "").split(",")))
                 devs.add(self.id)
@@ -1120,7 +1266,9 @@ def slug(name):
 
 
 async def op_device_add(body):
-    addr = body["address"].upper()
+    addr = str(body.get("address") or "").strip().upper()
+    if not addr:
+        raise ValueError(tr("podaj adres Bluetooth (użyj skanowania urządzeń)"))
     if any(d.addr.upper() == addr for d in devices.values()):
         raise ValueError(tr("to urządzenie jest już na liście"))
     cfg = {"id": slug(body.get("name") or "dev"), "name": body.get("name") or addr, "address": addr, "enabled": True}
@@ -1165,11 +1313,16 @@ async def op_device_remove(body):
 
 # ---------------------------------------------------------------- API: wiadomosci
 async def op_messages(body):
-    q = "select id,ts,kind,chan,peer,sender,text,hops,snr,direction,devices,status,info,via from messages"
+    q = "select id,ts,kind,chan,peer,sender,text,hops,snr,direction,devices,status,info,via,chan_key from messages"
     cond, args = [], []
     if body.get("kind") == "chan":
-        cond.append("kind='chan' and chan=?")
-        args.append(body.get("chan", 0))
+        ck = channel_key_of(body.get("device"), body.get("chan", 0))
+        if ck:  # kanal wskazany miejscem w wybranym radiu, historia wg jego klucza
+            cond.append("kind='chan' and (chan_key=? or (chan_key is null and chan=?))")
+            args += [ck, body.get("chan", 0)]
+        else:
+            cond.append("kind='chan' and chan=?")
+            args.append(body.get("chan", 0))
     elif body.get("kind") == "dm":
         cond.append("kind='dm' and peer like ?")
         args.append((body.get("peer") or "") + "%")
@@ -1182,7 +1335,7 @@ async def op_messages(body):
     q += " order by ts desc limit ?"
     args.append(int(body.get("limit", 200)))
     cols = ["id", "ts", "kind", "chan", "peer", "sender", "text", "hops", "snr", "direction", "devices",
-            "status", "info", "via"]
+            "status", "info", "via", "chan_key"]
     out = [dict(zip(cols, r)) for r in db.execute(q, args)][::-1]
     for m in out:
         if m["kind"] == "dm":
@@ -1923,7 +2076,13 @@ async def op_channel_set(body):
     d = dev_of(body)
     idx, name = int(body["idx"]), (body.get("name") or "").strip()
     key = (body.get("key") or "").strip().lower()
+    secret = b""
     async with d.lock:
+        before = await d.mc.commands.get_channel(idx)  # co bylo w tym miejscu (usuniete znika tez z pozostalych radiow)
+        bp = (before.payload or {}) if before is not None and before.type != EventType.ERROR else {}
+        old = bp.get("channel_secret")
+        old = old.hex() if isinstance(old, (bytes, bytearray)) else str(old or "")
+        old_name = str(bp.get("channel_name") or "")
         if not name:
             r = await d.mc.commands.set_channel(idx, "", bytes(16))
         else:
@@ -1937,14 +2096,20 @@ async def op_channel_set(body):
                 raise ValueError(tr("kanał bez # wymaga klucza hex (32 znaki)"))
             r = await d.mc.commands.set_channel(idx, name, secret)
     if ok_event(r):
-        d.chan_names += [""] * (idx + 1 - len(d.chan_names))
-        if not name and d.chan_names[idx]:
+        gone = old_name and old.lower() != secret.hex()
+        if idx < len(d.chan_names) and d.chan_names[idx] and (not name or gone):
             d.expected_chan_gone.add(d.chan_names[idx])  # usuniecie na polecenie uzytkownika nie jest "zniknieciem"
-        d.chan_names[idx] = name
+        set_slot(d, idx, name, secret.hex())
+        me = identity_of(d.id)
+        if gone:
+            share_channel(me, old, old_name, removed=1)
         if name:
             channel_upsert(secret.hex(), name)
             db.commit()
+            share_channel(me, secret.hex(), name)
         await d.push_status()
+        if me:
+            await sync_peers(me, d.id)
     return {"ok": ok_event(r)}
 
 
@@ -1977,11 +2142,14 @@ async def op_channel_add(body):
         r = await d.mc.commands.set_channel(free, name, secret)
     if not ok_event(r):
         raise ValueError(tr("błąd: {why}", why=r.type))
-    d.chan_names += [""] * (free + 1 - len(d.chan_names))
-    d.chan_names[free] = name
+    set_slot(d, free, name, secret.hex())
     channel_upsert(secret.hex(), name)
     db.commit()
+    me = identity_of(d.id)
+    share_channel(me, secret.hex(), name)
     await d.push_status()
+    if me:
+        await sync_peers(me, d.id)
     return {"ok": True, "name": name, "slot": free}
 
 
@@ -2010,9 +2178,12 @@ async def op_channel_restore(body):
         r = await d.mc.commands.set_channel(free, row[0], bytes.fromhex(secret))
     if not ok_event(r):
         raise ValueError(tr("błąd: {why}", why=r.type))
-    d.chan_names += [""] * (free + 1 - len(d.chan_names))
-    d.chan_names[free] = row[0]
+    set_slot(d, free, row[0], secret)
+    me = identity_of(d.id)
+    share_channel(me, secret, row[0])
     await d.push_status()
+    if me:
+        await sync_peers(me, d.id)
     return {"ok": True, "name": row[0], "slot": free}
 
 
