@@ -224,7 +224,6 @@
  "bez zmiany": "unchanged",
  "Zapisz": "Save",
  "Kanał zapisany": "Channel saved",
- "Usunąć kanał {idx}?": "Delete channel {idx}?",
  "z nazwy (#)": "derived from # name",
  "Nic nie zmieniono": "Nothing changed",
  "Zapisano: {list}": "Saved: {list}",
@@ -601,5 +600,11 @@
  "wszystkie radia": "all radios",
  "We wszystkich radiach: {n} · baza programu: {known} · tylko u nas: {only}": "In all radios: {n} · program database: {known} · only here: {only}",
  "Wybrane radio: {name}": "Selected radio: {name}",
- "Kontakty z:": "Contacts from:"
+ "Kontakty z:": "Contacts from:",
+ "brak adresu Bluetooth; usuń to urządzenie i dodaj je przez skanowanie": "no Bluetooth address; remove this device and add it by scanning",
+ "nie można połączyć: sparuj urządzenie z komputerem (PIN) i rozłącz je w telefonie": "cannot connect: pair the device with the computer (PIN) and disconnect it on your phone",
+ "podaj adres Bluetooth (użyj skanowania urządzeń)": "enter the Bluetooth address (use device scan)",
+ "Radio {dev}: wyrównano kanały. Dodane: {added} · usunięte: {removed}": "Radio {dev}: channels synchronised. Added: {added} · removed: {removed}",
+ "Wyrównano kanały z pozostałymi radiami. Dodane: {added} · usunięte: {removed}": "Channels synchronised with your other radios. Added: {added} · removed: {removed}",
+ "Usunąć kanał {idx}? Zniknie też z pozostałych radiów z tym samym kluczem.": "Delete channel {idx}? It will also disappear from your other radios with the same key."
 }

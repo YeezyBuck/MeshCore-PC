@@ -14,6 +14,7 @@ Interfejs jest **po polsku i po angielsku** (wybór na górnym pasku).
 - Informacja o doręczeniu: ACK dla prywatnych (do 5 prób), repeatery, które powtórzyły wiadomość na kanale
 - **Kilka companionów naraz**, skanowanie, parowanie PIN-em, dodawanie i usuwanie
 - **Każdy klucz to osobna tożsamość:** radia z różnymi kluczami mają osobne historie wiadomości prywatnych (radia z tym samym kluczem mają wspólną); w Kontaktach można wybrać kontakty jednego radia albo wszystkich razem
+- **Ten sam klucz, te same kanały:** kanał, który ma jedno z Twoich radiów, jest dopisywany pozostałym radiom z tym samym kluczem, gdy się łączą (w wolne miejsca, nic nie jest nadpisywane); usunięcie kanału w programie usuwa go ze wszystkich. Usunięcie tylko w telefonie nie wystarczy, kanał wróci
 - **Baza węzłów:** program zapamiętuje każdy usłyszany węzeł (anonsy są sprawdzane podpisem Ed25519), więc lista i mapa nie są ograniczone do tabeli 350 kontaktów w radiu; pokazuje, które węzły są w radiu, a które tylko w programie, synchronizuje się z radiem i przywraca węzeł do radia jednym kliknięciem
 - Kontakty: ulubione, dodawanie z linku lub kodu QR, eksport QR, kopiowanie między urządzeniami
 - **Brakujące pozycje uzupełniają się same:** kontakt bez pozycji program szuka w bazie węzłów, a w razie potrzeby w Litescope (wysyłany jest tylko publiczny klucz węzła) i dopisuje pozycję do radia (ulubione zostają tylko w programie). Dodanie kontaktu z linku z analizatora też uzupełnia nazwę, typ i pozycję. Wyłączysz to w karcie Kontakty albo kluczem `auto_position_lookup` w `config.json`

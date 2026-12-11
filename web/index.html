@@ -520,7 +520,7 @@ function renderDevs() {
       const n = Object.entries(state.unread || {}).reduce((a, [k, v]) => a + (k.startsWith('dm:' + d.me + ':') ? v : 0), 0);
       if (n) e.append(el('span', {className: 'ub', textContent: n, title: t('Nieprzeczytane wiadomości prywatne do tego radia')}));
     }
-    e.onclick = () => { state.sel = d.id; renderDevs(); showTab(state.tab); }; box.append(e);
+    e.onclick = () => { selectDevice(d.id); renderDevs(); showTab(state.tab); }; box.append(e);
   });
   const s = state.devices.find(d => d.id === state.sel);
   if (s && s.channels && s.channels.length && state.chans.join('\n') !== s.channels.join('\n')) { state.chans = [...s.channels]; if (state.tab === 'msg') loadMsgs().catch(() => {}); }
@@ -544,7 +544,17 @@ state.unread = {};
 // tożsamość = początek klucza radia; radia z tym samym kluczem mają wspólne rozmowy prywatne
 const curMe = () => (state.devices.find(x => x.id === state.sel) || {}).me || '';
 const dmKey = (me, peer) => 'dm:' + (me || '') + ':' + String(peer || '').slice(0, 12);
-const curKey = () => state.dm === null ? 'c' + state.chan : dmKey(curMe(), state.dm);
+// kanał rozpoznajemy po identyfikatorze z jego klucza: w każdym radiu może stać pod innym numerem
+const chanIds = () => (state.devices.find(x => x.id === state.sel) || {}).chan_ids || [];
+const chanId = i => chanIds()[i] || '#' + i;
+const msgChanId = m => m.chan_key || '#' + m.chan;
+const curKey = () => state.dm === null ? 'c' + chanId(state.chan) : dmKey(curMe(), state.dm);
+function selectDevice(id) {
+  const was = chanId(state.chan);
+  state.sel = id;
+  const i = chanIds().indexOf(was);
+  state.chan = i >= 0 ? i : 0;
+}
 const dmPeers = () => api('dm_peers', {device: state.sel});
 // nazwa kanału z # (hashtag) pokazujemy tak, jak jest; pozostałe (np. Public) dostają znak # z przodu
 const chanLabel = n => String(n).startsWith('#') ? String(n) : '# ' + n;
@@ -555,7 +565,7 @@ function updateUnreadNav() {
 }
 function renderSide(peers) {
   const box = $('#chlist'); box.innerHTML = '';
-  state.chans.forEach((n, i) => { if (!n) return; const e = el('div', {className: (state.dm === null && state.chan === i) ? 'on' : ''}, chanLabel(n), badge('c' + i)); e.onclick = () => { state.chan = i; state.dm = null; loadMsgs(); }; box.append(e); });
+  state.chans.forEach((n, i) => { if (!n) return; const e = el('div', {className: (state.dm === null && state.chan === i) ? 'on' : ''}, chanLabel(n), badge('c' + chanId(i))); e.onclick = () => { state.chan = i; state.dm = null; loadMsgs(); }; box.append(e); });
   (peers || []).forEach(p => { const e = el('div', {className: state.dm === p.peer ? 'on' : ''}, '✉ ' + (p.name || p.peer), badge(dmKey(curMe(), p.peer))); e.onclick = () => { state.dm = p.peer; state.dmName = p.name; loadMsgs(); }; box.append(e); });
 }
 async function loadMsgs() {
@@ -564,7 +574,7 @@ async function loadMsgs() {
   const peers = await dmPeers().catch(() => []);
   if (state.dm && !peers.find(p => p.peer === state.dm)) peers.unshift({peer: state.dm, name: state.dmName || state.dm});
   renderSide(peers);
-  const rows = await api('messages', state.dm === null ? {kind:'chan', chan: state.chan} : {kind:'dm', peer: state.dm, device: state.sel});
+  const rows = await api('messages', state.dm === null ? {kind:'chan', chan: state.chan, device: state.sel} : {kind:'dm', peer: state.dm, device: state.sel});
   const box = $('#msgs'); box.innerHTML = ''; rows.forEach(m => box.append(msgEl(m))); box.scrollTop = box.scrollHeight;
 }
 function statusText(m) {
@@ -623,7 +633,7 @@ function msgEl(m) {
   const via = m.via ? dn(m.via) : null, others = devs.filter(x => x !== m.via).map(dn);
   let who = m.sender || '';
   if (m.kind === 'dm') who = m.direction === 'out' ? t('Ja') + (via ? ' (' + via + ')' : '') + ' → ' + (m.peer_name || m.peer) : (m.peer_name || m.sender || m.peer) + ' → ' + t('ja');
-  else if (m.direction === 'out') who = t('Ja') + (via ? ' (' + via + ')' : '') + ' → ' + chanLabel(state.chans[m.chan] ?? m.chan);
+  else if (m.direction === 'out') who = t('Ja') + (via ? ' (' + via + ')' : '') + ' → ' + chanLabel(state.chans[chanIds().indexOf(m.chan_key)] || state.chans[m.chan] || m.chan);
   const dev = m.direction === 'out' ? (others.length ? t('słyszał też: {list}', {list: others.join(', ')}) : '') : (devs.length ? t('odebrano: {list}', {list: devs.map(dn).join(', ')}) : '');
   const meta = [who, fmtH(m.ts), m.hops != null && m.direction === 'in' ? m.hops + ' hop' : '', m.snr != null ? 'SNR ' + m.snr : '', dev, mention ? t('↩ do Ciebie') : ''].filter(Boolean).join(' · ');
   e.append(el('small', {textContent: meta}), m.text);
@@ -734,7 +744,7 @@ async function loadContacts() {
   rows.forEach(c => {
     // w widoku "wszystkie radia" akcje idą do radia wybranego na pasku, a gdy ono nie ma tego kontaktu, do tego, które go ma
     const d = (every && c.dev && byId(c.dev)) || base;
-    const use = () => { if (state.sel !== d.id) { state.sel = d.id; renderDevs(); toast(t('Wybrane radio: {name}', {name: d.name})); } };
+    const use = () => { if (state.sel !== d.id) { selectDevice(d.id); renderDevs(); toast(t('Wybrane radio: {name}', {name: d.name})); } };
     const star = el('span', {textContent: c.fav ? '★' : '☆', style: 'font-size:16px' + (c.in_radio ? ';cursor:pointer' : ';opacity:.5')});
     if (c.in_radio) star.onclick = () => act(star, async () => { await api('contact_fav', {device: d.id, key: c.key, fav: !c.fav}); loadContacts(); });
     const del = el('button', {className: 'b d s', textContent: t('Usuń')});
@@ -854,6 +864,7 @@ function ccEventText(e) {
   if (e.kind === 'contacts_gone') return t('Z radia zniknęło kontaktów: {n} ({before} → {total}): {names}', {n: d.count, before: d.before, total: d.total, names: (d.names || []).join(', ') + (d.count > (d.names || []).length ? '…' : '')}) +
     (d.fav_count ? ' · ' + t('w tym ulubione ({n}): {names}', {n: d.fav_count, names: (d.fav_names || []).join(', ')}) : '');
   if (e.kind === 'settings_changed') return t('Ustawienia radia zmieniły się poza programem: {list}', {list: (d.changes || []).map(c => c.field === 'position' ? t('pozycja') + ' ' + c.old.join(', ') + ' → ' + c.new.join(', ') : c.field + ' ' + JSON.stringify(c.old) + ' → ' + JSON.stringify(c.new)).join('; ')});
+  if (e.kind === 'channels_synced') return t('Wyrównano kanały z pozostałymi radiami. Dodane: {added} · usunięte: {removed}', {added: (d.added || []).join(', ') || '-', removed: (d.removed || []).join(', ') || '-'});
   if (e.kind === 'reset_suspected') return t('Wygląda na reset pamięci radia: naraz zmieniły się ustawienia ({fields}), zniknęło kanałów: {ch} i kontaktów: {co}', {fields: (d.fields || []).join(', '), ch: d.channels, co: d.contacts});
   if (e.kind === 'channels_gone') return t('Z radia zniknęły kanały: {names} ({before} → {total})', {names: (d.names || []).join(', '), before: d.before, total: d.total});
   if (e.kind === 'restarted') return t('Radio uruchomiło się ponownie (czas pracy {prev} → {now})', {prev: fmtUptime(d.previous), now: fmtUptime(d.uptime)});
@@ -909,7 +920,7 @@ async function loadSettings() {
   s.channels.forEach(c => {
     const nm = el('input', {size: 14, value: c.name}), key = el('input', {size: 34, placeholder: c.name ? t('bez zmiany') : '', id: 'chk' + c.idx});
     const save = el('button', {className: 'b s', textContent: t('Zapisz')}); save.onclick = () => act(save, async () => { await api('channel_set', {device: d.id, idx: c.idx, name: nm.value, key: key.value}); toast(t('Kanał zapisany')); loadSettings(); });
-    const clr = el('button', {className: 'b d s', textContent: t('Usuń')}); clr.onclick = () => { if (confirm(t('Usunąć kanał {idx}?', {idx: c.idx}))) act(clr, async () => { await api('channel_set', {device: d.id, idx: c.idx, name: ''}); loadSettings(); }); };
+    const clr = el('button', {className: 'b d s', textContent: t('Usuń')}); clr.onclick = () => { if (confirm(t('Usunąć kanał {idx}? Zniknie też z pozostałych radiów z tym samym kluczem.', {idx: c.idx}))) act(clr, async () => { await api('channel_set', {device: d.id, idx: c.idx, name: ''}); loadSettings(); }); };
     tb.append(el('tr', {}, el('td', {textContent: c.idx}), el('td', {textContent: c.name || '—'}), el('td', {textContent: c.name ? (c.hashtag_ok ? t('z nazwy (#)') : c.secret) : ''}), el('td', {}, nm), el('td', {}, key), el('td', {}, save, ' ', clr)));
   });
 }
@@ -1120,10 +1131,10 @@ function connectWS() {
         else if (newProfile && state.tab === 'dev') loadDevTab().catch(() => {});
       } }
     else if (m.type === 'devices_changed') { api('state').then(s => { state.devices = s.devices; if (!state.devices.find(d => d.id === state.sel)) state.sel = (state.devices[0] || {}).id; renderDevs(); }); }
-    else if (m.type === 'message') { const x = m.msg; const here = state.tab === 'msg' && ((state.dm === null && x.kind === 'chan' && x.chan === state.chan) || (state.dm !== null && x.kind === 'dm' && x.peer && state.dm.startsWith(x.peer.slice(0, 8)) && (!x.me || !curMe() || x.me === curMe())));
+    else if (m.type === 'message') { const x = m.msg; const here = state.tab === 'msg' && ((state.dm === null && x.kind === 'chan' && msgChanId(x) === chanId(state.chan)) || (state.dm !== null && x.kind === 'dm' && x.peer && state.dm.startsWith(x.peer.slice(0, 8)) && (!x.me || !curMe() || x.me === curMe())));
       if (here) { const b = $('#msgs'); b.append(msgEl(x)); b.scrollTop = b.scrollHeight; }
       else if (x.direction === 'in') {
-        const key = x.kind === 'chan' ? 'c' + x.chan : dmKey(x.me, x.peer);
+        const key = x.kind === 'chan' ? 'c' + msgChanId(x) : dmKey(x.me, x.peer);
         state.unread[key] = (state.unread[key] || 0) + 1; updateUnreadNav(); renderDevs();
         if (state.tab === 'msg') dmPeers().then(renderSide).catch(() => {});
         if (x.kind === 'dm') toast('✉ ' + (x.sender || 'DM') + ': ' + x.text.slice(0, 80));
@@ -1135,6 +1146,7 @@ function connectWS() {
     else if (m.type === 'msg_info') { const n = document.getElementById('m' + m.id); if (n && state.dm !== null) addDmRoute(n, {id: m.id, kind: 'dm', peer: state.dm, peer_name: state.dmName, info: m.info}); }
     else if (m.type === 'msg_heard_by') { const n = document.getElementById('m' + m.id), s = n && n.querySelector('small');
       if (s) { const nm = (state.devices.find(d => d.id === m.device) || {}).name || m.device; if (!s.textContent.includes(nm)) s.textContent += ' · ' + t('słyszał też: {list}', {list: nm + ' (' + (m.hops ?? '?') + ' hop, SNR ' + (m.snr ?? '?') + ')'}); } }
+    else if (m.type === 'channels_synced') toast(t('Radio {dev}: wyrównano kanały. Dodane: {added} · usunięte: {removed}', {dev: (state.devices.find(d => d.id === m.device) || {}).name || m.device, added: m.added.join(', ') || '-', removed: m.removed.join(', ') || '-'}));
     else if (m.type === 'channels_imported') toast(t('Zaimportowano z radia {dev} nowe kanały: {list}', {dev: (state.devices.find(d => d.id === m.device) || {}).name || m.device, list: m.names.join(', ')}));
     else if (m.type === 'test') showTestLog(m); };
   ws.onclose = () => setTimeout(connectWS, 3000);

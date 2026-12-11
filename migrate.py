@@ -59,12 +59,15 @@ create table if not exists radio_state(
   ts real, device text, contacts integer, max_contacts integer, channels integer, max_channels integer,
   uptime integer, keys text, names text, prefs text);
 create index if not exists ix_radio_state on radio_state(device, ts);
+create table if not exists shared_channels(
+  me text, secret text, name text, removed integer default 0, ts real, primary key(me, secret));
 """
 # kolumny dodane po pierwszych wersjach: (tabela, kolumna, definicja)
 LATE_COLUMNS = [("messages", "status", "text"), ("messages", "info", "text"), ("messages", "via", "text"), ("nodes", "pos_src", "text"), ("nodes", "lookup_ts", "real"),
-                ("messages", "me", "text")]  # me = poczatek klucza naszego radia (rozmowy prywatne)
+                ("messages", "me", "text"),  # me = poczatek klucza naszego radia (rozmowy prywatne)
+                ("messages", "chan_key", "text")]  # skrot klucza kanalu (numer miejsca w kazdym radiu bywa inny)
 EXPECTED = {"messages": None, "samples": None, "rxlog": None, "nodes": None, "tests": None, "channels": None,
-            "radio_events": None, "radio_state": None}
+            "radio_events": None, "radio_state": None, "shared_channels": None}
 
 
 class NewerData(Exception):
