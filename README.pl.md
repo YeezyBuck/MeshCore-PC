@@ -11,6 +11,7 @@ Interfejs jest **po polsku i po angielsku** (wybór na górnym pasku).
 ## Możliwości
 
 - Wiadomości na kanałach i prywatne, znaczniki nieprzeczytanych i wzmianek, licznik długości w bajtach
+- **Pilnowane kontakty:** zaznacz kontakt dzwonkiem, a jego wiadomości prywatne wyskoczą w okienku z polem szybkiej odpowiedzi i statusem doręczenia, z dźwiękiem i powiadomieniem systemowym, gdy karta jest w tle (strona musi być otwarta)
 - Informacja o doręczeniu: ACK dla prywatnych (do 5 prób), repeatery, które powtórzyły wiadomość na kanale
 - **Kilka companionów naraz**, skanowanie, parowanie PIN-em, dodawanie i usuwanie
 - **Każdy klucz to osobna tożsamość:** radia z różnymi kluczami mają osobne historie wiadomości prywatnych (radia z tym samym kluczem mają wspólną); w Kontaktach można wybrać kontakty jednego radia albo wszystkich razem

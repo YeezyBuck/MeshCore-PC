@@ -612,5 +612,17 @@
  "uwaga: w tym czasie pytał też: {names}, więc to może być odpowiedź dla kogoś z nich": "note: {names} also asked at that time, so the answer may be for one of them",
  "i jeszcze {n}": "and {n} more",
  "prawdopodobnie do Ciebie:": "probably for you:",
- "(pytał też: {names})": "(also asked: {names})"
+ "(pytał też: {names})": "(also asked: {names})",
+ "🔔 pilnowany": "🔔 watched",
+ "🔕 pilnuj": "🔕 watch",
+ "Przestań pokazywać wiadomości tego kontaktu w okienku": "Stop showing this contact's messages in a pop-up",
+ "Wiadomości prywatne od tego kontaktu będą wyskakiwać w okienku": "Direct messages from this contact will pop up in a window",
+ "Pilnuję: {name}": "Watching: {name}",
+ "Nie pilnuję: {name}": "Not watching: {name}",
+ "Szybka odpowiedź (Enter wysyła)": "Quick reply (Enter sends)",
+ "Otwórz rozmowę": "Open conversation",
+ "dźwięk": "sound",
+ "żadne radio z tym kluczem nie jest teraz połączone": "no radio with this key is connected right now",
+ "do: {radio} · {time}": "to: {radio} · {time}",
+ "wysyłam…": "sending…"
 }

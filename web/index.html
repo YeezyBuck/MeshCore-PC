@@ -90,6 +90,12 @@ canvas{width:100%;height:170px;display:block}
 #mattr{position:absolute;right:0;bottom:0;background:rgba(0,0,0,.6);color:#ddd;font-size:11px;padding:1px 6px;z-index:2}#mattr a{color:#9cf}
 .mzoom{position:absolute;left:10px;top:10px;display:flex;flex-direction:column;gap:4px;z-index:2}.mzoom button{min-width:34px;padding:2px 0;text-align:center}
 .sw{display:inline-block;width:10px;height:10px;border-radius:50%}
+#watch{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;pointer-events:none;z-index:15;padding:16px}
+.wbox{pointer-events:auto;width:min(520px,100%);max-height:80vh;display:flex;flex-direction:column;gap:8px;background:var(--panel);border:2px solid var(--acc);border-radius:12px;padding:12px;box-shadow:0 12px 40px rgba(0,0,0,.45)}
+.wbox .wlog{overflow:auto;max-height:36vh;display:flex;flex-direction:column;gap:6px}
+.wbox .wm{background:var(--acc2);border-radius:8px;padding:6px 10px;overflow-wrap:anywhere;white-space:pre-wrap}
+.wbox .wm.me{background:transparent;border:1px solid var(--line)}
+.wbox textarea{width:100%;box-sizing:border-box}
 #toast{position:fixed;right:16px;bottom:16px;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:8px;display:none;max-width:460px;z-index:9;white-space:pre-wrap}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 12px}
 .grid2 label{flex-direction:column;align-items:stretch;gap:2px;font-size:12px;color:var(--mute)}
@@ -463,6 +469,7 @@ canvas{width:100%;height:170px;display:block}
     <div id="mbody"></div>
   </div>
 </div>
+<div id="watch"></div>
 <div id="toast"></div>
 
 <script src="/static/i18n.js"></script>
@@ -539,6 +546,91 @@ function renderDevs() {
   updateCounter();
 }
 
+// ---------- pilnowane kontakty: okienko z wiadomością prywatną i szybką odpowiedzią
+state.watched = [];
+const peerId = p => String(p || '').slice(0, 12).toLowerCase();
+const isWatched = p => state.watched.includes(peerId(p));
+function watchBtn(peer, name, after) {
+  const on = isWatched(peer);
+  const b = el('button', {className: 'b s', textContent: on ? t('🔔 pilnowany') : t('🔕 pilnuj'), title: on ? t('Przestań pokazywać wiadomości tego kontaktu w okienku') : t('Wiadomości prywatne od tego kontaktu będą wyskakiwać w okienku')});
+  b.onclick = () => act(b, async () => {
+    if (!on && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+    state.watched = await api('watch_set', {peer: peerId(peer), on: !on});
+    toast(!on ? t('Pilnuję: {name}', {name}) : t('Nie pilnuję: {name}', {name}));
+    if (after) after();
+  });
+  return b;
+}
+const soundOn = () => { try { return localStorage.getItem('mc_watchsound') !== '0'; } catch (e) { return true; } };
+let audioCtx = null;
+function beep() {
+  if (!soundOn()) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    audioCtx.resume();
+    [[880, 0], [1175, 0.16]].forEach(([hz, at]) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t0 = audioCtx.currentTime + at;
+      o.frequency.value = hz; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.2, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.14);
+      o.connect(g); g.connect(audioCtx.destination); o.start(t0); o.stop(t0 + 0.15);
+    });
+  } catch (e) {}
+}
+const watchBoxes = {};  // klucz: nasza tożsamość + kontakt
+// radio do odpowiedzi: to, które odebrało; gdy jest rozłączone, inne z tym samym kluczem
+function replyDevice(me, devs) {
+  const on = state.devices.filter(d => d.status === 'connected' && (!me || d.me === me));
+  return on.find(d => String(devs || '').split(',').includes(d.id)) || on[0];
+}
+function closeWatch(k) { const w = watchBoxes[k]; if (w) { w.box.remove(); delete watchBoxes[k]; } }
+function watchIncoming(x) {
+  const k = (x.me || '') + ':' + peerId(x.peer), name = x.sender || peerId(x.peer);
+  let w = watchBoxes[k];
+  if (!w) {
+    const title = el('b'), sub = el('div', {className: 'mute'}), log = el('div', {className: 'wlog'});
+    const input = el('textarea', {rows: 2, placeholder: t('Szybka odpowiedź (Enter wysyła)')});
+    const send = el('button', {className: 'b', textContent: t('Wyślij')});
+    const open = el('button', {className: 'b s', textContent: t('Otwórz rozmowę')});
+    const shut = el('button', {className: 'b s', textContent: t('Zamknij')});
+    const snd = el('input', {type: 'checkbox', checked: soundOn()});
+    snd.onchange = () => { try { localStorage.setItem('mc_watchsound', snd.checked ? '1' : '0'); } catch (e) {} };
+    const box = el('div', {className: 'wbox'}, title, sub, log, input, el('div', {className: 'row'}, send, open, shut, el('label', {}, snd, ' ' + t('dźwięk'))));
+    w = watchBoxes[k] = {box, title, sub, log, input, sent: {}};
+    const go = () => act(send, async () => {
+      const text = input.value.trim();
+      if (!text) return;
+      const d = replyDevice(w.me, w.devs);
+      if (!d) throw new Error(t('żadne radio z tym kluczem nie jest teraz połączone'));
+      await api('send_dm', {device: d.id, peer: w.peer, text});
+      input.value = '';
+    });
+    send.onclick = go;
+    input.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(); } if (e.key === 'Escape') closeWatch(k); };
+    open.onclick = () => { const d = replyDevice(w.me, w.devs); if (d) { selectDevice(d.id); renderDevs(); } state.dm = w.peer; state.dmName = w.name; closeWatch(k); showTab('msg'); };
+    shut.onclick = () => closeWatch(k);
+    $('#watch').append(box);
+  }
+  Object.assign(w, {peer: x.peer, name, me: x.me, devs: x.devices});
+  const radio = (state.devices.find(d => d.id === String(x.devices || '').split(',')[0]) || {}).name || x.devices;
+  w.title.textContent = '✉ ' + name;
+  w.sub.textContent = t('do: {radio} · {time}', {radio, time: new Date((x.ts || Date.now() / 1000) * 1000).toLocaleTimeString(I18N.locale())});
+  w.log.append(el('div', {className: 'wm', textContent: x.text})); w.log.scrollTop = w.log.scrollHeight;
+  beep();
+  if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+    try { const n = new Notification(name, {body: x.text, tag: 'mc-' + k}); n.onclick = () => { window.focus(); n.close(); }; } catch (e) {}
+  }
+}
+// nasza odpowiedź i jej status (ACK) w okienku
+function watchOutgoing(x) {
+  const w = watchBoxes[(x.me || '') + ':' + peerId(x.peer)];
+  if (!w) return;
+  const st = el('div', {className: 'mute', textContent: t('wysyłam…')});
+  w.log.append(el('div', {className: 'wm me'}, el('div', {textContent: t('Ja') + ': ' + x.text}), st)); w.log.scrollTop = w.log.scrollHeight;
+  w.sent[x.id] = st;
+}
+function watchStatus(m) {
+  Object.values(watchBoxes).forEach(w => { const st = w.sent[m.id]; const txt = st && statusText({kind: 'dm', status: m.status, info: m.info}); if (txt) st.textContent = txt[0]; });
+}
+
 // ---------- wiadomości
 state.unread = {};
 // tożsamość = początek klucza radia; radia z tym samym kluczem mają wspólne rozmowy prywatne
@@ -575,7 +667,9 @@ async function loadMsgs() {
   if (state.dm && !peers.find(p => p.peer === state.dm)) peers.unshift({peer: state.dm, name: state.dmName || state.dm});
   renderSide(peers);
   const rows = await api('messages', state.dm === null ? {kind:'chan', chan: state.chan, device: state.sel} : {kind:'dm', peer: state.dm, device: state.sel});
-  const box = $('#msgs'); box.innerHTML = ''; rows.forEach(m => box.append(msgEl(m))); box.scrollTop = box.scrollHeight;
+  const box = $('#msgs'); box.innerHTML = '';
+  if (state.dm !== null) { const nm = (peers.find(p => p.peer === state.dm) || {}).name || state.dmName || state.dm; box.append(el('div', {className: 'row'}, el('b', {textContent: '✉ ' + nm}), watchBtn(state.dm, nm, () => loadMsgs()))); }
+  rows.forEach(m => box.append(msgEl(m))); box.scrollTop = box.scrollHeight;
 }
 function statusText(m) {
   const i = m.info || {};
@@ -771,6 +865,7 @@ async function loadContacts() {
     const nopos = !(c.lat || c.lon);
     const lastA = c.last_advert || c.last_seen;
     const acts = (c.in_radio ? [dm, net, onmap, qr, rad, linkEl(liteUrl(c.key), 'Litescope'), del] : [back, onmap, linkEl(liteUrl(c.key), 'Litescope'), forget]).concat(nopos ? [getpos] : []);
+    if (c.type === 1) acts.splice(c.in_radio ? 1 : 0, 0, watchBtn(c.key, c.name, () => loadContacts()));
     const cell = el('td'); acts.forEach((x, k) => { if (k) cell.append(' '); cell.append(x); });
     tb.append(el('tr', {}, el('td', {}, star), name, el('td', {textContent: typeName(c.type)}),
       el('td', {textContent: lastA ? fmtT(lastA) : '-'}), el('td', {textContent: c.dist != null ? c.dist.toFixed(1) + ' km / ' + Math.round(c.az) + '°' : '-'}),
@@ -1141,7 +1236,9 @@ function connectWS() {
         else if (newProfile && state.tab === 'dev') loadDevTab().catch(() => {});
       } }
     else if (m.type === 'devices_changed') { api('state').then(s => { state.devices = s.devices; if (!state.devices.find(d => d.id === state.sel)) state.sel = (state.devices[0] || {}).id; renderDevs(); }); }
-    else if (m.type === 'message') { const x = m.msg; const here = state.tab === 'msg' && ((state.dm === null && x.kind === 'chan' && msgChanId(x) === chanId(state.chan)) || (state.dm !== null && x.kind === 'dm' && x.peer && state.dm.startsWith(x.peer.slice(0, 8)) && (!x.me || !curMe() || x.me === curMe())));
+    else if (m.type === 'watched') state.watched = m.list;
+    else if (m.type === 'message') { const x = m.msg;
+      if (x.kind === 'dm') { if (x.direction === 'out') watchOutgoing(x); else if (isWatched(x.peer)) watchIncoming(x); } const here = state.tab === 'msg' && ((state.dm === null && x.kind === 'chan' && msgChanId(x) === chanId(state.chan)) || (state.dm !== null && x.kind === 'dm' && x.peer && state.dm.startsWith(x.peer.slice(0, 8)) && (!x.me || !curMe() || x.me === curMe())));
       if (here) { const b = $('#msgs'); b.append(msgEl(x)); b.scrollTop = b.scrollHeight; }
       else if (x.direction === 'in') {
         const key = x.kind === 'chan' ? 'c' + msgChanId(x) : dmKey(x.me, x.peer);
@@ -1149,7 +1246,7 @@ function connectWS() {
         if (state.tab === 'msg') dmPeers().then(renderSide).catch(() => {});
         if (x.kind === 'dm') toast('✉ ' + (x.sender || 'DM') + ': ' + x.text.slice(0, 80));
       } }
-    else if (m.type === 'msg_status') { const n = document.getElementById('m' + m.id);
+    else if (m.type === 'msg_status') { watchStatus(m); const n = document.getElementById('m' + m.id);
       if (n) { const mm = {id: m.id, kind: state.dm === null ? 'chan' : 'dm', status: m.status, info: m.info, peer: state.dm, peer_name: state.dmName, direction: 'out'}; applyStatus(n, mm); if (mm.kind === 'dm' && (m.status === 'ack' || m.status === 'noack')) addDmRoute(n, mm); } }
     else if (m.type === 'radio_event') { if (state.tab === 'dev') ccLoadEvents().catch(() => {}); if (['contacts_gone', 'channels_gone', 'restarted', 'reset_suspected'].includes(m.event.kind)) toast(ccEventText(m.event), true); }
     else if (m.type === 'positions_filled') { toast(t('Uzupełniono pozycje kontaktów: znaleziono {f}, dopisano do radia {w}', {f: m.found, w: m.written})); if (state.tab === 'con') loadContacts().catch(() => {}); }
@@ -1221,7 +1318,7 @@ async function init() {
   await I18N.init($('#lang'));
   $('#theme').value = document.documentElement.dataset.theme || 'dark';
   $('#theme').onchange = e => { try { localStorage.setItem('mc_theme', e.target.value); } catch (x) {} document.documentElement.dataset.theme = e.target.value; MAP.redraw(); if (state.tab === 'rpt') loadCharts().catch(() => {}); };
-  const s = await api('state'); state.devices = s.devices; state.sel = (s.devices[0] || {}).id; state.home = s.home;
+  const s = await api('state'); state.devices = s.devices; state.sel = (s.devices[0] || {}).id; state.home = s.home; state.watched = s.watched || [];
   renderDevs(); renderNav(); connectWS();
   if (!REMOTE_VIEW) notifyUpdateResult();
   const B = (id, fn) => { $(id).onclick = e => act(e.target, fn); };

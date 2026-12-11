@@ -1208,6 +1208,7 @@ async def op_radio_history(body):
 
 async def op_state(body):
     return {"version": APP_VERSION, "devices": [d.info() for d in devices.values()], "rpt_name": CFG["rpt_name"],
+            "watched": CFG.get("watched") or [],
             "auto_position_lookup": CFG.get("auto_position_lookup", True), "bot_channel": CFG["bot_channel"], "bot_channel_auto": next((i for i in (bot_index(dv) for dv in devices.values()) if i is not None), CFG["bot_channel"]), "home": CFG["home"]}
 
 
@@ -1785,6 +1786,22 @@ async def op_positions_fill(body):
         raise ValueError(tr("pobieranie danych z zewnątrz jest niedostępne przy dostępie zdalnym"))
     keys = {str(k).lower() for k in (body.get("keys") or [])}
     return await fill_positions(limit=40, only=keys or None, force=True)
+
+
+async def op_watch_set(body):
+    """Pilnowany kontakt: jego wiadomosci prywatne strona pokazuje w okienku. Zapis tylko w programie, nie w radiu."""
+    peer = str(body.get("peer") or "")[:12].lower()
+    if not re.fullmatch(r"[0-9a-f]{12}", peer):
+        raise ValueError(tr("niepoprawny klucz publiczny"))
+    lst = set(CFG.get("watched") or [])
+    if body.get("on"):
+        lst.add(peer)
+    else:
+        lst.discard(peer)
+    CFG["watched"] = sorted(lst)
+    save_config()
+    await broadcast({"type": "watched", "list": CFG["watched"]})
+    return CFG["watched"]
 
 
 async def op_lookup_setting(body):
