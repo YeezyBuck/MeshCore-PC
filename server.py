@@ -3209,7 +3209,17 @@ async def sampler():
         await asyncio.sleep(min(CFG["sample_every_s"], 60))
 
 
+def quiet_loop_errors(loop, ctx):
+    """Przegladarka zamykajaca karte albo odswiezajaca strone konczy polaczenie nagle; Windows zglasza wtedy blad 10053/10054, a asyncio
+    wypisuje dlugi, niegrozny slad. Te dwa bledy pomijamy, wszystkie pozostale ida do zwyklej obslugi."""
+    exc = ctx.get("exception")
+    if isinstance(exc, (ConnectionResetError, ConnectionAbortedError)) and getattr(exc, "winerror", None) in (10053, 10054):
+        return
+    loop.default_exception_handler(ctx)
+
+
 async def on_startup(app):
+    asyncio.get_running_loop().set_exception_handler(quiet_loop_errors)
     for cfg in CFG["devices"]:
         add_device_obj(cfg)
     app["sampler"] = asyncio.create_task(sampler())
