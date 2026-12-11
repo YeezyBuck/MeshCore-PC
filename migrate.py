@@ -61,7 +61,8 @@ create table if not exists radio_state(
 create index if not exists ix_radio_state on radio_state(device, ts);
 """
 # kolumny dodane po pierwszych wersjach: (tabela, kolumna, definicja)
-LATE_COLUMNS = [("messages", "status", "text"), ("messages", "info", "text"), ("messages", "via", "text"), ("nodes", "pos_src", "text"), ("nodes", "lookup_ts", "real")]
+LATE_COLUMNS = [("messages", "status", "text"), ("messages", "info", "text"), ("messages", "via", "text"), ("nodes", "pos_src", "text"), ("nodes", "lookup_ts", "real"),
+                ("messages", "me", "text")]  # me = poczatek klucza naszego radia (rozmowy prywatne)
 EXPECTED = {"messages": None, "samples": None, "rxlog": None, "nodes": None, "tests": None, "channels": None,
             "radio_events": None, "radio_state": None}
 

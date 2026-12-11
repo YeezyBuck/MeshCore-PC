@@ -249,6 +249,9 @@ def split_sender(text):
 
 async def store_message(dev_id, kind, chan, peer, sender, text, hops, snr, direction, sender_ts, info=None):
     dkey = f"{kind}|{chan}|{peer if kind == 'dm' else ''}|{sender_ts}|{sender}|{text}|{direction}"
+    me = identity_of(dev_id) if kind == "dm" else None  # rozmowy prywatne naleza do klucza; kanaly sa wspolne
+    if me:
+        dkey += "|" + me
     row = db.execute("select id, devices, info from messages where dkey=?", (dkey,)).fetchone()
     if row:
         devs = set(filter(None, (row[1] or "").split(",")))
@@ -263,14 +266,35 @@ async def store_message(dev_id, kind, chan, peer, sender, text, hops, snr, direc
         return None
     via = dev_id if direction == "out" else None
     cur = db.execute(
-        "insert into messages(ts,dkey,kind,chan,peer,sender,text,hops,snr,direction,devices,via,info) values(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "insert into messages(ts,dkey,kind,chan,peer,sender,text,hops,snr,direction,devices,via,info,me) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (now(), dkey, kind, chan, peer, sender, text, hops, snr, direction, dev_id, via,
-         json.dumps(info, ensure_ascii=False) if info else None))
+         json.dumps(info, ensure_ascii=False) if info else None, me))
     db.commit()
     msg = dict(id=cur.lastrowid, ts=now(), kind=kind, chan=chan, peer=peer, sender=sender, text=text,
-               hops=hops, snr=snr, direction=direction, devices=dev_id, via=via, status=None, info=info or None)
+               hops=hops, snr=snr, direction=direction, devices=dev_id, via=via, status=None, info=info or None, me=me)
     await broadcast({"type": "message", "msg": msg})
     return msg
+
+
+def identity_of(dev_id):
+    """Tozsamosc radia (poczatek klucza publicznego); radia z tym samym kluczem to jedna tozsamosc. None = jeszcze nieznana."""
+    d = devices.get(dev_id)
+    me = getattr(d, "me", None)
+    return me() if callable(me) else None
+
+
+def claim_messages(dev_id, me):
+    """Rozmowy zapisane przed rozdzieleniem na klucze: przypisujemy je kluczowi radia, ktore je odbieralo lub wyslalo.
+    Wpisy po radiach, ktorych juz nie ma na liscie, ida razem z nimi. Nowe radio (bez historii) niczego nie przejmuje."""
+    rows = [(i, set(filter(None, (devs or "").split(",")))) for i, devs in
+            db.execute("select id, devices from messages where kind='dm' and me is null")]
+    if not any(dev_id in devs for _, devs in rows):
+        return 0
+    known = set(devices) | {x["id"] for x in CFG["devices"]}
+    ids = [i for i, devs in rows if dev_id in devs or not (devs & known)]
+    db.executemany("update messages set me=? where id=?", [(me, i) for i in ids])
+    db.commit()
+    return len(ids)
 
 
 async def set_status(mid, status, info=None):
@@ -465,6 +489,7 @@ class Device:
         self.max_contacts = 350
         self.max_channels = 8
         self.profile = cfg.get("profile")  # ostatnio odczytana konfiguracja radia (pokazywana tez, gdy jest rozlaczone)
+        self.pubkey = str(cfg.get("pubkey") or "")  # ostatnio znany klucz radia (potrzebny tez, gdy jest rozlaczone)
         self.chan_names = list((self.profile or {}).get("channels_idx") or [])  # ostatnio znana lista kanalow do czasu swiezego odczytu
         self.last_sync = 0.0
         self.recent_chan = []
@@ -474,6 +499,22 @@ class Device:
         self.expected_chan_gone = set()
         self.last_full_event = 0.0
         self.sync_ok = False             # czy ostatni odczyt kontaktow i kanalow z radia byl kompletny
+
+    def me(self):
+        si = getattr(self.mc, "self_info", None) or {}
+        return str(si.get("public_key") or self.pubkey or "")[:12].lower() or None
+
+    def remember_identity(self):
+        pk = str((getattr(self.mc, "self_info", None) or {}).get("public_key") or "").lower()
+        if not pk:
+            return
+        if pk != self.pubkey:
+            self.pubkey = pk
+            entry = next((x for x in CFG["devices"] if x["id"] == self.id), None)
+            if entry is not None:
+                entry["pubkey"] = pk
+                save_config()
+        claim_messages(self.id, pk[:12])
 
     def connected(self):
         try:
@@ -492,6 +533,7 @@ class Device:
             "status": "connected" if self.connected() and self.status != "connecting" else self.status, "err": self.err,
             "node_name": si.get("name"), "pubkey": (si.get("public_key") or "")[:16],
             "pubkey_full": si.get("public_key") or "",
+            "me": self.me(),
             "radio": [si.get("radio_freq"), si.get("radio_bw"), si.get("radio_sf"), si.get("radio_cr")],
             "tx": si.get("tx_power"), "lat": si.get("adv_lat"), "lon": si.get("adv_lon"),
             "stats": self.last_stats,
@@ -505,6 +547,7 @@ class Device:
         await self.push_status()
         mc = await MeshCore.create_ble(self.addr)
         self.mc = mc
+        self.remember_identity()
         mc.subscribe(EventType.CHANNEL_MSG_RECV, self.on_chan)
         mc.subscribe(EventType.CONTACT_MSG_RECV, self.on_dm)
         mc.subscribe(EventType.ADVERTISEMENT, self.on_adv)
@@ -1130,6 +1173,10 @@ async def op_messages(body):
     elif body.get("kind") == "dm":
         cond.append("kind='dm' and peer like ?")
         args.append((body.get("peer") or "") + "%")
+        me = identity_of(body.get("device"))
+        if me:
+            cond.append("(me=? or me is null)")
+            args.append(me)
     if cond:
         q += " where " + " and ".join(cond)
     q += " order by ts desc limit ?"
@@ -1159,9 +1206,11 @@ def peer_name(prefix):
 
 
 async def op_dm_peers(body):
+    me = identity_of(body.get("device"))  # bez urzadzenia: rozmowy wszystkich naszych kluczy
     rows = db.execute("select peer, max(ts), count(*), "
                       "max(case when direction='in' and sender!='' then sender end) "
-                      "from messages where kind='dm' group by peer order by max(ts) desc").fetchall()
+                      "from messages where kind='dm' and (? is null or me=? or me is null) group by peer order by max(ts) desc",
+                      (me, me)).fetchall()
     return [{"peer": r[0], "ts": r[1], "n": r[2], "name": peer_name(r[0]) or r[3]} for r in rows]
 
 
@@ -1207,10 +1256,12 @@ async def op_send_dm(body):
 async def op_msg_retry(body):
     """Ponawia wiadomosc prywatna bez ACK: kasuje zapamietana trase (wymusza flood) i wysyla jeszcze raz."""
     d = dev_of(body)
-    row = db.execute("select peer, text from messages where id=? and kind='dm' and direction='out'",
+    row = db.execute("select peer, text, me from messages where id=? and kind='dm' and direction='out'",
                      (int(body["id"]),)).fetchone()
     if not row:
         raise ValueError(tr("nie ma takiej wiadomości"))
+    if row[2] and identity_of(d.id) and row[2] != identity_of(d.id):
+        raise ValueError(tr("tę wiadomość wysłało radio z innym kluczem"))
     c = d.contact(row[0])
     async with d.lock:
         await d.mc.commands.reset_path(c)
@@ -1470,9 +1521,17 @@ async def op_contacts_sync(body):
 
 
 async def op_nodes(body):
-    """Wszystkie wezly znane programowi, z oznaczeniem, czy sa teraz w tabeli radia wybranego urzadzenia."""
+    """Wszystkie wezly znane programowi, z oznaczeniem, czy sa teraz w tabeli radia wybranego urzadzenia.
+    source='all': tabele wszystkich polaczonych radiow razem (wybrane urzadzenie ma pierwszenstwo)."""
     d = dev_of(body)
-    h, radio, out = d.home(), d.mc.contacts, []
+    live = [d] + [x for x in devices.values() if x is not d and x.mc is not None and x.connected() and x.status == "connected"]
+    every = body.get("source") == "all"
+    radio, owner = {}, {}
+    for x in (live if every else [d]):
+        for k, c in x.mc.contacts.items():
+            if k not in radio:
+                radio[k], owner[k] = c, x.id
+    h, out = d.home(), []
     for k, name, typ, lat, lon, ls, ts, flags, heard, pos_src in db.execute("select key,name,type,lat,lon,last_seen,adv_ts,flags,heard,pos_src from nodes"):
         c = radio.get(k)
         if c:
@@ -1485,7 +1544,8 @@ async def op_nodes(body):
             dist, az = hav(h["lat"], h["lon"], lat, lon)
         out.append({"key": k, "name": name, "type": typ, "fav": bool((flags or 0) & 1), "last_advert": ts or None, "last_seen": ls,
                     "lat": lat or 0, "lon": lon or 0, "path": c.get("out_path_len") if c else None, "dist": dist, "az": az,
-                    "in_radio": c is not None, "heard": heard, "pos_src": pos_src})
+                    "in_radio": c is not None, "heard": heard, "pos_src": pos_src,
+                    "dev": owner.get(k), "radios": [x.id for x in live if k in x.mc.contacts]})
     return {"nodes": out, "in_radio": len(radio), "max": d.max_contacts, "last_sync": d.last_sync, "adverts": ADV_STATS}
 
 
