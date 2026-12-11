@@ -23,6 +23,7 @@ The interface is available in **English and Polish** (selector in the top bar).
 - Device configuration, channels, GPS variables, backup and restore
 - Repeaters: status, neighbours, login, commands, configuration copy, noise and CRC error charts
 - **Map** of the contacts your radio has heard: works fully offline (grid, scale, distance rings) or with an optional OpenStreetMap / OpenTopoMap / CARTO background; filters by type, last heard and favourites; stored paths and typed routes drawn on the map
+- **Reception range** on the map: who your radios hear directly, coloured by the best SNR with line width by packet count, from the receive log and the repeater's neighbour list; set a change marker (e.g. a new antenna) and compare before and after
 - Ping, path discovery, trace through chosen repeaters, receive log with links to packet analyzers
 - Optional **remote access** through a Cloudflare tunnel, started on demand, protected by password and TOTP
 - **Updates** tab: compares the program files with the GitHub repository (by file checksums, no git needed) and, after your confirmation, installs the new version with the installer (backup of the previous version, your data kept, rollback on error). Windows only; never available over remote access

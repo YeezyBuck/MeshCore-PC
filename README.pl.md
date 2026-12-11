@@ -23,6 +23,7 @@ Interfejs jest **po polsku i po angielsku** (wybór na górnym pasku).
 - Konfiguracja urządzenia, kanały, zmienne GPS, kopie zapasowe i przywracanie
 - Repeatery: status, sąsiedzi, logowanie, komendy, kopia konfiguracji, wykresy szumu i błędów CRC
 - **Mapa** kontaktów słyszanych przez twoje radio: działa całkowicie offline (siatka, skala, okręgi odległości) albo z opcjonalnym tłem OpenStreetMap / OpenTopoMap / CARTO; filtry typu, czasu ostatniego odbioru i ulubionych; zapisane trasy i trasy wpisane ręcznie rysowane na mapie
+- **Zasięg odbioru** na mapie: kogo słyszą Twoje radia bezpośrednio, kolor wg najlepszego SNR, grubość linii wg liczby pakietów, z dziennika odbioru i listy sąsiadów repeatera; znacznik zmiany (np. nowa antena) pozwala porównać zasięg przed i po
 - Ping, wykrywanie trasy, trace przez wybrane repeatery, dziennik odbioru z linkami do analizatorów pakietów
 - Opcjonalny **dostęp zdalny** przez tunel Cloudflare, włączany na żądanie, chroniony hasłem i TOTP
 - Karta **Aktualizacje**: porównuje pliki programu z repozytorium na GitHub (po sumach plików, bez gita) i po potwierdzeniu instaluje nową wersję instalatorem (kopia poprzedniej wersji, dane zostają, cofnięcie przy błędzie). Tylko Windows; nigdy zdalnie

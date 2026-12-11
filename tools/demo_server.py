@@ -193,7 +193,17 @@ async def status(body):
             "last_snr": 11.75, "direct_dups": 90, "flood_dups": 6372, "rx_airtime": 11960, "recv_errors": 12500}
 
 
+def demo_coverage(b):
+    """Wymyslony zasieg odbioru: pierwsze wezly z pozycja, SNR i liczba pakietow malejace z odlegloscia."""
+    rows = [n for n in NODES if n.get("lat") and n.get("dist") is not None][:9]
+    out = [{"key": n["key"], "name": n["name"], "type": n["type"], "n": max(3, int(400 / (1 + n["dist"]))), "snr_best": round(12 - n["dist"] * 1.1, 1),
+            "snr_avg": round(10 - n["dist"] * 1.1, 1), "rssi_best": -70, "last": NOW - 600, "direct": n["dist"] < 5, "lat": n["lat"], "lon": n["lon"],
+            "dist": n["dist"], "az": n.get("az", 0)} for n in rows]
+    return {"nodes": out, "nopos": [], "ref": {"lat": HOME[0], "lon": HOME[1]}, "mark": None, "from": NOW - 7 * 86400, "to": NOW}
+
+
 OPS = {
+    "coverage": demo_coverage, "coverage_mark_set": lambda b: NOW,
     "state": lambda b: {"devices": DEVICES, "rpt_name": "Demo-Hill-RPT", "bot_channel": 1, "home": {"lat": HOME[0], "lon": HOME[1]}},
     "messages": lambda b: [m for m in MESSAGES if (b.get("kind") != "chan" or (m["kind"] == "chan" and m["chan"] == b.get("chan", 0)))
                            and (b.get("kind") != "dm" or (m["kind"] == "dm" and m["peer"].startswith(b.get("peer") or "~")))],

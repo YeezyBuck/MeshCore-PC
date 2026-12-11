@@ -91,6 +91,7 @@ canvas{width:100%;height:170px;display:block}
 .mzoom{position:absolute;left:10px;top:10px;display:flex;flex-direction:column;gap:4px;z-index:2}.mzoom button{min-width:34px;padding:2px 0;text-align:center}
 .sw{display:inline-block;width:10px;height:10px;border-radius:50%}
 #watch{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;pointer-events:none;z-index:15;padding:16px}
+.b.cur{background:var(--acc2);border-color:var(--acc);color:var(--acc)}
 .wbox{pointer-events:auto;width:min(520px,100%);max-height:80vh;display:flex;flex-direction:column;gap:8px;background:var(--panel);border:2px solid var(--acc);border-radius:12px;padding:12px;box-shadow:0 12px 40px rgba(0,0,0,.45)}
 .wbox .wlog{overflow:auto;max-height:36vh;display:flex;flex-direction:column;gap:6px}
 .wbox .wm{background:var(--acc2);border-radius:8px;padding:6px 10px;overflow-wrap:anywhere;white-space:pre-wrap}
@@ -198,9 +199,20 @@ canvas{width:100%;height:170px;display:block}
       <input type="search" id="mfind" placeholder="Szukaj na mapie (nazwa lub klucz)" autocomplete="off">
       <span class="mute" id="mcount"></span>
     </div>
+    <div class="row" id="mcovbox" hidden>
+      <label>Źródło <select id="mcovdev"></select></label>
+      <select id="mcovper"><option value="1">24 godziny</option><option value="7">7 dni</option><option value="30">30 dni</option></select>
+      <span class="row" style="gap:0">
+        <button class="b s" id="mcovnow">Teraz</button><button class="b s" id="mcovbefore">Przed zmianą</button><button class="b s" id="mcovdiff">Różnica</button>
+      </span>
+      <button class="b s" id="mcovmark" title="Zapamiętuje dzisiejszy dzień jako moment zmiany (np. nowa antena), żeby porównać zasięg przed nim i po nim">Ustaw znacznik zmiany: dziś</button>
+      <span class="mute" id="mcovinfo"></span>
+      <button class="b s" id="mcovign" hidden></button>
+    </div>
     <div class="row">
       <label>Tło mapy <select id="mbg"><option value="off">brak (tryb offline)</option><option value="osm">OpenStreetMap</option><option value="topo">OpenTopoMap (teren)</option><option value="dark">CARTO (ciemna)</option></select></label>
       <label id="mdimrow"><input type="checkbox" id="mdim"> przyciemnij mapę</label>
+      <label title="Kogo słyszymy bezpośrednio i z jakim SNR: kolor punktu to najlepszy SNR, grubość linii to liczba pakietów"><input type="checkbox" id="mcov"> Zasięg odbioru</label>
       <button class="b" id="mfit">Dopasuj widok</button>
       <button class="b" id="mhome">Moja pozycja</button>
       <a class="b" id="mpl" href="https://mapa.meshcorepolska.org/" target="_blank" rel="noopener noreferrer" title="Otwiera zewnętrzną stronę mapa.meshcorepolska.org dla tego widoku">Otwórz w mapie MeshCore Polska</a>
