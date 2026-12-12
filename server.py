@@ -746,7 +746,9 @@ def link_grade(avg_ms, fails, drops24, cps):
 
 
 BLE_CONNECT_S = 40  # limit na samo polaczenie Bluetooth
-CONTACTS_RETRY_S = 30  # przerwa przed ponowieniem niepelnego odczytu kontaktow
+CONTACTS_IDLE_S = 15   # tyle sekund bez NOWEGO kontaktu uznajemy odczyt za urwany (to limit bezczynnosci, nie calego odczytu)
+CONTACTS_DONE_S = 4    # wszystkie zapowiedziane kontakty sa, a koncowego komunikatu radia nie ma tyle sekund: odczyt uznajemy za kompletny
+CONTACTS_RETRY = (3, 10, 30, 60)  # przerwy przed kolejnymi ponowieniami niepelnego odczytu (ostatnia powtarza sie)
 RETRY_S = 20        # przerwa po nieudanej probie
 
 
@@ -945,7 +947,7 @@ class Device:
         self.cont_task = asyncio.create_task(self.contacts_loop())
 
     async def contacts_loop(self):
-        """Pelny odczyt tabeli kontaktow w tle, z postepem. Gdy sie urwie, ponawia co CONTACTS_RETRY_S i niczego nie usuwa z pamieci
+        """Pelny odczyt tabeli kontaktow w tle, z postepem. Gdy sie urwie, ponawia (po 3, 10, 30 i 60 s) i niczego nie usuwa z pamieci
         programu na podstawie niepelnej listy (sync_contacts tnie tylko po kompletnym odczycie)."""
         t_start = time.perf_counter()
 
@@ -958,6 +960,7 @@ class Device:
                     await self.push_status()
                 except Exception:
                     pass
+        attempt = 0
         while self.connected():
             self.cont.update(complete=False, retry_at=0.0)
             prog = asyncio.create_task(progress())
@@ -982,9 +985,11 @@ class Device:
             if ok:
                 self.cont.pop("err", None)
                 break
-            self.cont.update(loaded=len(self.mc.contacts) if self.mc else 0, retry_at=now() + CONTACTS_RETRY_S)
+            wait = CONTACTS_RETRY[min(attempt, len(CONTACTS_RETRY) - 1)]
+            attempt += 1
+            self.cont.update(loaded=len(self.mc.contacts) if self.mc else 0, retry_at=now() + wait)
             await self.push_status()
-            await asyncio.sleep(CONTACTS_RETRY_S)
+            await asyncio.sleep(wait)
         if not self.connected():
             return
         self.cont.update(loaded=len(self.mc.contacts), of=len(self.mc.contacts), complete=True, retry_at=0.0)
@@ -1934,16 +1939,37 @@ async def read_profile(d):
         traceback.print_exc()
 
 
-async def sync_contacts(d, timeout=60):
+async def read_contact_table(d, timeout):
+    """Jeden odczyt tabeli kontaktow. Biblioteka konczy go dopiero po koncowym komunikacie radia; gdy ten zginie, a wszystkie zapowiedziane
+    kontakty juz sa (przez CONTACTS_DONE_S bez zmian), bierzemy to, co dotarlo, zamiast czekac na limit bezczynnosci.
+    Zwraca (kontakty, ile radio zapowiedzialo) albo zglasza blad."""
+    reader = getattr(d.mc, "_reader", None)
+    task = asyncio.ensure_future(d.mc.commands.get_contacts(lastmod=0, timeout=timeout))
+    seen, since = -1, time.monotonic()
+    while not task.done():
+        await asyncio.wait({task}, timeout=1.0)
+        got = getattr(reader, "contacts", None) or {}
+        exp = int(getattr(reader, "contact_nb", 0) or 0)
+        if len(got) != seen:
+            seen, since = len(got), time.monotonic()
+        elif exp and len(got) >= exp and not task.done() and time.monotonic() - since >= CONTACTS_DONE_S:
+            early = dict(got)
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            return early, exp
+    r = task.result()
+    if r is None or r.type == EventType.ERROR or not isinstance(r.payload, dict):
+        raise ValueError(tr("błąd: {why}", why=getattr(r, "type", "brak odpowiedzi")))
+    return r.payload, int(getattr(reader, "contact_nb", 0) or 0)
+
+
+async def sync_contacts(d, timeout=None):
     """Czyta cala tabele kontaktow radia, usuwa z pamieci programu te, ktorych radio juz nie ma, i zapisuje wszystko w bazie wezlow."""
+    timeout = timeout or CONTACTS_IDLE_S
     fresh, expected = {}, 0
     for _ in range(3):  # radio zapowiada liczbe kontaktow; niepelny odczyt (zgubione ramki BLE) powtarzamy
         async with d.lock:
-            r = await d.mc.commands.get_contacts(lastmod=0, timeout=timeout)
-            expected = getattr(d.mc._reader, "contact_nb", 0) or 0
-        if r is None or r.type == EventType.ERROR or not isinstance(r.payload, dict):
-            raise ValueError(tr("błąd: {why}", why=getattr(r, "type", "brak odpowiedzi")))
-        fresh = r.payload
+            fresh, expected = await read_contact_table(d, timeout)
         if len(fresh) >= expected:
             break
     complete = len(fresh) >= expected

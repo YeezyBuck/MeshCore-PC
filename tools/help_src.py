@@ -36,7 +36,7 @@ Next: [[connect|connecting to a radio]], [[messages|messages]], [[contacts|conta
 
 - Na samo połączenie program czeka do 40 s. Jeśli radio nie odpowiada, pojawia się błąd z podpowiedzią i odliczanie do ponowienia.
 - Przycisk **Połącz ponownie** (Urządzenia) przerywa bieżącą próbę i zaczyna od zera.
-- Jeśli odczyt kontaktów się urwie, program pokazuje to wprost („odczyt się urwał, ponawiam za … s”) i sam ponawia, a w tym czasie **niczego nie usuwa z pamięci** na podstawie niepełnej listy. W Kontaktach część pozycji może być chwilowo oznaczona „tylko u nas”, choć w radiu jest. Pomaga przysunąć radio do komputera, zasilić je z ładowarki i wyłączyć Bluetooth w telefonie.
+- Jeśli odczyt kontaktów się urwie, program pokazuje to wprost („odczyt się urwał, ponawiam za … s”) i sam ponawia (po 3, 10, 30 i 60 s), a w tym czasie **niczego nie usuwa z pamięci** na podstawie niepełnej listy. W Kontaktach część pozycji może być chwilowo oznaczona „tylko u nas”, choć w radiu jest. Pomaga przysunąć radio do komputera, zasilić je z ładowarki i wyłączyć Bluetooth w telefonie.
 - Radio, które trzyma telefon albo inny program, nie jest widoczne dla komputera.
 
 **Jakość łącza Bluetooth:** przy każdym radiu widać ocenę **dobre / średnie / słabe** (trzy kreski obok nazwy u góry i kolumna **Jakość łącza BLE** w Urządzeniach). Program nie może odczytać siły sygnału połączonego radia (Windows jej nie udostępnia), więc ocenia pośrednio: **czas odpowiedzi** radia na co minutę wysyłane najtańsze polecenie (poniżej 0,5 s dobrze, powyżej 1,5 s słabo), **nieudane pomiary** z ostatnich dziesięciu, **zerwania łącza w ciągu 24 godzin** (jedno daje najwyżej „średnie”, trzy „słabe”) i **szybkość wczytania kontaktów** (poniżej 1,5 kontaktu na sekundę to najwyżej „średnie”). Zerwania są też w dzienniku zdarzeń radia. Liczby zobaczysz po najechaniu myszą.
@@ -46,7 +46,7 @@ Więcej: [[trouble|kiedy coś nie działa]].""",
 
 - The program waits up to 40 s for the connection itself. If the radio does not answer, you get an error with a hint and a countdown to the next try.
 - The **Reconnect** button (Devices) stops the current attempt and starts from scratch.
-- If the contact read is interrupted, the program says so plainly (“the read was interrupted, retrying in … s”) and retries by itself, and in the meantime **deletes nothing from its memory** based on the incomplete list. In Contacts some entries may be temporarily marked “only here” although they are in the radio. It helps to move the radio closer to the computer, power it from a charger and switch Bluetooth off on your phone.
+- If the contact read is interrupted, the program says so plainly (“the read was interrupted, retrying in … s”) and retries by itself (after 3, 10, 30 and 60 s), and in the meantime **deletes nothing from its memory** based on the incomplete list. In Contacts some entries may be temporarily marked “only here” although they are in the radio. It helps to move the radio closer to the computer, power it from a charger and switch Bluetooth off on your phone.
 - A radio held by your phone or another program is not visible to the computer.
 
 **Bluetooth link quality:** every radio shows a rating **good / fair / poor** (three bars next to its name at the top and a **BLE link quality** column in Devices). The program cannot read the signal strength of a connected radio (Windows does not provide it), so it rates the link indirectly: the **response time** of the radio to the cheapest command sent every minute (under 0.5 s is good, over 1.5 s is poor), **failed measurements** among the last ten, **link drops within 24 hours** (one gives at most “fair”, three give “poor”) and the **contact loading speed** (below 1.5 contacts per second gives at most “fair”). Drops are also in the radio's event log. Hover to see the numbers.
@@ -258,6 +258,8 @@ The version number (1.0.N) grows with every change. After an update the program 
 ]
 
 NEWS = [
+ ("1.0.34", ["Szybszy odczyt kontaktów: urwany odczyt jest wykrywany po 15 s bez nowych kontaktów (a nie po minucie), komplet jest uznawany, gdy dotarły wszystkie zapowiedziane kontakty, a ponowienia idą po 3, 10, 30 i 60 s."],
+            ["Faster contact reading: an interrupted read is detected after 15 s without new contacts (instead of a minute), a read is accepted as complete when all announced contacts have arrived, and retries come after 3, 10, 30 and 60 s."]),
  ("1.0.32", ["**Jakość łącza Bluetooth** dla każdego radia: ocena dobre / średnie / słabe z czasu odpowiedzi, zerwań w 24 h i szybkości wczytania kontaktów.", "Przyczyna nieudanego odczytu kontaktów jest wypisywana w konsoli."],
             ["**Bluetooth link quality** for every radio: a good / fair / poor rating from the response time, drops in 24 h and the contact loading speed.", "The reason for a failed contact read is printed in the console."]),
  ("1.0.31", ["Kontakty wczytują się **w tle**: radio jest używalne po kilku sekundach, postęp widać przy radiu („wczytano 174 z 350”), a przerwany odczyt jest sygnalizowany i sam ponawiany."],
