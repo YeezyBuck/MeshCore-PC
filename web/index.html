@@ -1084,9 +1084,16 @@ function linkText(d) {
   if (l.cps) p.push(t('wczytanie kontaktów: {n}/s', {n: String(l.cps).replace('.', I18N.lang === 'pl' ? ',' : '.')}));
   return p.join(' · ');
 }
-function bleEl(d) {
+function bleEl(d) {  // ikona: trzy równe słupki, zapalone tyle, ile wynosi ocena (dobre 3, średnie 2, słabe 1)
   const l = d.link; if (!l || !l.grade || d.status !== 'connected') return '';
-  return el('span', {textContent: LINK[l.grade][0], title: linkText(d), style: 'color:' + LINK[l.grade][1] + ';font-size:11px;letter-spacing:-1px'});
+  const on = {good: 3, medium: 2, bad: 1}[l.grade], NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 14 12'); svg.setAttribute('width', '14'); svg.setAttribute('height', '12');
+  svg.style.cssText = 'margin-left:6px;flex:none'; svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', linkText(d));
+  [[0, 8, 4], [5, 4, 8], [10, 0, 12]].forEach(([x, y, h], i) => { const r = document.createElementNS(NS, 'rect');
+    r.setAttribute('x', x); r.setAttribute('y', y); r.setAttribute('width', 4); r.setAttribute('height', h); r.setAttribute('rx', 1);
+    r.setAttribute('fill', i < on ? LINK[l.grade][1] : 'var(--line)'); svg.append(r); });
+  const t0 = document.createElementNS(NS, 'title'); t0.textContent = linkText(d); svg.append(t0);
+  return svg;
 }
 function reconnectBtn(d) {
   const b = el('button', {className: 'b s', textContent: t('Połącz ponownie'), title: t('Przerywa bieżącą próbę i łączy od zera')});
