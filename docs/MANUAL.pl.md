@@ -155,6 +155,11 @@ Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloud
 
 ## Co nowego
 
+**1.0.44**
+
+- **Trace** jako wizualizacja: łańcuch repeaterów z kolorowymi odcinkami i SNR w obie strony, najsłabszy odcinek, automatyczne ponawianie i domyślny powrót tą samą drogą.
+- Ping pokazuje próby kolorami i podpowiada, gdy repeater wymaga logowania.
+
 **1.0.43**
 
 - Rozłączenia spowodowane uśpieniem komputera nie obniżają już oceny łącza Bluetooth.
