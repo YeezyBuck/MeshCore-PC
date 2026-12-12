@@ -61,7 +61,9 @@ input.wide{flex:1;min-width:200px}
 .newdiv::before,.newdiv::after{content:"";flex:1;height:1px;background:var(--acc);opacity:.5}
 .m{max-width:75%;padding:6px 10px;border-radius:10px;margin:4px 0;background:var(--in);word-break:break-word}
 .m.out{margin-left:auto;background:var(--out)}
-.m.mention{border-left:3px solid var(--acc);background:var(--acc2)}
+.m.mention{border-left:3px solid var(--warn);background:color-mix(in srgb,var(--warn) 14%,var(--in))}
+.m.likely{border-left:3px dashed var(--warn);background:color-mix(in srgb,var(--warn) 6%,var(--in))}
+.ub.at{background:var(--warn);color:#10141b;margin-left:4px}
 #modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
 #modal[hidden]{display:none}
 .mbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;max-width:460px;width:100%;max-height:92vh;overflow:auto}
@@ -722,7 +724,8 @@ function watchStatus(m) {
 }
 
 // ---------- wiadomości
-state.unread = {};
+state.unread = {}; state.unreadM = {}; state.mctx = {lastOut: null, others: []};
+const clearUnread = k => { delete state.unread[k]; delete state.unreadM[k]; };
 // tożsamość = początek klucza radia; radia z tym samym kluczem mają wspólne rozmowy prywatne
 const curMe = () => (state.devices.find(x => x.id === state.sel) || {}).me || '';
 const dmKey = (me, peer) => 'dm:' + (me || '') + ':' + String(peer || '').slice(0, 12);
@@ -744,7 +747,10 @@ function badge(key) {  // licznik jest też przyciskiem: kliknięcie oznacza roz
   const n = state.unread[key]; if (!n) return '';
   const b = el('span', {className: 'ub', textContent: n, title: t('Kliknij, żeby oznaczyć jako przeczytane'), style: 'cursor:pointer'});
   b.onclick = ev => { ev.stopPropagation(); api('mark_read', {keys: [key]}).catch(e => toast(e.message, true)); };
-  return b;
+  const q = state.unreadM[key];
+  if (!q) return b;
+  const at = el('span', {className: 'ub at', textContent: '@' + q, title: t('Wiadomości skierowane do Ciebie: {n}', {n: q}), style: 'cursor:pointer'}); at.onclick = b.onclick;
+  return el('span', {}, b, at);
 }
 function updateUnreadNav() {
   const total = Object.values(state.unread).reduce((a, b) => a + b, 0);
@@ -763,13 +769,15 @@ async function loadMsgs() {
   // otwarcie rozmowy oznacza ją jako przeczytaną (pamięta to program, nie przeglądarka); karta w tle niczego nie oznacza
   const ckey = curKey(), opened = await api('conv_open', {key: ckey, mark: !document.hidden}).catch(() => null);
   if (opened && !(state.newSince && state.newSince.key === ckey)) state.newSince = {key: ckey, since: opened.since};  // odświeżenie widoku nie zeruje wyróżnienia
-  if (!document.hidden && state.unread[ckey]) { delete state.unread[ckey]; updateUnreadNav(); }
+  if (!document.hidden && state.unread[ckey]) { clearUnread(ckey); updateUnreadNav(); }
   const peers = await dmPeers().catch(() => []);
   if (state.dm && !peers.find(p => p.peer === state.dm)) peers.unshift({peer: state.dm, name: state.dmName || state.dm});
   renderSide(peers);
   const rows = await api('messages', state.dm === null ? {kind:'chan', chan: state.chan, device: state.sel} : {kind:'dm', peer: state.dm, device: state.sel});
   const box = $('#msgs'); box.innerHTML = '';
   if (state.dm !== null) { const nm = (peers.find(p => p.peer === state.dm) || {}).name || state.dmName || state.dm; box.append(el('div', {className: 'row'}, el('b', {textContent: '✉ ' + nm}), watchBtn(state.dm, nm, () => loadMsgs()))); }
+  state.mctx = {lastOut: null, others: []};
+  if (state.dm === null) rows.forEach(m => { if (m.kind === 'chan') m._rel = relStep(state.mctx, m); });
   const since = state.newSince && state.newSince.key === ckey ? state.newSince.since : Infinity;  // nowe: przychodzące od ostatniego przeczytania
   let firstNew = null;
   rows.forEach(m => {
@@ -781,7 +789,7 @@ async function loadMsgs() {
 // karta wraca na wierzch: otwarta rozmowa liczy się jako przeczytana, a licznik znika
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || state.tab !== 'msg') return;
-  const key = curKey(); api('conv_open', {key, mark: true}).catch(() => {}); if (state.unread[key]) { delete state.unread[key]; updateUnreadNav(); }
+  const key = curKey(); api('conv_open', {key, mark: true}).catch(() => {}); if (state.unread[key]) { clearUnread(key); updateUnreadNav(); }
 });
 function statusText(m) {
   const i = m.info || {};
@@ -831,9 +839,25 @@ async function openLinks() {
     el('hr'), el('div', {className: 'mute', textContent: t('Letsmesh: pakiet po hashu lub packet_id. Dozwolone tylko litescope.riko.dev i analyzer.letsmesh.net.')}), inp, openPkt);
 }
 const myNames = () => state.devices.map(d => d.node_name).filter(Boolean);
+// ---------- wiadomości skierowane do nas na kanałach (te same zasady co w testach #bot)
+const myAddrNames = () => { const me = curMe(); return [...new Set(state.devices.filter(d => !me || d.me === me).map(d => d.node_name).filter(Boolean))]; };
+const escRe = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function mentionsMe(text) {  // @[nazwa], @nazwa albo sama nazwa (wyraz, także bez emoji); krótkie nazwy tylko z @
+  return myAddrNames().some(n => text.includes('@[' + n + ']') || [n.trim(), n.replace(/[^\p{L}\p{N}\s\-./()_]/gu, '').trim()].some(nm =>
+    nm && new RegExp('(?<![\\p{L}\\p{N}_-])' + (nm.length < 4 ? '@' : '@?') + escRe(nm) + '(?![\\p{L}\\p{N}_-])', 'iu').test(text)));
+}
+const REPLY_LOOK = /\bhops?\b|\bpong\b|\bpaths?\b|\bsnr\b|\brssi\b|\back\b|\bcopy\b|^\s*[0-9a-f]{2,6}:\s/i, QUERY_LOOK = /^\s*(t|test|mt|p|ping|path)\s*[.!?]*\s*$/i;
+// 'direct': zwraca się do nas; 'likely': bot bez nazwy tuż po naszej wiadomości, gdy nikt inny w tym czasie nie pytał
+function relStep(ctx, m) {
+  if (m.direction === 'out') { ctx.lastOut = m.ts; ctx.others = []; return ''; }
+  if (QUERY_LOOK.test(m.text)) { ctx.others.push(m.sender); return ''; }
+  if (mentionsMe(m.text)) return 'direct';
+  if (ctx.lastOut != null && m.ts - ctx.lastOut <= 45 && /bot/i.test(m.sender || '') && !m.text.includes('@') && REPLY_LOOK.test(m.text) && !ctx.others.length) return 'likely';
+  return '';
+}
 function msgEl(m) {
-  const mention = m.direction === 'in' && myNames().some(n => m.text.includes('@[' + n + ']'));
-  const e = el('div', {className: 'm' + (m.direction === 'out' ? ' out' : '') + (mention ? ' mention' : ''), id: 'm' + m.id});
+  const rel = m.kind === 'chan' && m.direction === 'in' ? (m._rel !== undefined ? m._rel : (mentionsMe(m.text) ? 'direct' : '')) : '';
+  const e = el('div', {className: 'm' + (m.direction === 'out' ? ' out' : '') + (rel === 'direct' ? ' mention' : rel === 'likely' ? ' likely' : ''), id: 'm' + m.id});
   const dn = id => (state.devices.find(d => d.id === id) || {}).name || id;
   const devs = (m.devices || '').split(',').filter(Boolean);
   const via = m.via ? dn(m.via) : null, others = devs.filter(x => x !== m.via).map(dn);
@@ -841,7 +865,7 @@ function msgEl(m) {
   if (m.kind === 'dm') who = m.direction === 'out' ? t('Ja') + (via ? ' (' + via + ')' : '') + ' → ' + (m.peer_name || m.peer) : (m.peer_name || m.sender || m.peer) + ' → ' + t('ja');
   else if (m.direction === 'out') who = t('Ja') + (via ? ' (' + via + ')' : '') + ' → ' + chanLabel(state.chans[chanIds().indexOf(m.chan_key)] || state.chans[m.chan] || m.chan);
   const dev = m.direction === 'out' ? (others.length ? t('słyszał też: {list}', {list: others.join(', ')}) : '') : (devs.length ? t('odebrano: {list}', {list: devs.map(dn).join(', ')}) : '');
-  const meta = [who, fmtH(m.ts), m.hops != null && m.direction === 'in' ? m.hops + ' hop' : '', m.snr != null ? 'SNR ' + m.snr : '', dev, mention ? t('↩ do Ciebie') : ''].filter(Boolean).join(' · ');
+  const meta = [who, fmtH(m.ts), m.hops != null && m.direction === 'in' ? m.hops + ' hop' : '', m.snr != null ? 'SNR ' + m.snr : '', dev, rel === 'direct' ? t('↩ do Ciebie') : rel === 'likely' ? t('↩ prawdopodobnie do Ciebie') : ''].filter(Boolean).join(' · ');
   e.append(el('small', {textContent: meta}), m.text);
   if (m.direction === 'out') { applyStatus(e, m); if (m.kind === 'dm' && (m.status === 'ack' || m.status === 'noack')) addDmRoute(e, m); }
   else if (m.kind === 'dm') addDmRoute(e, m);
@@ -1372,14 +1396,16 @@ function connectWS() {
       } }
     else if (m.type === 'devices_changed') { api('state').then(s => { state.devices = s.devices; if (!state.devices.find(d => d.id === state.sel)) state.sel = (state.devices[0] || {}).id; renderDevs(); }); }
     else if (m.type === 'watched') state.watched = m.list;
-    else if (m.type === 'read') { if (state.unread[m.key]) { delete state.unread[m.key]; updateUnreadNav(); renderDevs(); if (state.tab === 'msg') dmPeers().then(renderSide).catch(() => {}); } }
+    else if (m.type === 'read') { if (state.unread[m.key]) { clearUnread(m.key); updateUnreadNav(); renderDevs(); if (state.tab === 'msg') dmPeers().then(renderSide).catch(() => {}); } }
     else if (m.type === 'message') { const x = m.msg;
       if (x.kind === 'dm') { if (x.direction === 'out') watchOutgoing(x); else if (isWatched(x.peer)) watchIncoming(x); } const here = state.tab === 'msg' && ((state.dm === null && x.kind === 'chan' && msgChanId(x) === chanId(state.chan)) || (state.dm !== null && x.kind === 'dm' && x.peer && state.dm.startsWith(x.peer.slice(0, 8)) && (!x.me || !curMe() || x.me === curMe())));
+      if (x.kind === 'chan') x._rel = relStep(state.mctx, x);
+      const toMe = x.kind === 'chan' && x.direction === 'in' && (x._rel === 'direct' || mentionsMe(x.text));
       if (here) { const b = $('#msgs'), e = msgEl(x); if (x.direction === 'in' && document.hidden) e.classList.add('new'); b.append(e); b.scrollTop = b.scrollHeight;
-        if (x.direction === 'in') { const k = curKey(); if (document.hidden) { state.unread[k] = (state.unread[k] || 0) + 1; updateUnreadNav(); } else api('conv_open', {key: k, mark: true}).catch(() => {}); } }
+        if (x.direction === 'in') { const k = curKey(); if (document.hidden) { state.unread[k] = (state.unread[k] || 0) + 1; if (toMe) state.unreadM[k] = (state.unreadM[k] || 0) + 1; updateUnreadNav(); } else api('conv_open', {key: k, mark: true}).catch(() => {}); } }
       else if (x.direction === 'in') {
         const key = x.kind === 'chan' ? 'c' + msgChanId(x) : dmKey(x.me, x.peer);
-        state.unread[key] = (state.unread[key] || 0) + 1; updateUnreadNav(); renderDevs();
+        state.unread[key] = (state.unread[key] || 0) + 1; if (toMe) state.unreadM[key] = (state.unreadM[key] || 0) + 1; updateUnreadNav(); renderDevs();
         if (state.tab === 'msg') dmPeers().then(renderSide).catch(() => {});
         if (x.kind === 'dm') toast('✉ ' + (x.sender || 'DM') + ': ' + x.text.slice(0, 80));
       } }
@@ -1456,7 +1482,7 @@ async function init() {
   $('#theme').value = document.documentElement.dataset.theme || 'dark';
   $('#theme').onchange = e => { try { localStorage.setItem('mc_theme', e.target.value); } catch (x) {} document.documentElement.dataset.theme = e.target.value; MAP.redraw(); if (state.tab === 'rpt') loadCharts().catch(() => {}); };
   const s = await api('state'); s.devices.forEach(d => d.got = Date.now()); state.devices = s.devices; state.sel = (s.devices[0] || {}).id; state.home = s.home; state.watched = s.watched || []; state.version = s.version;
-  try { state.unread = (await api('unread')).counts; } catch (e) {}
+  try { const u = await api('unread'); state.unread = u.counts; state.unreadM = u.mentions || {}; } catch (e) {}
   renderDevs(); renderNav(); connectWS();
   if (!REMOTE_VIEW) notifyUpdateResult();
   showNews(false).catch(() => {});
