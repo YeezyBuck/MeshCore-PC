@@ -687,5 +687,18 @@
  "odczyt się urwał, ponawiam za {s} s": "the read was interrupted, retrying in {s} s",
  "Wczytano {n} z {m} kontaktów z radia {name}. Lista radia jest jeszcze niepełna, więc część kontaktów może być chwilowo oznaczona „tylko u nas”; nic nie zostało usunięte.": "Loaded {n} of {m} contacts from the radio {name}. The radio's list is still incomplete, so some contacts may be temporarily marked “only here”; nothing was deleted.",
  "Odczyt się urwał, ponawiam za {s} s.": "The read was interrupted, retrying in {s} s.",
- "nie ma takiego kontaktu (kontakty z radia jeszcze się wczytują: {n} z {m})": "no such contact (the radio's contacts are still loading: {n} of {m})"
+ "nie ma takiego kontaktu (kontakty z radia jeszcze się wczytują: {n} z {m})": "no such contact (the radio's contacts are still loading: {n} of {m})",
+ "dobre": "good",
+ "średnie": "fair",
+ "słabe": "poor",
+ "łącze BLE: {g}": "BLE link: {g}",
+ "odpowiedź {ms} ms": "response {ms} ms",
+ "bez odpowiedzi: {n} z {m}": "no response: {n} of {m}",
+ "rozłączeń w 24 h: {n}": "disconnects in 24 h: {n}",
+ "wczytanie kontaktów: {n}/s": "contact loading: {n}/s",
+ "Jakość łącza BLE": "BLE link quality",
+ "brak pomiarów": "no measurements yet",
+ "Łącze Bluetooth z radiem się zerwało{stage}": "The Bluetooth link to the radio dropped{stage}",
+ "przy łączeniu": "while connecting",
+ "przy czytaniu kanałów": "while reading channels"
 }

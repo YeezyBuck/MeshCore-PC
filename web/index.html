@@ -257,7 +257,7 @@ canvas{width:100%;height:170px;display:block}
 <section class="tab" id="t-dev">
   <div class="card">
     <h3>Lista companionów <button class="b s" onclick="openHelp('connect')" title="Pomoc: łączenie z radiem">?</button></h3>
-    <table><thead><tr><th>Nazwa w aplikacji</th><th>Adres BLE</th><th>Stan</th><th>Węzeł / klucz</th><th></th></tr></thead><tbody id="devtab"></tbody></table>
+    <table><thead><tr><th>Nazwa w aplikacji</th><th>Adres BLE</th><th>Stan</th><th>Jakość łącza BLE</th><th>Węzeł / klucz</th><th></th></tr></thead><tbody id="devtab"></tbody></table>
   </div>
   <div class="card">
     <h3>Dodaj companion</h3>
@@ -563,7 +563,7 @@ function renderDevs() {
   state.devices.forEach(d => {
     const e = el('div', {className: 'dev' + (d.id === state.sel ? ' sel' : ''), title: (d.err || d.status) + ' | ' + d.address});
     e.dataset.id = d.id; e.title = devState(d) + ' | ' + d.address;
-    e.append(el('span', {className: 'dot ' + (d.status === 'connected' && d.contacts && !d.contacts.complete ? 'connecting' : d.status)}), d.name);
+    e.append(el('span', {className: 'dot ' + (d.status === 'connected' && d.contacts && !d.contacts.complete ? 'connecting' : d.status)}), d.name, bleEl(d));
     if (d.me && d.me !== curMe()) {
       const n = Object.entries(state.unread || {}).reduce((a, [k, v]) => a + (k.startsWith('dm:' + d.me + ':') ? v : 0), 0);
       if (n) e.append(el('span', {className: 'ub', textContent: n, title: t('Nieprzeczytane wiadomości prywatne do tego radia')}));
@@ -1072,6 +1072,22 @@ setInterval(() => {
   document.querySelectorAll('[data-devstate]').forEach(n => { const d = state.devices.find(x => x.id === n.dataset.devstate); if (d) n.textContent = devState(d); });
   state.devices.forEach(d => { const n = document.querySelector('.dev[data-id="' + d.id + '"]'); if (n) n.title = devState(d) + ' | ' + d.address; });
 }, 1000);
+// jakość łącza Bluetooth: ocena z opóźnienia odpowiedzi, rozłączeń w 24 h i szybkości wczytania kontaktów
+const LINK = {good: ['▂▄▆', 'var(--ok)'], medium: ['▂▄', 'var(--warn)'], bad: ['▂', 'var(--bad)']};
+const linkName = g => g === 'good' ? t('dobre') : g === 'medium' ? t('średnie') : t('słabe');
+function linkText(d) {
+  const l = d.link; if (!l || !l.grade) return '';
+  const p = [t('łącze BLE: {g}', {g: linkName(l.grade)})];
+  if (l.rtt_avg != null) p.push(t('odpowiedź {ms} ms', {ms: l.rtt_avg}));
+  if (l.fails) p.push(t('bez odpowiedzi: {n} z {m}', {n: l.fails, m: l.n}));
+  p.push(t('rozłączeń w 24 h: {n}', {n: l.drops24}));
+  if (l.cps) p.push(t('wczytanie kontaktów: {n}/s', {n: String(l.cps).replace('.', I18N.lang === 'pl' ? ',' : '.')}));
+  return p.join(' · ');
+}
+function bleEl(d) {
+  const l = d.link; if (!l || !l.grade || d.status !== 'connected') return '';
+  return el('span', {textContent: LINK[l.grade][0], title: linkText(d), style: 'color:' + LINK[l.grade][1] + ';font-size:11px;letter-spacing:-1px'});
+}
 function reconnectBtn(d) {
   const b = el('button', {className: 'b s', textContent: t('Połącz ponownie'), title: t('Przerywa bieżącą próbę i łączy od zera')});
   b.onclick = () => act(b, async () => { await api('device_reconnect', {device: d.id}); toast(t('Łączę ponownie: {name}', {name: d.name})); });
@@ -1085,7 +1101,7 @@ function renderDevTable() {
     const ten = el('button', {className: 'b s', textContent: d.enabled ? t('Wyłącz') : t('Włącz')}); ten.onclick = () => act(ten, () => api('device_update', {device: d.id, enabled: !d.enabled}));
     const pick = el('button', {className: 'b s', textContent: t('Wybierz')}); pick.onclick = () => { state.sel = d.id; renderDevs(); loadDevTab(); };
     const del = el('button', {className: 'b d s', textContent: t('Usuń z listy')}); del.onclick = () => { if (confirm(t('Usunąć {name} z aplikacji? (urządzenie nie jest kasowane)', {name: d.name}))) act(del, () => api('device_remove', {device: d.id})); };
-    tb.append(el('tr', {}, el('td', {}, name), el('td', {textContent: d.address}), el('td', {}, stateCell(d), ...(d.enabled ? [reconnectBtn(d)] : [])),
+    tb.append(el('tr', {}, el('td', {}, name), el('td', {textContent: d.address}), el('td', {}, stateCell(d), ...(d.enabled ? [reconnectBtn(d)] : [])), el('td', {className: 'mute', style: 'font-size:12px;max-width:260px', textContent: d.status === 'connected' ? (linkText(d) || t('brak pomiarów')) : ''}),
       el('td', {}, (d.node_name || '-') + (d.pubkey ? ' · ' + d.pubkey.slice(0, 8) : ''), el('div', {className: 'mute', style: 'font-size:11px', textContent: profileText(d)})), el('td', {}, pick, ' ', ten, ' ', del)));
   });
 }
@@ -1123,6 +1139,7 @@ function ccEventText(e) {
   if (e.kind === 'contacts_gone') return t('Z radia zniknęło kontaktów: {n} ({before} → {total}): {names}', {n: d.count, before: d.before, total: d.total, names: (d.names || []).join(', ') + (d.count > (d.names || []).length ? '…' : '')}) +
     (d.fav_count ? ' · ' + t('w tym ulubione ({n}): {names}', {n: d.fav_count, names: (d.fav_names || []).join(', ')}) : '');
   if (e.kind === 'settings_changed') return t('Ustawienia radia zmieniły się poza programem: {list}', {list: (d.changes || []).map(c => c.field === 'position' ? t('pozycja') + ' ' + c.old.join(', ') + ' → ' + c.new.join(', ') : c.field + ' ' + JSON.stringify(c.old) + ' → ' + JSON.stringify(c.new)).join('; ')});
+  if (e.kind === 'ble_drop') return t('Łącze Bluetooth z radiem się zerwało{stage}', {stage: d.stage ? ' (' + ({ble: t('przy łączeniu'), channels: t('przy czytaniu kanałów')}[d.stage] || d.stage) + ')' : ''});
   if (e.kind === 'channels_synced') return t('Wyrównano kanały z pozostałymi radiami. Dodane: {added} · usunięte: {removed}', {added: (d.added || []).join(', ') || '-', removed: (d.removed || []).join(', ') || '-'});
   if (e.kind === 'reset_suspected') return t('Wygląda na reset pamięci radia: naraz zmieniły się ustawienia ({fields}), zniknęło kanałów: {ch} i kontaktów: {co}', {fields: (d.fields || []).join(', '), ch: d.channels, co: d.contacts});
   if (e.kind === 'channels_gone') return t('Z radia zniknęły kanały: {names} ({before} → {total})', {names: (d.names || []).join(', '), before: d.before, total: d.total});

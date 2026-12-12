@@ -1,5 +1,16 @@
 [
  {
+  "version": "1.0.32",
+  "pl": [
+   "**Jakość łącza Bluetooth** dla każdego radia: ocena dobre / średnie / słabe z czasu odpowiedzi, zerwań w 24 h i szybkości wczytania kontaktów.",
+   "Przyczyna nieudanego odczytu kontaktów jest wypisywana w konsoli."
+  ],
+  "en": [
+   "**Bluetooth link quality** for every radio: a good / fair / poor rating from the response time, drops in 24 h and the contact loading speed.",
+   "The reason for a failed contact read is printed in the console."
+  ]
+ },
+ {
   "version": "1.0.31",
   "pl": [
    "Kontakty wczytują się **w tle**: radio jest używalne po kilku sekundach, postęp widać przy radiu („wczytano 174 z 350”), a przerwany odczyt jest sygnalizowany i sam ponawiany."
