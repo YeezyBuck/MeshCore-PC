@@ -748,6 +748,9 @@ def link_grade(avg_ms, fails, drops24, cps):
 BLE_CONNECT_S = 40  # limit na samo polaczenie Bluetooth
 CONTACTS_IDLE_S = 15   # tyle sekund bez NOWEGO kontaktu uznajemy odczyt za urwany (to limit bezczynnosci, nie calego odczytu)
 CONTACTS_DONE_S = 4    # wszystkie zapowiedziane kontakty sa, a koncowego komunikatu radia nie ma tyle sekund: odczyt uznajemy za kompletny
+SLOW_PAUSE_S = 0.08     # wolny odczyt: przerwa miedzy pojedynczymi zapytaniami o kontakt (adapter dostaje chwile na odebranie)
+SLOW_MAX_TRY = 600      # wolny odczyt: najwyzej tyle pojedynczych zapytan w jednym przejsciu
+SLOW_GATE = asyncio.Lock()  # wolny odczyt: tylko jedno radio naraz (jeden adapter Bluetooth, jedno lacze)
 CONTACTS_RETRY = (2, 5)  # przerwy przed kolejnymi ponowieniami niepelnego odczytu (ostatnia powtarza sie)
 RETRY_S = 20        # przerwa po nieudanej probie
 
@@ -758,6 +761,7 @@ class Device:
         self.name = cfg["name"]
         self.addr = cfg["address"]
         self.enabled = cfg.get("enabled", True)
+        self.slow = bool(cfg.get("slow_read", False))  # wolny odczyt kontaktow (slabe adaptery Bluetooth)
         self.mc = None
         self.status = "idle" if self.enabled else "disabled"
         self.err = ""
@@ -819,7 +823,7 @@ class Device:
     def info(self):
         si = dict(self.mc.self_info) if self.mc and getattr(self.mc, "self_info", None) else {}
         return {
-            "id": self.id, "name": self.name, "address": self.addr, "enabled": self.enabled,
+            "id": self.id, "name": self.name, "address": self.addr, "enabled": self.enabled, "slow_read": self.slow,
             # "connected" dopiero po wczytaniu kontaktow; wczesniej zostaje "connecting"
             "status": "connected" if self.connected() and self.status != "connecting" else self.status, "err": self.err,
             "node_name": si.get("name"), "pubkey": (si.get("public_key") or "")[:16],
@@ -866,7 +870,7 @@ class Device:
     async def link_ping(self):
         """Pomiar lacza: czas odpowiedzi na najtansze polecenie (bateria). Mierzymy po zdobyciu blokady, wiec czekanie na inne
         operacje nie psuje wyniku."""
-        if not self.connected() or self.status != "connected" or not self.cont.get("complete", True):
+        if not self.connected() or self.status != "connected" or not self.cont.get("complete", True) or SLOW_GATE.locked():
             return
         rtt = None
         try:
@@ -1588,6 +1592,11 @@ async def op_device_update(body):
     if "address" in body and body["address"]:
         d.addr = cfgd["address"] = body["address"].upper()
         await d.disconnect()
+    if "slow_read" in body:
+        d.slow = cfgd["slow_read"] = bool(body["slow_read"])
+        if d.connected() and not d.cont.get("complete") and d.cont_task:  # odczyt trwa: zacznij od nowa w wybranym trybie
+            d.cont_task.cancel()
+            d.cont_task = asyncio.create_task(d.contacts_loop())
     if "enabled" in body:
         d.enabled = cfgd["enabled"] = bool(body["enabled"])
         if not d.enabled:
@@ -2006,8 +2015,49 @@ def contact_diag(d, how, expected, secs):
             "missing": len(missing), "missing_names": [node_name_for(k) for k in missing[:8]]}
 
 
+async def fetch_missing(d, expected):
+    """Wolny odczyt: brakujace kontakty prosimy o jeden po drugim (CMD_GET_CONTACT_BY_KEY) z przerwami, zamiast jednego dlugiego
+    strumienia, ktorego slaby adapter nie nadaza odebrac. Kandydaci: kontakty z ostatniej migawki radia i z bazy wezlow."""
+    have = set(d.mc._contacts)
+    prefixes = []
+    try:
+        row = db.execute("select keys from radio_state where device=? order by ts desc limit 1", (d.id,)).fetchone()
+        prefixes = json.loads(row[0] or "[]") if row else []
+    except Exception:
+        pass
+    known = [r[0] for r in db.execute("select key from nodes")]
+    by_prefix = {k[:12]: k for k in known}
+    cand = [by_prefix[p] for p in prefixes if p in by_prefix and by_prefix[p] not in have]
+    seen = set(cand)
+    cand += [k for k in known if k not in have and k not in seen]
+    got = tried = 0
+    for k in cand[:SLOW_MAX_TRY]:
+        if len(d.mc._contacts) >= expected or not d.connected():
+            break
+        tried += 1
+        try:
+            async with d.lock:
+                r = await d.mc.commands.send(bytes([30]) + bytes.fromhex(k), [EventType.NEXT_CONTACT, EventType.ERROR], timeout=3)
+        except Exception:
+            r = None
+        if r is not None and r.type == EventType.NEXT_CONTACT and isinstance(r.payload, dict) and r.payload.get("public_key"):
+            d.mc._contacts[r.payload["public_key"]] = r.payload
+            got += 1
+        await asyncio.sleep(SLOW_PAUSE_S)
+    print(f"[{d.name}] wolny odczyt: dobrano {got} kontaktow pojedynczo (zapytan: {tried}), razem {len(d.mc._contacts)} z {expected}", flush=True)
+    return got
+
+
 async def sync_contacts(d, timeout=None):
-    """Czyta cala tabele kontaktow radia, usuwa z pamieci programu te, ktorych radio juz nie ma, i zapisuje wszystko w bazie wezlow."""
+    """Czyta cala tabele kontaktow radia, usuwa z pamieci programu te, ktorych radio juz nie ma, i zapisuje wszystko w bazie wezlow.
+    Przy wolnym odczycie (ustawienie urzadzenia) czyta po jednym radiu naraz, a to, co strumien zgubil, dobiera pojedynczo."""
+    if getattr(d, "slow", False):
+        async with SLOW_GATE:
+            return await _sync_contacts(d, timeout)
+    return await _sync_contacts(d, timeout)
+
+
+async def _sync_contacts(d, timeout=None):
     timeout = timeout or CONTACTS_IDLE_S
     fresh, expected = {}, 0
     for _ in range(3):  # radio zapowiada liczbe kontaktow; niepelny odczyt (zgubione ramki BLE) powtarzamy
@@ -2015,6 +2065,10 @@ async def sync_contacts(d, timeout=None):
             fresh, expected = await read_contact_table(d, timeout)
         if len(fresh) >= expected:
             break
+        if getattr(d, "slow", False) and expected:
+            await fetch_missing(d, expected)
+            if len(d.mc._contacts) >= expected:
+                break
     complete = len(fresh) >= expected
     union = False
     if not complete and expected and len(d.mc._contacts) >= expected:
