@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.0.40",
+  "pl": [
+   "Wskaźnik jakości łącza Bluetooth pokazuje obecny stan: ocenę obniżają tylko zerwania z ostatnich 30 minut, nie z całej doby."
+  ],
+  "en": [
+   "The Bluetooth link indicator shows the current state: only drops from the last 30 minutes lower the grade, not the whole day."
+  ]
+ },
+ {
   "version": "1.0.37",
   "pl": [
    "Kontakty z kolejnych prób odczytu są łączone: gdy radio w każdej próbie pomija inny zestaw, komplet uzbiera się z kilku prób, zamiast wisieć na „330 z 330”.",
