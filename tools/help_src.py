@@ -184,12 +184,20 @@ Choose the **Source**:
   """Zakładka służy do odczytu i obsługi repeaterów przez radio (repeater nie musi być podłączony do komputera).
 
 - **Logowanie:** hasło admina daje pełną obsługę, hasło gościa wystarcza do odczytu **statusu** i **listy sąsiadów**. Komendy i odczyt konfiguracji wymagają hasła admina.
+
+**Gość:** repeater nie odpowiada radiu, które się do niego nie zalogowało. Wybierz repeater, wpisz hasło gościa (jeśli nie jest ustawione, zostaw pole **puste**), kliknij **Zaloguj**, a potem **Status**.
+
+**Stan repeatera:** pod przyciskami widać kafelki (bateria, szum, błędy CRC, SNR, RSSI, czas pracy) z ostatnich zebranych próbek i jedno zdanie oceny, bez wysyłania czegokolwiek przez radio. Po najechaniu myszą na kafelek, wartość, sąsiada albo wykres widać dokładne liczby. W legendzie nad wykresami włączasz i wyłączasz poszczególne radia.
 - **Status:** napięcie, szum, odebrane i błędne pakiety, czas pracy. Wykresy szumu i błędów rosną z odpytywania.
 - **Odpytuj co…** zapisuje status co jakiś czas (i raz na godzinę listę sąsiadów do statystyk zasięgu).
 - Nie loguj się na cudzym repeaterze bez zgody właściciela.""",
   """This tab reads and operates repeaters over the radio (the repeater does not have to be connected to the computer).
 
 - **Login:** the admin password gives full control, the guest password is enough to read the **status** and the **neighbour list**. Commands and reading the configuration need the admin password.
+
+**Guest:** a repeater does not answer a radio that has not logged in to it. Select the repeater, type the guest password (if none is set, leave the field **empty**), click **Log in**, then **Status**.
+
+**Repeater health:** below the buttons you see tiles (battery, noise, CRC errors, SNR, RSSI, uptime) from the latest collected samples and a one-line verdict, without sending anything over the radio. Hover a tile, value, neighbour or chart to see exact numbers. The legend above the charts shows or hides individual radios.
 - **Status:** voltage, noise, received and erroneous packets, uptime. The noise and error charts grow with polling.
 - **Poll every…** records the status regularly (and once an hour the neighbour list for the range statistics).
 - Do not log in to someone else's repeater without its owner's permission."""),
@@ -262,6 +270,8 @@ The version number (1.0.N) grows with every change. After an update the program 
 ]
 
 NEWS = [
+ ("1.0.42", ["**Repeatery** czytelniej: kafelki stanu z oceną (bateria, szum, błędy CRC, SNR, RSSI, czas pracy), status pogrupowany w ludzkich jednostkach, sąsiedzi z paskiem SNR i odległością.", "Wykresy: dokładne wartości po najechaniu myszą, wybór radiów w legendzie (domyślnie repeater), uśrednione linie i naprawione fałszywe piki."],
+            ["**Repeaters** are easier to read: health tiles with a verdict (battery, noise, CRC errors, SNR, RSSI, uptime), status grouped in human units, neighbours with an SNR bar and distance.", "Charts: exact values on hover, pick radios in the legend (the repeater by default), averaged lines and fixed false spikes."]),
  ("1.0.41", ["**Wolny odczyt** kontaktów (Urządzenia, przy każdym radiu): dla słabych adapterów Bluetooth, które gubią kontakty. Radia czytają się po jednym, a brakujące kontakty są dobierane pojedynczo, także gdy odczyt urwie się w połowie.", "Licznik zerwań łącza Bluetooth zaczyna od zera po każdym uruchomieniu programu."],
             ["**Slow read** of contacts (Devices, per radio): for weak Bluetooth adapters that lose contacts. Radios are read one at a time and missing contacts are fetched individually, also when the read breaks off halfway.", "The Bluetooth link drop counter starts from zero every time the program starts."]),
  ("1.0.40", ["Wskaźnik jakości łącza Bluetooth pokazuje obecny stan: ocenę obniżają tylko zerwania z ostatnich 30 minut, nie z całej doby."],

@@ -1,5 +1,16 @@
 [
  {
+  "version": "1.0.42",
+  "pl": [
+   "**Repeatery** czytelniej: kafelki stanu z oceną (bateria, szum, błędy CRC, SNR, RSSI, czas pracy), status pogrupowany w ludzkich jednostkach, sąsiedzi z paskiem SNR i odległością.",
+   "Wykresy: dokładne wartości po najechaniu myszą, wybór radiów w legendzie (domyślnie repeater), uśrednione linie i naprawione fałszywe piki."
+  ],
+  "en": [
+   "**Repeaters** are easier to read: health tiles with a verdict (battery, noise, CRC errors, SNR, RSSI, uptime), status grouped in human units, neighbours with an SNR bar and distance.",
+   "Charts: exact values on hover, pick radios in the legend (the repeater by default), averaged lines and fixed false spikes."
+  ]
+ },
+ {
   "version": "1.0.41",
   "pl": [
    "**Wolny odczyt** kontaktów (Urządzenia, przy każdym radiu): dla słabych adapterów Bluetooth, które gubią kontakty. Radia czytają się po jednym, a brakujące kontakty są dobierane pojedynczo, także gdy odczyt urwie się w połowie.",

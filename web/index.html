@@ -44,6 +44,19 @@ label{display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap;max-width:10
 label>select{min-width:0}
 a.b{display:inline-block;color:var(--acc);text-decoration:none}
 .card{overflow-x:auto}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:10px 0}
+.tile{border:1px solid var(--line);border-left:4px solid var(--line);border-radius:8px;padding:8px 10px;cursor:help}
+.tile b{display:block;font-size:20px}.tile span{color:var(--mute);font-size:12px}
+.tile.ok{border-left-color:var(--ok)}.tile.warn{border-left-color:var(--warn)}.tile.bad{border-left-color:var(--bad)}
+.verdict{font-weight:600;margin:6px 0}.verdict.ok{color:var(--ok)}.verdict.warn{color:var(--warn)}.verdict.bad{color:var(--bad)}
+.groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.group{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.group h4{margin:0 0 4px;font-size:13px}.group div{display:flex;justify-content:space-between;gap:8px;cursor:help}.group span{color:var(--mute)}
+.snrbar{display:inline-block;width:90px;height:8px;border-radius:4px;background:var(--line);vertical-align:middle;margin-right:6px;overflow:hidden}
+.snrbar i{display:block;height:100%}
+.chip{border:1px solid var(--line);border-radius:12px;padding:2px 10px;background:none;color:var(--mute);cursor:pointer;font:inherit;font-size:12px}
+.chip.on{color:var(--ink);border-color:var(--acc)}
+#charttip{position:fixed;z-index:40;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12px;box-shadow:0 4px 14px #0006;display:none}
 input,select,textarea,button.b,label.b{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 9px}
 button.b,label.b{cursor:pointer;background:var(--acc2);border-color:var(--acc);color:var(--acc)}
 textarea.wide{flex:1;min-width:220px}
@@ -367,11 +380,16 @@ canvas{width:100%;height:170px;display:block}
     <div id="rout" style="margin-top:8px"></div>
   </div>
   <div class="card">
+    <h3>Stan repeatera <span class="mute" id="rwhen"></span></h3>
+    <div id="rsum"></div>
+  </div>
+  <div class="card">
     <h3>Szum i odbiór w czasie <select id="rhours"><option value="6">6 h</option><option value="24" selected>24 h</option><option value="72">3 dni</option><option value="168">7 dni</option></select></h3>
+    <div class="row" id="legend"></div>
     <div class="mute">Szum tła [dBm]</div><canvas id="ch_noise"></canvas>
     <div class="mute" style="margin-top:8px">Odsetek błędów CRC w przedziale [%]</div><canvas id="ch_err"></canvas>
     <div class="mute" style="margin-top:8px">Poprawne pakiety na godzinę</div><canvas id="ch_rate"></canvas>
-    <div class="row mute" id="legend"></div>
+    <div id="charttip"></div>
   </div>
 </section>
 
@@ -1262,16 +1280,91 @@ async function loadRptTab() {
 function onRptSel() {
   const o = $('#rsel').selectedOptions[0]; $('#rpoll').value = o ? (o.dataset.poll || '0') : '0';
   const box = $('#rlinks'); box.innerHTML = ''; if (o && o.value) box.append(linkEl(liteUrl(o.value), t('Litescope tego repeatera')));
+  $('#rout').innerHTML = ''; loadRptSum().catch(e => toast(e.message, true));
+}
+const dur = s => s == null ? '-' : s < 3600 ? t('{n} min', {n: Math.round(s / 60)}) : s < 86400 ? t('{n} h', {n: (s / 3600).toFixed(1)}) : t('{d} d {h} h', {d: Math.floor(s / 86400), h: Math.round(s % 86400 / 3600)});
+const num = (v, unit = '', digits = 0) => v == null ? '-' : Number(v).toFixed(digits) + (unit ? ' ' + unit : '');
+const pct = (a, b) => b ? 100 * a / b : null;
+const RPT_GROUPS = [
+  [() => t('Zasilanie i czas pracy'), ['bat', 'uptime', 'full_evts', 'tx_queue_len']],
+  [() => t('Radio'), ['noise_floor', 'last_rssi', 'last_snr', 'airtime', 'rx_airtime']],
+  [() => t('Ruch'), ['nb_recv', 'nb_sent', 'recv_flood', 'sent_flood', 'recv_direct', 'sent_direct']],
+  [() => t('Błędy i duplikaty'), ['recv_errors', 'flood_dups', 'direct_dups']]];
+function rptValue(k, v, all) {
+  if (v == null) return '-';
+  if (k === 'bat') return num(v / 1000, 'V', 2);
+  if (k === 'uptime') return dur(v);
+  if (k === 'airtime' || k === 'rx_airtime') return dur(v) + (all.uptime ? ` (${num(pct(v, all.uptime), '%', 2)})` : '');
+  if (k === 'noise_floor' || k === 'last_rssi') return num(v, 'dBm');
+  if (k === 'last_snr') return num(v, 'dB', 2);
+  return Number(v).toLocaleString(I18N.locale());
+}
+function statusView(r) {
+  const used = new Set(), box = el('div', {className: 'groups'});
+  const row = k => { used.add(k); return el('div', {title: `${k} = ${r[k]}`}, el('span', {textContent: RL[k] ? t(RL[k]).replace(/ \[.*\]/, '') : k}), el('b', {textContent: rptValue(k, r[k], r)})); };
+  RPT_GROUPS.forEach(([name, keys]) => { const have = keys.filter(k => k in r); if (have.length) box.append(el('div', {className: 'group'}, el('h4', {textContent: name()}), ...have.map(row))); });
+  const rest = Object.keys(r).filter(k => !used.has(k) && k !== 'pubkey_pre');
+  if (rest.length) box.append(el('div', {className: 'group'}, el('h4', {textContent: t('Inne')}), ...rest.map(row)));
+  return box;
+}
+function neighView(list) {
+  if (!list.length) return el('p', {textContent: t('Lista sąsiadów jest pusta (żaden węzeł nie jest słyszany bezpośrednio, zero-hop).')});
+  const tbl = el('table');
+  tbl.append(el('tr', {}, ...[t('Nazwa'), 'SNR', t('Odległość'), t('Ostatnio słyszany'), t('Węzeł')].map(x => el('th', {textContent: x}))));
+  [...list].sort((a, b) => b.snr - a.snr).forEach(n => {
+    const level = n.snr >= 5 ? ['var(--ok)', t('mocny')] : n.snr >= -5 ? ['var(--warn)', t('średni')] : ['var(--bad)', t('słaby')];
+    const bar = el('span', {className: 'snrbar'}, el('i', {style: `width:${Math.max(4, Math.min(100, (n.snr + 15) / 30 * 100))}%;background:${level[0]}`}));
+    tbl.append(el('tr', {title: `${(n.names || []).join(' / ') || n.pubkey}: SNR ${n.snr} dB (${level[1]}), ${ago(n.secs_ago)}${n.dist != null ? ', ' + n.dist.toFixed(1) + ' km' : ''}`},
+      el('td', {textContent: (n.names || []).join(' / ') || '-'}), el('td', {}, bar, num(n.snr, 'dB', 1)), el('td', {textContent: n.dist != null ? n.dist.toFixed(1) + ' km' : '-'}),
+      el('td', {textContent: ago(n.secs_ago)}), el('td', {className: 'mute', textContent: n.pubkey})));
+  });
+  return tbl;
+}
+function tile(label, value, level, hint) { return el('div', {className: 'tile ' + (level || ''), title: hint || ''}, el('span', {textContent: label}), el('b', {textContent: value})); }
+function span24(rows, key) {
+  const v = rows.map(r => r[key]).filter(x => x != null); if (!v.length) return '';
+  const k = key === 'bat' ? 0.001 : 1, d = key === 'bat' ? 2 : 1;
+  return t('24 h: od {a} do {b}, średnio {c}', {a: num(Math.min(...v) * k, '', d), b: num(Math.max(...v) * k, '', d), c: num(v.reduce((s, x) => s + x, 0) / v.length * k, '', d)});
+}
+async function loadRptSum() {
+  const box = $('#rsum'), key = rkey(); if (!key) { box.innerHTML = ''; $('#rwhen').textContent = ''; return; }
+  const s = await api('rpt_summary', {device: curDev().id, key}); if (key !== rkey()) return;
+  box.innerHTML = ''; const rows = s.rows, last = rows[rows.length - 1];
+  if (!last) { $('#rwhen').textContent = ''; box.append(el('p', {className: 'mute', textContent: t('Brak zebranych danych. Włącz „zbieraj status co” albo kliknij Status.')})); }
+  else {
+    let dr = 0, de = 0;
+    const counted = rows.filter(r => r.recv != null && r.errors != null);
+    for (let i = 1; i < counted.length; i++) { const a = counted[i].recv - counted[i - 1].recv, b = counted[i].errors - counted[i - 1].errors; if (a >= 0 && b >= 0) { dr += a; de += b; } }
+    const crc = pct(de, dr + de), age = s.now - last.ts, st = s.status && s.status.data;
+    const lv = {bat: !last.bat ? '' : last.bat >= 3800 ? 'ok' : last.bat >= 3600 ? 'warn' : 'bad',
+      noise: last.noise == null ? '' : last.noise <= -100 ? 'ok' : last.noise <= -90 ? 'warn' : 'bad',
+      crc: crc == null ? '' : crc <= 15 ? 'ok' : crc <= 40 ? 'warn' : 'bad',
+      age: age <= 3600 ? 'ok' : age <= 10800 ? 'warn' : 'bad'};
+    const why = [];
+    if (lv.bat === 'warn' || lv.bat === 'bad') why.push(t('niska bateria'));
+    if (lv.noise === 'warn' || lv.noise === 'bad') why.push(t('podwyższony szum'));
+    if (lv.crc === 'warn' || lv.crc === 'bad') why.push(t('dużo błędów CRC'));
+    if (lv.age !== 'ok') why.push(t('brak świeżych danych'));
+    const worst = Object.values(lv).includes('bad') ? 'bad' : why.length ? 'warn' : 'ok';
+    $('#rwhen').textContent = '· ' + t('dane sprzed: {a}', {a: dur(age)});
+    box.append(el('div', {className: 'verdict ' + worst, textContent: worst === 'ok' ? t('Działa dobrze') : (worst === 'bad' ? t('Problem') : t('Warto sprawdzić')) + ': ' + why.join(', ')}));
+    box.append(el('div', {className: 'tiles'},
+      tile(t('Bateria'), last.bat ? num(last.bat / 1000, 'V', 2) : '-', lv.bat, span24(rows, 'bat') + '\n' + t('dobrze od 3,8 V, słabo poniżej 3,6 V')),
+      tile(t('Szum tła'), num(last.noise, 'dBm'), lv.noise, span24(rows, 'noise') + '\n' + t('im niżej, tym lepiej; dobrze do -100 dBm')),
+      tile(t('Błędy CRC (24 h)'), num(crc, '%', 1), lv.crc, t('błędne: {e}, poprawne: {r}', {e: de, r: dr}) + '\n' + t('dobrze do 15%, źle powyżej 40%')),
+      tile(t('Ostatni SNR'), num(last.snr, 'dB', 1), '', span24(rows, 'snr')),
+      tile(t('Ostatni RSSI'), num(last.rssi, 'dBm'), '', span24(rows, 'rssi')),
+      tile(t('Czas pracy'), st ? dur(st.uptime) : '-', '', st ? t('z ostatniego statusu') : t('pojawi się po pierwszym statusie'))));
+  }
+  if (s.neighbours) box.append(el('h4', {textContent: t('Sąsiedzi (sprzed {a})', {a: dur(s.now - s.neighbours.ts)})}), neighView(s.neighbours.list));
 }
 async function rptStatus() {
-  const r = await api('rpt_status', {device: curDev().id, key: rkey()}); const tot = r.nb_recv + r.recv_errors;
-  const box = el('div'); box.append(kv(r, RL)); box.append(el('p', {textContent: t('Błędy CRC: {p}% wszystkich odebranych ramek · uptime {h} h', {p: (100 * r.recv_errors / tot).toFixed(1), h: (r.uptime / 3600).toFixed(1)})})); out(box);
+  const r = await api('rpt_status', {device: curDev().id, key: rkey()});
+  out(statusView(r)); loadRptSum(); loadCharts();
 }
 async function rptNeigh() {
-  const r = await api('rpt_neighbours', {device: curDev().id, key: rkey()}); const list = r.neighbours || [];
-  const tbl = el('table'); tbl.append(el('tr', {}, el('th', {textContent: t('Węzeł')}), el('th', {textContent: t('Nazwa')}), el('th', {textContent: 'SNR'}), el('th', {textContent: t('Ostatnio słyszany')})));
-  list.forEach(n => tbl.append(el('tr', {}, el('td', {textContent: n.pubkey}), el('td', {textContent: (n.names || []).join(' / ')}), el('td', {textContent: n.snr}), el('td', {textContent: ago(n.secs_ago)}))));
-  out(list.length ? tbl : el('p', {textContent: t('Lista sąsiadów jest pusta (żaden węzeł nie jest słyszany bezpośrednio, zero-hop).')}));
+  await api('rpt_neighbours', {device: curDev().id, key: rkey()});
+  out(el('p', {className: 'mute', textContent: t('Lista sąsiadów odświeżona, jest poniżej w „Stan repeatera”.')})); await loadRptSum();
 }
 async function rptCfg() {
   toast(t('Odczyt konfiguracji (ok. 1–3 min)…')); const r = await api('rpt_config_read', {device: curDev().id, key: rkey()});
@@ -1279,30 +1372,60 @@ async function rptCfg() {
   const box = el('div'); box.append(el('p', {textContent: t('Zapisano kopię: {file}', {file: r.file})}), tbl); out(box);
 }
 function drawLine(cv, series, opts={}) {
+  cv._chart = {series, opts};
   const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr;
   const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, H); const css = getComputedStyle(document.documentElement);
-  const all = series.flatMap(s => s.pts); if (!all.length) { g.fillStyle = css.getPropertyValue('--mute'); g.fillText(t('brak danych (próbki zbierane co 5 min)'), 10, 20); return; }
+  const all = series.flatMap(s => s.pts); if (!all.length) { g.fillStyle = css.getPropertyValue('--mute'); g.fillText(t('brak danych (próbki zbierane co 5 min)'), 10, 20); cv._chart.px = null; return; }
   const x0 = Math.min(...all.map(p => p[0])), x1 = Math.max(...all.map(p => p[0])) || x0 + 1;
   let y0 = Math.min(...all.map(p => p[1])), y1 = Math.max(...all.map(p => p[1])); if (opts.min != null) y0 = Math.min(y0, opts.min); if (opts.max != null) y1 = Math.max(y1, opts.max); if (y1 === y0) y1 = y0 + 1;
   const pad = 36, px = x => pad + (x - x0) / (x1 - x0 || 1) * (W - pad - 6), py = y => H - 16 - (y - y0) / (y1 - y0) * (H - 24);
   g.strokeStyle = css.getPropertyValue('--line'); g.fillStyle = css.getPropertyValue('--mute'); g.font = '11px sans-serif';
   for (let i = 0; i <= 3; i++) { const y = y0 + (y1 - y0) * i / 3, yy = py(y); g.beginPath(); g.moveTo(pad, yy); g.lineTo(W - 6, yy); g.stroke(); g.fillText(Math.round(y * 10) / 10, 2, yy + 4); }
   g.fillText(fmtH(x0), pad, H - 2); g.fillText(fmtH(x1), W - 44, H - 2);
-  series.forEach(s => { g.strokeStyle = g.fillStyle = s.color; g.lineWidth = 1.6; g.beginPath();
-    const gap = i => i <= 0 || i >= s.pts.length || s.pts[i][0] - s.pts[i-1][0] > 3600;  // przerwa w zbieraniu: nie łączymy linią
+  const hole = Math.max(3600, 2.5 * (opts.bucket || 0));
+  series.forEach(s => { g.strokeStyle = g.fillStyle = s.color; g.lineWidth = 1.8; g.beginPath();
+    const gap = i => i <= 0 || i >= s.pts.length || s.pts[i][0] - s.pts[i-1][0] > hole;  // przerwa w zbieraniu: nie łączymy linią
     s.pts.forEach((p, i) => gap(i) ? g.moveTo(px(p[0]), py(p[1])) : g.lineTo(px(p[0]), py(p[1]))); g.stroke();
     s.pts.forEach((p, i) => { if (gap(i) && gap(i + 1)) g.fillRect(px(p[0]) - 2, py(p[1]) - 2, 4, 4); }); });
+  Object.assign(cv._chart, {px, py, x0, x1, pad, W, H});
 }
+// wartości pod kursorem: pionowa linia, punkty i dymek z godziną i liczbami
+function chartHover(cv, ev) {
+  const c = cv._chart; if (!c) return; drawLine(cv, c.series, c.opts); const d = cv._chart; if (!d.px) return;
+  const x = ev.clientX - cv.getBoundingClientRect().left, ts = d.x0 + (x - d.pad) / (d.W - d.pad - 6) * (d.x1 - d.x0);
+  const reach = Math.max((d.x1 - d.x0) / 40, (d.opts.bucket || 900));
+  const near = d.series.map(s => ({s, p: s.pts.reduce((b, p) => !b || Math.abs(p[0] - ts) < Math.abs(b[0] - ts) ? p : b, null)})).filter(o => o.p && Math.abs(o.p[0] - ts) <= reach);
+  const tip = $('#charttip'); if (!near.length) { tip.style.display = 'none'; return; }
+  const at = near.reduce((b, o) => Math.abs(o.p[0] - ts) < Math.abs(b - ts) ? o.p[0] : b, near[0].p[0]);
+  const g = cv.getContext('2d'); g.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--mute'); g.lineWidth = 1;
+  g.beginPath(); g.moveTo(d.px(at), 4); g.lineTo(d.px(at), d.H - 16); g.stroke();
+  near.forEach(o => { g.fillStyle = o.s.color; g.beginPath(); g.arc(d.px(o.p[0]), d.py(o.p[1]), 3.5, 0, 7); g.fill(); });
+  tip.innerHTML = ''; tip.append(el('div', {textContent: new Date(at * 1000).toLocaleString(I18N.locale(), {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})}),
+    ...near.map(o => el('div', {textContent: `■ ${o.s.name}: ${num(o.p[1], d.opts.unit, d.opts.digits ?? 1)}`, style: 'color:' + o.s.color})));
+  tip.style.display = 'block';
+  tip.style.left = Math.min(ev.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px'; tip.style.top = (ev.clientY + 14) + 'px';
+}
+['#ch_noise', '#ch_err', '#ch_rate'].forEach(id => {
+  $(id).addEventListener('mousemove', ev => chartHover($(id), ev));
+  $(id).addEventListener('mouseleave', () => { $('#charttip').style.display = 'none'; const c = $(id)._chart; if (c) drawLine($(id), c.series, c.opts); });
+});
 const COL = ['#1f6feb', '#e5534b', '#2da44e', '#bf8700', '#8250df', '#0aa', '#d6336c'];
+const chartPick = {};  // id źródła -> czy pokazywać (kliknięte w legendzie)
+const bucketed = (pts, size) => { const m = new Map(); pts.forEach(([x, y]) => { const k = Math.floor(x / size); const a = m.get(k) || [0, 0, 0]; a[0] += x; a[1] += y; a[2]++; m.set(k, a); }); return [...m.values()].map(a => [a[0] / a[2], a[1] / a[2]]); };
 async function loadCharts() {
-  const s = await api('samples', {hours: +$('#rhours').value}); const rows = s.rows, ids = [...new Set(rows.map(r => r.device))];
-  $('#legend').innerHTML = ''; ids.forEach((id, i) => $('#legend').append(el('span', {textContent: '■ ' + (s.names[id] || id), style: 'color:' + COL[i % COL.length]})));
+  const hours = +$('#rhours').value, s = await api('samples', {hours}); const rows = s.rows, ids = [...new Set(rows.map(r => r.device))].sort();
+  const size = hours <= 6 ? 300 : hours <= 24 ? 900 : hours <= 72 ? 3600 : 7200;
+  const sel = 'rpt:' + (rkey() || '').slice(0, 8), shown = id => chartPick[id] ?? (ids.includes(sel) ? id === sel : true);
+  const color = id => COL[ids.indexOf(id) % COL.length], name = id => s.names[id] || id;
+  $('#legend').innerHTML = ''; ids.forEach(id => { const b = el('button', {className: 'chip' + (shown(id) ? ' on' : ''), title: t('Pokaż albo ukryj na wykresach')}, el('span', {textContent: '■ ', style: 'color:' + color(id)}), name(id));
+    b.onclick = () => { chartPick[id] = !shown(id); loadCharts(); }; $('#legend').append(b); });
   const per = id => rows.filter(r => r.device === id);
-  drawLine($('#ch_noise'), ids.map((id, i) => ({color: COL[i % COL.length], pts: per(id).filter(r => r.noise != null).map(r => [r.ts, r.noise])})));
-  // próbki bliższe niż 2 min łączymy (inaczej dzielenie przez sekundy daje fałszywe piki)
-  const diffs = id => { const a = per(id), o = []; let b = a[0]; for (let i = 1; i < a.length; i++) { const dr = a[i].recv - b.recv, de = a[i].errors - b.errors, dt = a[i].ts - b.ts; if (dr < 0 || de < 0) { b = a[i]; continue; } if (dt < 120) continue; o.push({ts: a[i].ts, dr, de, dt}); b = a[i]; } return o; };
-  drawLine($('#ch_err'), ids.map((id, i) => ({color: COL[i % COL.length], pts: diffs(id).filter(x => x.dr + x.de > 0).map(x => [x.ts, 100 * x.de / (x.dr + x.de)])})), {min: 0, max: 100});
-  drawLine($('#ch_rate'), ids.map((id, i) => ({color: COL[i % COL.length], pts: diffs(id).map(x => [x.ts, x.dr * 3600 / x.dt])})), {min: 0});
+  const lines = f => ids.filter(shown).map(id => ({name: name(id), color: color(id), pts: bucketed(f(id), size)}));
+  drawLine($('#ch_noise'), lines(id => per(id).filter(r => r.noise != null).map(r => [r.ts, r.noise])), {bucket: size, unit: 'dBm'});
+  // próbki bez liczników pomijamy, a bliższe niż 2 min łączymy (inaczej wychodzą fałszywe piki)
+  const diffs = id => { const a = per(id).filter(r => r.recv != null && r.errors != null), o = []; let b = a[0]; for (let i = 1; i < a.length; i++) { const dr = a[i].recv - b.recv, de = a[i].errors - b.errors, dt = a[i].ts - b.ts; if (dr < 0 || de < 0) { b = a[i]; continue; } if (dt < 120) continue; o.push({ts: a[i].ts, dr, de, dt}); b = a[i]; } return o; };
+  drawLine($('#ch_err'), lines(id => diffs(id).filter(x => x.dr + x.de > 0).map(x => [x.ts, 100 * x.de / (x.dr + x.de)])), {min: 0, bucket: size, unit: '%'});
+  drawLine($('#ch_rate'), lines(id => diffs(id).map(x => [x.ts, x.dr * 3600 / x.dt])), {min: 0, bucket: size, digits: 0});
 }
 
 // ---------- trasy i ping
@@ -1570,7 +1693,7 @@ async function init() {
   B('#chadd', async () => { const r = await api('channel_add', {device: state.sel, name: $('#chaddname').value, key: $('#chaddkey').value}); toast(t('Dodano kanał {name} (miejsce {slot})', {name: r.name, slot: r.slot})); $('#chaddname').value = ''; $('#chaddkey').value = ''; loadSettings(); });
   B('#chcopy', async () => { const r = await api('channels_copy', {from: state.sel, to: $('#chcopyto').value}); toast(t('Skopiowano kanałów: {n}', {n: r.copied})); });
   B('#bk_make', async () => { const r = await api('backup_create', {device: curDev().id, include_key: $('#bk_key').checked}); toast(t('Zapisano {file}\nkontakty {contacts}, kanały {channels}', r) + (r.has_key ? t(', z kluczem') : '')); loadBackups(); });
-  $('#rsel').onchange = onRptSel; B('#rlist', loadRptTab); B('#rstat', rptStatus); B('#rneigh', rptNeigh); B('#rcfg', rptCfg);
+  $('#rsel').onchange = () => { onRptSel(); loadCharts(); }; B('#rlist', loadRptTab); B('#rstat', rptStatus); B('#rneigh', rptNeigh); B('#rcfg', rptCfg);
   $('#rpoll').onchange = () => api('rpt_poll_set', {device: curDev().id, key: rkey(), every_min: +$('#rpoll').value}).then(() => toast(t('Zapisano'))).catch(e => toast(e.message, true));
   B('#rlogin', async () => { await api('rpt_login', {device: curDev().id, key: rkey(), password: $('#rpwd').value}); $('#rpwd').value = ''; toast(t('Zalogowano na repeaterze')); });
   B('#rsend', async () => { const r = await api('rpt_cmd', {device: curDev().id, key: rkey(), cmd: $('#rcmd').value}); out(el('pre', {textContent: r.reply == null ? t('Polecenie wysłane (brak odpowiedzi tekstowej).') : r.reply})); });
