@@ -32,19 +32,19 @@ Next: [[connect|connecting to a radio]], [[messages|messages]], [[contacts|conta
 
  ("connect",
   "Łączenie z radiem", "Connecting to a radio",
-  """Przy łączeniu widać etap i upływający czas: **łączę przez Bluetooth**, **czytam kontakty**, **czytam kanały**.
+  """Przy łączeniu widać etap i upływający czas: **łączę przez Bluetooth**, **czytam kanały**. Radio jest używalne zaraz potem (wiadomości, kanały, wysyłanie), a kontakty wczytują się w tle: przy radiu widać **kontakty: wczytano 174 z 350**, a kropka jest żółta, dopóki odczyt się nie skończy.
 
 - Na samo połączenie program czeka do 40 s. Jeśli radio nie odpowiada, pojawia się błąd z podpowiedzią i odliczanie do ponowienia.
 - Przycisk **Połącz ponownie** (Urządzenia) przerywa bieżącą próbę i zaczyna od zera.
-- Jeśli połączenie pęka podczas czytania kontaktów: przysuń radio do komputera, zasil je z ładowarki i wyłącz Bluetooth w telefonie.
+- Jeśli odczyt kontaktów się urwie, program pokazuje to wprost („odczyt się urwał, ponawiam za … s”) i sam ponawia, a w tym czasie **niczego nie usuwa z pamięci** na podstawie niepełnej listy. W Kontaktach część pozycji może być chwilowo oznaczona „tylko u nas”, choć w radiu jest. Pomaga przysunąć radio do komputera, zasilić je z ładowarki i wyłączyć Bluetooth w telefonie.
 - Radio, które trzyma telefon albo inny program, nie jest widoczne dla komputera.
 
 Więcej: [[trouble|kiedy coś nie działa]].""",
-  """While connecting you see the stage and the elapsed time: **connecting over Bluetooth**, **reading contacts**, **reading channels**.
+  """While connecting you see the stage and the elapsed time: **connecting over Bluetooth**, **reading channels**. The radio is usable right after that (messages, channels, sending) and the contacts load in the background: next to the radio you see **contacts: loaded 174 of 350** and the dot is yellow until the read is finished.
 
 - The program waits up to 40 s for the connection itself. If the radio does not answer, you get an error with a hint and a countdown to the next try.
 - The **Reconnect** button (Devices) stops the current attempt and starts from scratch.
-- If the link drops while contacts are being read: move the radio closer to the computer, power it from a charger and switch Bluetooth off on your phone.
+- If the contact read is interrupted, the program says so plainly (“the read was interrupted, retrying in … s”) and retries by itself, and in the meantime **deletes nothing from its memory** based on the incomplete list. In Contacts some entries may be temporarily marked “only here” although they are in the radio. It helps to move the radio closer to the computer, power it from a charger and switch Bluetooth off on your phone.
 - A radio held by your phone or another program is not visible to the computer.
 
 More: [[trouble|when something does not work]]."""),
@@ -254,6 +254,8 @@ The version number (1.0.N) grows with every change. After an update the program 
 ]
 
 NEWS = [
+ ("1.0.31", ["Kontakty wczytują się **w tle**: radio jest używalne po kilku sekundach, postęp widać przy radiu („wczytano 174 z 350”), a przerwany odczyt jest sygnalizowany i sam ponawiany."],
+            ["Contacts load **in the background**: the radio is usable after a few seconds, progress is shown next to the radio (“loaded 174 of 350”), and an interrupted read is reported and retried automatically."]),
  ("1.0.30", ["Wiadomości **do Ciebie** na kanałach mają własne wyróżnienie (w każdym zapisie nazwy), odpowiedzi botów bez nazwy są oznaczane jako „prawdopodobnie do Ciebie”, a przy kanale jest licznik **@**."],
             ["Messages **to you** on channels have their own highlight (in any way of writing the name), nameless bot replies are marked “probably for you”, and a channel shows an **@** counter."]),
  ("1.0.29", ["**Nieprzeczytane** zapamiętuje program: licznik znika dopiero po otwarciu rozmowy, nowe wiadomości są wyróżnione, a licznik i przycisk **Oznacz wszystko jako przeczytane** pozwalają je oznaczyć bez otwierania."],

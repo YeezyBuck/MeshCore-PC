@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.0.31",
+  "pl": [
+   "Kontakty wczytują się **w tle**: radio jest używalne po kilku sekundach, postęp widać przy radiu („wczytano 174 z 350”), a przerwany odczyt jest sygnalizowany i sam ponawiany."
+  ],
+  "en": [
+   "Contacts load **in the background**: the radio is usable after a few seconds, progress is shown next to the radio (“loaded 174 of 350”), and an interrupted read is reported and retried automatically."
+  ]
+ },
+ {
   "version": "1.0.30",
   "pl": [
    "Wiadomości **do Ciebie** na kanałach mają własne wyróżnienie (w każdym zapisie nazwy), odpowiedzi botów bez nazwy są oznaczane jako „prawdopodobnie do Ciebie”, a przy kanale jest licznik **@**."

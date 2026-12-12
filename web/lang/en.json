@@ -626,7 +626,6 @@
  "do: {radio} · {time}": "to: {radio} · {time}",
  "wysyłam…": "sending…",
  "łączę przez Bluetooth": "connecting over Bluetooth",
- "czytam kontakty": "reading contacts",
  "czytam kanały": "reading channels",
  "kończę": "finishing",
  "ponawiam za {s} s": "retrying in {s} s",
@@ -683,5 +682,10 @@
  "Kliknij, żeby oznaczyć jako przeczytane": "Click to mark as read",
  "✓ Oznacz wszystko jako przeczytane ({n})": "✓ Mark all as read ({n})",
  "↩ prawdopodobnie do Ciebie": "↩ probably for you",
- "Wiadomości skierowane do Ciebie: {n}": "Messages addressed to you: {n}"
+ "Wiadomości skierowane do Ciebie: {n}": "Messages addressed to you: {n}",
+ "kontakty: wczytano {n} z {m}": "contacts: loaded {n} of {m}",
+ "odczyt się urwał, ponawiam za {s} s": "the read was interrupted, retrying in {s} s",
+ "Wczytano {n} z {m} kontaktów z radia {name}. Lista radia jest jeszcze niepełna, więc część kontaktów może być chwilowo oznaczona „tylko u nas”; nic nie zostało usunięte.": "Loaded {n} of {m} contacts from the radio {name}. The radio's list is still incomplete, so some contacts may be temporarily marked “only here”; nothing was deleted.",
+ "Odczyt się urwał, ponawiam za {s} s.": "The read was interrupted, retrying in {s} s.",
+ "nie ma takiego kontaktu (kontakty z radia jeszcze się wczytują: {n} z {m})": "no such contact (the radio's contacts are still loading: {n} of {m})"
 }
