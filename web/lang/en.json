@@ -700,5 +700,7 @@
  "brak pomiarów": "no measurements yet",
  "Łącze Bluetooth z radiem się zerwało{stage}": "The Bluetooth link to the radio dropped{stage}",
  "przy łączeniu": "while connecting",
- "przy czytaniu kanałów": "while reading channels"
+ "przy czytaniu kanałów": "while reading channels",
+ "Radio kończy wysyłanie na około {n}. kontakcie.": "The radio stops sending at about contact {n}.",
+ "Odczyt kontaktów nieudany (próba {a}): dotarło {n} z {m} (ok. {kb} kB, {s} s); {how}. Ostatnie: {last}. Znaczniki czasu: zerowych {z0}, sprzed synchronizacji zegara {zs}. Brakuje względem poprzedniej migawki: {miss}{names}": "Contact read failed (attempt {a}): {n} of {m} arrived (about {kb} kB, {s} s); {how}. Last: {last}. Timestamps: zero {z0}, from before the clock was synchronised {zs}. Missing compared with the previous snapshot: {miss}{names}"
 }

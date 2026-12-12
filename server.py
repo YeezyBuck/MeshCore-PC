@@ -826,7 +826,8 @@ class Device:
             "pubkey_full": si.get("public_key") or "",
             "me": self.me(),
             "contacts": {"loaded": self.cont["loaded"], "of": self.cont["of"], "complete": self.cont["complete"],
-                         "retry_in": max(0, int(self.cont["retry_at"] - now())) if self.cont["retry_at"] else None, "err": self.cont.get("err")},
+                         "retry_in": max(0, int(self.cont["retry_at"] - now())) if self.cont["retry_at"] else None, "err": self.cont.get("err"),
+                         "stall": (self.cont.get("diag") or {}).get("n")},
             "link": self.link_info(),
             "stage": self.stage, "elapsed": int(now() - self.since) if self.since and self.status == "connecting" else None,
             "retry_in": max(0, int(self.retry_at - now())) if self.retry_at and self.status == "error" else None,
@@ -965,11 +966,15 @@ class Device:
             self.cont.update(complete=False, retry_at=0.0)
             prog = asyncio.create_task(progress())
             ok = False
+            t_try = time.monotonic()
+            diag = None
             try:
                 res = await sync_contacts(self)
                 ok = bool(res.get("complete"))
                 if not ok:
-                    msg = f"niepelny odczyt: {res.get('in_radio')} kontaktow, radio zapowiadalo {getattr(getattr(self.mc, '_reader', None), 'contact_nb', '?')}"
+                    exp = int(getattr(getattr(self.mc, '_reader', None), 'contact_nb', 0) or 0)
+                    diag = contact_diag(self, "radio zakonczylo wysylanie z mniejsza liczba kontaktow, niz zapowiedzialo", exp, time.monotonic() - t_try)
+                    msg = f"niepelny odczyt: {res.get('in_radio')} kontaktow, radio zapowiadalo {exp}"
                     if msg != self.cont.get("err") or attempt % 10 == 0:
                         print(f"[{self.name}] {msg} (proba {attempt + 1})", flush=True)
                     self.cont["err"] = msg
@@ -978,6 +983,8 @@ class Device:
                 raise
             except Exception as e:
                 ok = False
+                exp = int(getattr(getattr(self.mc, '_reader', None), 'contact_nb', 0) or 0)
+                diag = contact_diag(self, "odczyt urwal sie (brak nowych kontaktow, blad albo limit czasu)", exp, time.monotonic() - t_try)
                 msg = f"{type(e).__name__}: {e}"[:160]
                 if msg != self.cont.get("err") or attempt % 10 == 0:  # przy uporczywym bledzie nie zalewamy konsoli
                     print(f"[{self.name}] odczyt kontaktow nieudany (proba {attempt + 1}): {msg}", flush=True)
@@ -988,7 +995,18 @@ class Device:
                 prog.cancel()
             if ok:
                 self.cont.pop("err", None)
+                self.cont.pop("diag", None)
                 break
+            if diag:
+                self.cont["diag"] = diag
+                if attempt in (0, 2, 9) or attempt % 20 == 0:  # pelny opis w konsoli i w dzienniku zdarzen, bez zalewania
+                    print(f"[{self.name}] diagnostyka odczytu kontaktow (proba {attempt + 1}): {diag['how']}; dotarlo {diag['n']} z {diag['expected']} "
+                          f"(~{diag['kb']} kB) po {diag['secs']} s; ostatnie: {', '.join(diag['last'])}; lastmod=0: {diag['lastmod0']}, lastmod sprzed synchronizacji zegara: {diag['lastmod_small']}; "
+                          f"brakuje wzgledem ostatniej pelnej migawki: {diag['missing']} {diag['missing_names']}", flush=True)
+                    try:
+                        radio_event(self.id, "contacts_read_failed", dict(diag, attempt=attempt + 1))
+                    except Exception:
+                        pass
             wait = CONTACTS_RETRY[min(attempt, len(CONTACTS_RETRY) - 1)]
             attempt += 1
             self.cont.update(loaded=len(self.mc.contacts) if self.mc else 0, retry_at=now() + wait)
@@ -1967,6 +1985,27 @@ async def read_contact_table(d, timeout):
     return r.payload, int(getattr(reader, "contact_nb", 0) or 0)
 
 
+def contact_diag(d, how, expected, secs):
+    """Opis nieudanego odczytu kontaktow: czy radio skonczylo samo (koniec komunikatu) czy sie urwalo, ile kontaktow dotarlo, ktore
+    ostatnie, ktorych brakuje wzgledem ostatniej pelnej migawki i ile ma lastmod=0 (takich radio moze nie wysylac)."""
+    reader = getattr(d.mc, "_reader", None)
+    got = getattr(reader, "contacts", None) or {}
+    vals = list(got.values())
+    last = [(x.get("adv_name") or x.get("public_key", "")[:8]) for x in vals[-3:]]
+    missing = []
+    try:
+        row = db.execute("select keys from radio_state where device=? order by ts desc limit 1", (d.id,)).fetchone()
+        have = {k[:12] for k in got}
+        missing = [k for k in json.loads(row[0] or "[]") if k not in have] if row else []
+    except Exception:
+        pass
+    return {"how": how, "n": len(got), "expected": expected, "secs": round(secs, 1), "kb": round(len(got) * 148 / 1024, 1),
+            "last": last, "lastmod0": sum(1 for x in vals if not x.get("lastmod")),
+            "lastmod_small": sum(1 for x in vals if 0 < (x.get("lastmod") or 0) < 1_000_000_000),  # ustawione zegarem sprzed synchronizacji czasu
+            "lastmod_max": max((x.get("lastmod") or 0) for x in vals) if vals else 0,
+            "missing": len(missing), "missing_names": [node_name_for(k) for k in missing[:8]]}
+
+
 async def sync_contacts(d, timeout=None):
     """Czyta cala tabele kontaktow radia, usuwa z pamieci programu te, ktorych radio juz nie ma, i zapisuje wszystko w bazie wezlow."""
     timeout = timeout or CONTACTS_IDLE_S
@@ -1977,7 +2016,12 @@ async def sync_contacts(d, timeout=None):
         if len(fresh) >= expected:
             break
     complete = len(fresh) >= expected
-    stale = [k for k in list(d.mc._contacts) if k not in fresh] if complete else []  # nic nie usuwamy na podstawie niepelnego odczytu
+    union = False
+    if not complete and expected and len(d.mc._contacts) >= expected:
+        # radio w kazdej probie pomija inny zestaw kontaktow, ale biblioteka zbiera je ze wszystkich prob: suma pokrywa zapowiedziana
+        # liczbe, wiec odczyt jest kompletny. Na takiej sumie niczego nie usuwamy (stale = pusta lista).
+        fresh, complete, union = dict(d.mc._contacts), True, True
+    stale = [k for k in list(d.mc._contacts) if k not in fresh] if complete and not union else []  # nic nie usuwamy na podstawie niepelnego odczytu
     for k in stale:
         d.mc._contacts.pop(k, None)
     for k, c in fresh.items():
@@ -1985,7 +2029,7 @@ async def sync_contacts(d, timeout=None):
     db.commit()
     if complete:
         d.last_sync = now()
-    return {"in_radio": len(fresh), "max": d.max_contacts, "pruned": len(stale), "complete": complete,
+    return {"in_radio": len(fresh), "max": d.max_contacts, "pruned": len(stale), "complete": complete, "union": union,
             "known": db.execute("select count(*) from nodes").fetchone()[0]}
 
 
@@ -2020,7 +2064,8 @@ async def op_nodes(body):
                     "in_radio": c is not None, "heard": heard, "pos_src": pos_src,
                     "dev": owner.get(k), "radios": [x.id for x in live if k in x.mc.contacts]})
     return {"nodes": out, "in_radio": len(radio), "max": d.max_contacts, "last_sync": d.last_sync, "adverts": ADV_STATS,
-            "loading": None if d.cont.get("complete") else {"loaded": d.cont.get("loaded", 0), "of": d.cont.get("of", 0), "retry_in": max(0, int(d.cont["retry_at"] - now())) if d.cont.get("retry_at") else None}}
+            "loading": None if d.cont.get("complete") else {"loaded": d.cont.get("loaded", 0), "of": d.cont.get("of", 0), "retry_in": max(0, int(d.cont["retry_at"] - now())) if d.cont.get("retry_at") else None,
+                        "stall": (d.cont.get("diag") or {}).get("n")}}
 
 
 POS_CYCLE_S = 600

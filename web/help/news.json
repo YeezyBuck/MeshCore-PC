@@ -1,5 +1,16 @@
 [
  {
+  "version": "1.0.37",
+  "pl": [
+   "Kontakty z kolejnych prób odczytu są łączone: gdy radio w każdej próbie pomija inny zestaw, komplet uzbiera się z kilku prób, zamiast wisieć na „330 z 330”.",
+   "Diagnostyka nieudanego odczytu kontaktów: w konsoli i w dzienniku zdarzeń radia widać, ile kontaktów dotarło, czy radio skończyło samo, które są ostatnie i których brakuje; baner w Kontaktach podaje, na którym kontakcie odczyt się kończy."
+  ],
+  "en": [
+   "Contacts from successive read attempts are merged: when the radio leaves out a different set each time, the full table is collected from several attempts instead of hanging at “330 of 330”.",
+   "Diagnostics for a failed contact read: the console and the radio's event log show how many contacts arrived, whether the radio finished by itself, which were the last ones and which are missing; the banner in Contacts says at which contact the read ends."
+  ]
+ },
+ {
   "version": "1.0.34",
   "pl": [
    "Szybszy odczyt kontaktów: urwany odczyt jest wykrywany po 15 s bez nowych kontaktów (a nie po minucie), komplet jest uznawany, gdy dotarły wszystkie zapowiedziane kontakty, a ponowienia idą po 2 s, potem co 5 s."

@@ -22,7 +22,7 @@ While connecting you see the stage and the elapsed time: **connecting over Bluet
 
 - The program waits up to 40 s for the connection itself. If the radio does not answer, you get an error with a hint and a countdown to the next try.
 - The **Reconnect** button (Devices) stops the current attempt and starts from scratch.
-- If the contact read is interrupted, the program says so plainly (“the read was interrupted, retrying in … s”) and retries by itself (after 2 s, then every 5 s), and in the meantime **deletes nothing from its memory** based on the incomplete list. In Contacts some entries may be temporarily marked “only here” although they are in the radio. It helps to move the radio closer to the computer, power it from a charger and switch Bluetooth off on your phone.
+- If the contact read is interrupted, the program says so plainly (“the read was interrupted, retrying in … s”) and retries by itself (after 2 s, then every 5 s), and in the meantime **deletes nothing from its memory** based on the incomplete list. In Contacts some entries may be temporarily marked “only here” although they are in the radio. Contacts from successive attempts are **merged**: if the radio leaves out a different set each time, the full table is collected from several attempts. It helps to move the radio closer to the computer, power it from a charger and switch Bluetooth off on your phone.
 - A radio held by your phone or another program is not visible to the computer.
 
 **Bluetooth link quality:** every radio shows a rating **good / fair / poor** (three bars next to its name at the top and a **BLE link quality** column in Devices). The program cannot read the signal strength of a connected radio (Windows does not provide it), so it rates the link indirectly: the **response time** of the radio to the cheapest command sent every minute (under 0.5 s is good, over 1.5 s is poor), **failed measurements** among the last ten, **link drops within 24 hours** (one gives at most “fair”, three give “poor”) and the **contact loading speed** (below 1.5 contacts per second gives at most “fair”). Drops are also in the radio's event log. Hover to see the numbers.
@@ -148,6 +148,11 @@ Optional access to the program from a phone or another computer through a Cloudf
 **A new feature is not visible after an update:** refresh the page with Ctrl+F5.
 
 ## What's new
+
+**1.0.37**
+
+- Contacts from successive read attempts are merged: when the radio leaves out a different set each time, the full table is collected from several attempts instead of hanging at “330 of 330”.
+- Diagnostics for a failed contact read: the console and the radio's event log show how many contacts arrived, whether the radio finished by itself, which were the last ones and which are missing; the banner in Contacts says at which contact the read ends.
 
 **1.0.34**
 
