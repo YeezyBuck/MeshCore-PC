@@ -748,7 +748,7 @@ def link_grade(avg_ms, fails, drops24, cps):
 BLE_CONNECT_S = 40  # limit na samo polaczenie Bluetooth
 CONTACTS_IDLE_S = 15   # tyle sekund bez NOWEGO kontaktu uznajemy odczyt za urwany (to limit bezczynnosci, nie calego odczytu)
 CONTACTS_DONE_S = 4    # wszystkie zapowiedziane kontakty sa, a koncowego komunikatu radia nie ma tyle sekund: odczyt uznajemy za kompletny
-CONTACTS_RETRY = (3, 10, 30, 60)  # przerwy przed kolejnymi ponowieniami niepelnego odczytu (ostatnia powtarza sie)
+CONTACTS_RETRY = (2, 5)  # przerwy przed kolejnymi ponowieniami niepelnego odczytu (ostatnia powtarza sie)
 RETRY_S = 20        # przerwa po nieudanej probie
 
 
@@ -947,7 +947,7 @@ class Device:
         self.cont_task = asyncio.create_task(self.contacts_loop())
 
     async def contacts_loop(self):
-        """Pelny odczyt tabeli kontaktow w tle, z postepem. Gdy sie urwie, ponawia (po 3, 10, 30 i 60 s) i niczego nie usuwa z pamieci
+        """Pelny odczyt tabeli kontaktow w tle, z postepem. Gdy sie urwie, ponawia (po 2 s, potem co 5 s) i niczego nie usuwa z pamieci
         programu na podstawie niepelnej listy (sync_contacts tnie tylko po kompletnym odczycie)."""
         t_start = time.perf_counter()
 
@@ -969,15 +969,19 @@ class Device:
                 res = await sync_contacts(self)
                 ok = bool(res.get("complete"))
                 if not ok:
-                    self.cont["err"] = f"niepelny odczyt: {res.get('in_radio')} kontaktow, radio zapowiadalo {getattr(getattr(self.mc, '_reader', None), 'contact_nb', '?')}"
-                    print(f"[{self.name}] {self.cont['err']}", flush=True)
+                    msg = f"niepelny odczyt: {res.get('in_radio')} kontaktow, radio zapowiadalo {getattr(getattr(self.mc, '_reader', None), 'contact_nb', '?')}"
+                    if msg != self.cont.get("err") or attempt % 10 == 0:
+                        print(f"[{self.name}] {msg} (proba {attempt + 1})", flush=True)
+                    self.cont["err"] = msg
             except asyncio.CancelledError:
                 prog.cancel()
                 raise
             except Exception as e:
                 ok = False
-                self.cont["err"] = f"{type(e).__name__}: {e}"[:160]
-                print(f"[{self.name}] odczyt kontaktow nieudany: {self.cont['err']}", flush=True)
+                msg = f"{type(e).__name__}: {e}"[:160]
+                if msg != self.cont.get("err") or attempt % 10 == 0:  # przy uporczywym bledzie nie zalewamy konsoli
+                    print(f"[{self.name}] odczyt kontaktow nieudany (proba {attempt + 1}): {msg}", flush=True)
+                self.cont["err"] = msg
                 if not isinstance(e, ValueError):
                     traceback.print_exc()
             finally:

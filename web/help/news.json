@@ -2,10 +2,10 @@
  {
   "version": "1.0.34",
   "pl": [
-   "Szybszy odczyt kontaktów: urwany odczyt jest wykrywany po 15 s bez nowych kontaktów (a nie po minucie), komplet jest uznawany, gdy dotarły wszystkie zapowiedziane kontakty, a ponowienia idą po 3, 10, 30 i 60 s."
+   "Szybszy odczyt kontaktów: urwany odczyt jest wykrywany po 15 s bez nowych kontaktów (a nie po minucie), komplet jest uznawany, gdy dotarły wszystkie zapowiedziane kontakty, a ponowienia idą po 2 s, potem co 5 s."
   ],
   "en": [
-   "Faster contact reading: an interrupted read is detected after 15 s without new contacts (instead of a minute), a read is accepted as complete when all announced contacts have arrived, and retries come after 3, 10, 30 and 60 s."
+   "Faster contact reading: an interrupted read is detected after 15 s without new contacts (instead of a minute), a read is accepted as complete when all announced contacts have arrived, and retries come after 2 s, then every 5 s."
   ]
  },
  {
