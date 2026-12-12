@@ -61,7 +61,9 @@ More: [[trouble|when something does not work]]."""),
 - **Ponów (flood)** wysyła ponownie z wymuszeniem floodu.
 - **Pokaż trasę na mapie** i link do analizatora pojawiają się, gdy któreś z radiów usłyszało pakiet.
 
-**Nieprzeczytane:** licznik przy kanale albo rozmowie znika dopiero po jej otwarciu (program pamięta to po swojej stronie, więc odświeżenie strony go nie kasuje). Nowe wiadomości w otwartej rozmowie mają kolorową kreskę z lewej i linię **nowe wiadomości**. Kliknięcie w sam licznik albo **Oznacz wszystko jako przeczytane** oznacza rozmowy bez otwierania.""",
+**Nieprzeczytane:** licznik przy kanale albo rozmowie znika dopiero po jej otwarciu (program pamięta to po swojej stronie, więc odświeżenie strony go nie kasuje). Nowe wiadomości w otwartej rozmowie mają kolorową kreskę z lewej i linię **nowe wiadomości**. Kliknięcie w sam licznik albo **Oznacz wszystko jako przeczytane** oznacza rozmowy bez otwierania.
+
+**Wiadomości do Ciebie na kanałach:** wiadomość, w której ktoś zwraca się do Ciebie (np. odpowiedź bota z `@[nazwa]`, `@nazwa` albo samą nazwą), ma bursztynową kreskę i dopisek **↩ do Ciebie**. Odpowiedź bota **bez nazwy**, która przyszła do 45 s po Twojej wiadomości na tym samym kanale, jest oznaczona przerywaną kreską jako **prawdopodobnie do Ciebie**; jeśli w tym czasie pytał też ktoś inny, nie jest oznaczana. Przy kanale obok licznika jest znaczek **@N** z liczbą nieprzeczytanych wiadomości do Ciebie.""",
   """**Channels** are shared by all your radios: the same history, whatever slot the channel sits in on a given radio. You send from the radio selected in the top bar.
 
 **Direct messages** belong to the radio's key: radios with the same key (e.g. V3, Lily and your phone) share their conversations, a radio with a different key has its own. See [[identity|key and identity]].
@@ -72,7 +74,9 @@ More: [[trouble|when something does not work]]."""),
 - **Retry (flood)** sends it again, forcing a flood.
 - **Show route on map** and the analyzer link appear when one of the radios heard the packet.
 
-**Unread:** the counter next to a channel or conversation disappears only when you open it (the program remembers this itself, so refreshing the page does not clear it). New messages in an open conversation have a coloured bar on the left and a **new messages** line. Clicking the counter itself or **Mark all as read** marks conversations without opening them."""),
+**Unread:** the counter next to a channel or conversation disappears only when you open it (the program remembers this itself, so refreshing the page does not clear it). New messages in an open conversation have a coloured bar on the left and a **new messages** line. Clicking the counter itself or **Mark all as read** marks conversations without opening them.
+
+**Messages to you on channels:** a message that addresses you (e.g. a bot reply with `@[name]`, `@name` or just the name) gets an amber bar and the note **↩ to you**. A bot reply **without a name** that arrives within 45 s after your own message on the same channel is marked with a dashed bar as **probably for you**; if someone else asked in that time it is not marked. Next to the counter of a channel there is an **@N** marker with the number of unread messages addressed to you."""),
 
  ("contacts",
   "Kontakty", "Contacts",
@@ -250,6 +254,8 @@ The version number (1.0.N) grows with every change. After an update the program 
 ]
 
 NEWS = [
+ ("1.0.30", ["Wiadomości **do Ciebie** na kanałach mają własne wyróżnienie (w każdym zapisie nazwy), odpowiedzi botów bez nazwy są oznaczane jako „prawdopodobnie do Ciebie”, a przy kanale jest licznik **@**."],
+            ["Messages **to you** on channels have their own highlight (in any way of writing the name), nameless bot replies are marked “probably for you”, and a channel shows an **@** counter."]),
  ("1.0.29", ["**Nieprzeczytane** zapamiętuje program: licznik znika dopiero po otwarciu rozmowy, nowe wiadomości są wyróżnione, a licznik i przycisk **Oznacz wszystko jako przeczytane** pozwalają je oznaczyć bez otwierania."],
             ["**Unread** is remembered by the program: the counter goes away only when you open the conversation, new messages are highlighted, and the counter and the **Mark all as read** button let you clear them without opening."]),
  ("1.0.27", ["W Pomocy przycisk **← Wróć do …** po wejściu z przycisku „?”."],

@@ -1963,15 +1963,19 @@ def read_baseline():
 async def op_unread(body):
     """Liczba nieprzeczytanych wiadomosci przychodzacych: klucze jak na stronie ('c<id kanalu>' i 'dm:<nasz klucz>:<kontakt>')."""
     base = read_baseline()
-    counts = {}
-    for ck, n in db.execute("select m.chan_key, count(*) from messages m left join read_state r on r.key = 'c' || m.chan_key "
-                            "where m.kind='chan' and m.direction='in' and m.chan_key is not null and m.ts > coalesce(r.ts, ?) group by m.chan_key", (base,)):
-        counts["c" + ck] = n
+    counts, ment = {}, {}
+    names = {(d.mc.self_info or {}).get("name") for d in devices.values() if d.mc is not None and getattr(d.mc, "self_info", None)} - {None, ""}
+    for ck, text in db.execute("select m.chan_key, m.text from messages m left join read_state r on r.key = 'c' || m.chan_key "
+                               "where m.kind='chan' and m.direction='in' and m.chan_key is not null and m.ts > coalesce(r.ts, ?)", (base,)):
+        k = "c" + ck
+        counts[k] = counts.get(k, 0) + 1
+        if names and any(mentions(n, text or "") for n in names):  # wiadomosci skierowane do nas (w kazdym zapisie, jak w testach #bot)
+            ment[k] = ment.get(k, 0) + 1
     for me, peer, n in db.execute("select m.me, substr(m.peer,1,12), count(*) from messages m "
                                   "left join read_state r on r.key = 'dm:' || coalesce(m.me,'') || ':' || substr(m.peer,1,12) "
                                   "where m.kind='dm' and m.direction='in' and m.ts > coalesce(r.ts, ?) group by m.me, substr(m.peer,1,12)", (base,)):
         counts["dm:%s:%s" % (me or "", peer)] = n
-    return {"counts": counts}
+    return {"counts": counts, "mentions": ment}
 
 
 async def op_mark_read(body):

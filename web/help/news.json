@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.0.30",
+  "pl": [
+   "Wiadomości **do Ciebie** na kanałach mają własne wyróżnienie (w każdym zapisie nazwy), odpowiedzi botów bez nazwy są oznaczane jako „prawdopodobnie do Ciebie”, a przy kanale jest licznik **@**."
+  ],
+  "en": [
+   "Messages **to you** on channels have their own highlight (in any way of writing the name), nameless bot replies are marked “probably for you”, and a channel shows an **@** counter."
+  ]
+ },
+ {
   "version": "1.0.29",
   "pl": [
    "**Nieprzeczytane** zapamiętuje program: licznik znika dopiero po otwarciu rozmowy, nowe wiadomości są wyróżnione, a licznik i przycisk **Oznacz wszystko jako przeczytane** pozwalają je oznaczyć bez otwierania."

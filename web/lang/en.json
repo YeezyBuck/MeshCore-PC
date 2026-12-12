@@ -681,5 +681,7 @@
  "← Wróć do: {tab}": "← Back to: {tab}",
  "nowe wiadomości": "new messages",
  "Kliknij, żeby oznaczyć jako przeczytane": "Click to mark as read",
- "✓ Oznacz wszystko jako przeczytane ({n})": "✓ Mark all as read ({n})"
+ "✓ Oznacz wszystko jako przeczytane ({n})": "✓ Mark all as read ({n})",
+ "↩ prawdopodobnie do Ciebie": "↩ probably for you",
+ "Wiadomości skierowane do Ciebie: {n}": "Messages addressed to you: {n}"
 }
