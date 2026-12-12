@@ -734,6 +734,31 @@ LINK_KEEP = 10       # ile ostatnich pomiarow bierzemy do oceny
 LINK_DROP_S = 1800   # ocene obnizaja tylko zerwania z ostatnich 30 minut: wskaznik ma pokazywac obecny stan, nie historie
 
 
+SLEEP_GAP_S = 30     # taka przerwa miedzy tyknieciami zegara programu oznacza, ze komputer spal
+WAKE_GRACE_S = 120   # tyle po wybudzeniu zerwania i nieudane pomiary sa normalne i nie obnizaja oceny lacza
+WAKE = {"tick": time.time(), "at": 0.0}
+
+
+def check_wake():
+    """Wykrywa uspienie komputera po przeskoku zegara. Zwraca True przez WAKE_GRACE_S po wybudzeniu; zerwania z momentu
+    usypiania i pomiary sprzed przerwy przestaja sie liczyc."""
+    t = now()
+    last, WAKE["tick"] = WAKE["tick"], t
+    if t - last > SLEEP_GAP_S:
+        WAKE["at"] = t
+        for d in devices.values():
+            d.drops = [x for x in d.drops if x < last - 15]
+            d.rtts = []
+        print(f"wybudzenie po uspieniu ({int(t - last)} s): zerwania z tym zwiazane nie sa liczone", flush=True)
+    return t - WAKE["at"] < WAKE_GRACE_S
+
+
+async def wake_watch():
+    while True:
+        check_wake()
+        await asyncio.sleep(5)
+
+
 def link_grade(avg_ms, fails, drops, cps):
     """Ocena lacza BLE: 'good' / 'medium' / 'bad' (albo None, gdy brak pomiarow). Wchodza: srednie opoznienie, nieudane pomiary
     z ostatnich LINK_KEEP, rozlaczenia z ostatnich LINK_DROP_S i szybkosc ostatniego wczytania kontaktow (kontaktow na sekunde)."""
@@ -853,6 +878,8 @@ class Device:
         if self.drop_marked or self.expect_disc:
             return
         self.drop_marked = True
+        if check_wake():  # rozlaczenie przy wybudzaniu komputera to nie jest wada lacza
+            return
         self.drops.append(now())
         try:
             radio_event(self.id, "ble_drop", {"stage": self.stage or "", "uptime_s": int(now() - self.since) if self.since else None})
@@ -883,6 +910,8 @@ class Device:
                     rtt = (time.perf_counter() - t0) * 1000
         except Exception:
             rtt = None
+        if check_wake() and rtt is None:
+            return
         self.rtts = (self.rtts + [rtt])[-LINK_KEEP:]
         await self.push_status()
 
@@ -3575,6 +3604,7 @@ async def on_startup(app):
     for cfg in CFG["devices"]:
         add_device_obj(cfg)
     app["sampler"] = asyncio.create_task(sampler())
+    app["wake_watch"] = asyncio.create_task(wake_watch())
     app["position_filler"] = asyncio.create_task(position_filler())
     app["coverage_backfill"] = asyncio.create_task(backfill_coverage())
 
