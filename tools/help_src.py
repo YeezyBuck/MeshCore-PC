@@ -270,6 +270,8 @@ The version number (1.0.N) grows with every change. After an update the program 
 ]
 
 NEWS = [
+ ("1.0.44", ["**Trace** jako wizualizacja: łańcuch repeaterów z kolorowymi odcinkami i SNR w obie strony, najsłabszy odcinek, automatyczne ponawianie i domyślny powrót tą samą drogą.", "Ping pokazuje próby kolorami i podpowiada, gdy repeater wymaga logowania."],
+            ["**Trace** is now drawn as a chain of repeaters with coloured links and SNR both ways, the weakest link, automatic retries and returning the same way by default.", "Ping shows the attempts in colour and explains when a repeater needs a login."]),
  ("1.0.43", ["Rozłączenia spowodowane uśpieniem komputera nie obniżają już oceny łącza Bluetooth."],
             ["Disconnects caused by the computer going to sleep no longer lower the Bluetooth link grade."]),
  ("1.0.42", ["**Repeatery** czytelniej: kafelki stanu z oceną (bateria, szum, błędy CRC, SNR, RSSI, czas pracy), status pogrupowany w ludzkich jednostkach, sąsiedzi z paskiem SNR i odległością.", "Wykresy: dokładne wartości po najechaniu myszą, wybór radiów w legendzie (domyślnie repeater), uśrednione linie i naprawione fałszywe piki."],

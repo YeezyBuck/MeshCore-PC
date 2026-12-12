@@ -155,6 +155,11 @@ Optional access to the program from a phone or another computer through a Cloudf
 
 ## What's new
 
+**1.0.44**
+
+- **Trace** is now drawn as a chain of repeaters with coloured links and SNR both ways, the weakest link, automatic retries and returning the same way by default.
+- Ping shows the attempts in colour and explains when a repeater needs a login.
+
 **1.0.43**
 
 - Disconnects caused by the computer going to sleep no longer lower the Bluetooth link grade.

@@ -56,6 +56,15 @@ a.b{display:inline-block;color:var(--acc);text-decoration:none}
 .snrbar i{display:block;height:100%}
 .chip{border:1px solid var(--line);border-radius:12px;padding:2px 10px;background:none;color:var(--mute);cursor:pointer;font:inherit;font-size:12px}
 .chip.on{color:var(--ink);border-color:var(--acc)}
+.chain{display:flex;flex-direction:column;align-items:stretch;max-width:560px;margin:8px 0}
+.node{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--panel)}
+.node b{flex:1}.node small{color:var(--mute)}.node.me{border-color:var(--acc);background:var(--acc2)}
+.link{display:flex;gap:12px;margin-left:22px;padding:4px 0 4px 16px;border-left:4px solid var(--line);font-size:12px}
+.link.ok{border-left-color:var(--ok)}.link.warn{border-left-color:var(--warn)}.link.bad{border-left-color:var(--bad)}
+.link .dir{display:flex;align-items:center;gap:6px;cursor:help;white-space:nowrap}.link .km{color:var(--mute);margin-left:auto}
+.dots{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.dots span{border:1px solid var(--line);border-radius:14px;padding:4px 12px;font-weight:600}.dots span.ok{border-color:var(--ok);color:var(--ok)}.dots span.bad{border-color:var(--bad);color:var(--bad)}
+.big{font-size:22px;font-weight:700}
 #charttip{position:fixed;z-index:40;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12px;box-shadow:0 4px 14px #0006;display:none}
 input,select,textarea,button.b,label.b{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 9px}
 button.b,label.b{cursor:pointer;background:var(--acc2);border-color:var(--acc);color:var(--acc)}
@@ -417,7 +426,9 @@ canvas{width:100%;height:170px;display:block}
       <select id="hopsel" style="min-width:260px"></select>
       <span class="mute" id="hopfindn"></span>
       <button class="b s" id="hopadd">Dodaj hop</button><button class="b s" id="hopclr">Wyczyść</button>
-      <label>skrót <select id="hopsize"><option value="1">1 B</option><option value="2" selected>2 B</option><option value="3">3 B</option></select></label>
+      <label>skrót <select id="hopsize"><option value="1">1 B</option><option value="2" selected>2 B</option><option value="4">4 B</option></select></label>
+      <label title="Trace musi do Ciebie wrócić: program dopisuje te same repeatery w odwrotnej kolejności"><input type="checkbox" id="hopback" checked> wróć tą samą drogą</label>
+      <label>prób <select id="hoptries"><option>1</option><option selected>3</option><option>5</option></select></label>
       <button class="b" id="trace">Uruchom trace</button>
     </div>
     <div id="hoplist" class="mute"></div>
@@ -1452,16 +1463,74 @@ async function loadNetTab() {
   fillTarget(state.netTarget); state.netTarget = null; fillHops();
   renderHops();
 }
-function renderHops() { $('#hoplist').textContent = state.hops.length ? t('Trasa: {route}', {route: state.hops.map(k => (state.contacts.find(c => c.key === k) || {}).name || k.slice(0, 6)).join(' → ')}) : t('Dodaj repeatery w kolejności, którą chcesz sprawdzić.'); }
+const hopContact = k => (state.contacts || []).find(c => c.key === k) || {};
+const snrLevel = v => v == null ? '' : v >= 5 ? 'ok' : v >= -5 ? 'warn' : 'bad';
+const snrWord = v => v >= 5 ? t('mocny') : v >= -5 ? t('średni') : t('słaby');
+function kmBetween(a, b) {
+  if (!a || !b || !(a.lat || a.lon) || !(b.lat || b.lon)) return null;
+  const R = Math.PI / 180, x = Math.sin((b.lat - a.lat) * R / 2) ** 2 + Math.cos(a.lat * R) * Math.cos(b.lat * R) * Math.sin((b.lon - a.lon) * R / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(x));
+}
+function snrDir(arrow, v, who) {
+  const bar = el('span', {className: 'snrbar'}, el('i', {style: `width:${Math.max(4, Math.min(100, (v + 15) / 30 * 100))}%;background:var(--${snrLevel(v)})`}));
+  return el('span', {className: 'dir', title: t('{who}: SNR {v} dB ({w})', {who, v, w: snrWord(v)})}, arrow, bar, el('b', {textContent: v + ' dB'}));
+}
+// nodes: [{name, sub, me, pos, remove}], links[i] = odcinek nodes[i] -> nodes[i+1]: {there, back} (SNR albo null)
+function chainView(nodes, links) {
+  const box = el('div', {className: 'chain'});
+  nodes.forEach((n, i) => {
+    const row = el('div', {className: 'node' + (n.me ? ' me' : '')}, el('span', {textContent: n.me ? '💻' : '📡'}), el('b', {textContent: n.name}), el('small', {textContent: n.sub || ''}));
+    if (n.remove) { const x = el('button', {className: 'chip', textContent: '✕', title: t('Usuń z trasy')}); x.onclick = n.remove; row.append(x); }
+    box.append(row);
+    if (i >= nodes.length - 1) return;
+    const l = links[i] || {}, vals = [l.there, l.back].filter(v => v != null), worst = vals.length ? Math.min(...vals) : null;
+    const km = kmBetween(n.pos, nodes[i + 1].pos), line = el('div', {className: 'link ' + snrLevel(worst)});
+    if (l.there != null) line.append(snrDir('↓', l.there, `${n.name} → ${nodes[i + 1].name}`));
+    if (l.back != null) line.append(snrDir('↑', l.back, `${nodes[i + 1].name} → ${n.name}`));
+    if (!vals.length) line.append(el('span', {className: 'mute', textContent: '↓'}));
+    line.append(el('span', {className: 'km', textContent: km != null ? km.toFixed(1) + ' km' : ''}));
+    box.append(line);
+  });
+  return box;
+}
+const meNode = () => { const d = curDev(); return {name: d.name, me: true, pos: d, sub: ''}; };
+// wysylana lista: z powrotem ta sama droga, gdy zaznaczone (pakiet musi do nas wrocic)
+const traceHops = () => $('#hopback').checked ? [...state.hops, ...state.hops.slice(0, -1).reverse()] : [...state.hops];
+// path = odpowiedz trace (kazdy wpis: SNR, z jakim dany wezel uslyszal poprzedni; ostatni to my) albo null przed proba
+function traceView(sent, path) {
+  const back = $('#hopback').checked, n = state.hops.length, list = back ? state.hops : sent;
+  const node = (k, i) => { const c = hopContact(k); return {name: c.name || k.slice(0, 6), sub: k.slice(0, +$('#hopsize').value * 2), pos: c,
+    remove: path ? null : () => { state.hops.splice(i, 1); renderHops(); }}; };
+  const nodes = [meNode(), ...list.map(node)];
+  const snr = i => path && path[i] ? path[i].snr : null;
+  const links = list.map((k, i) => ({there: snr(i), back: back && path ? snr(2 * n - 1 - i) : null}));
+  if (!back) { nodes.push(meNode()); links.push({there: snr(list.length), back: null}); }
+  return chainView(nodes, links);
+}
+function renderHops() {
+  const box = $('#hoplist'); box.innerHTML = ''; $('#tout').innerHTML = '';
+  if (!state.hops.length) { box.textContent = t('Dodaj repeatery w kolejności od najbliższego do najdalszego.'); return; }
+  box.append(traceView(traceHops(), null));
+}
+function weakest(sent, path) {
+  const names = [curDev().name, ...sent.map(k => hopContact(k).name || k.slice(0, 6)), curDev().name];
+  let worst = null; path.forEach((h, i) => { if (h.snr != null && (!worst || h.snr < worst.snr)) worst = {snr: h.snr, from: names[i], to: names[i + 1]}; });
+  return worst;
+}
 function pathTable(path) {
   const tbl = el('table'); tbl.append(el('tr', {}, el('th', {textContent: 'Hop'}), el('th', {textContent: t('Skrót')}), el('th', {textContent: t('Węzeł')}), el('th', {textContent: 'SNR'})));
   path.forEach((h, i) => tbl.append(el('tr', {}, el('td', {textContent: i + 1}), el('td', {textContent: h.hash}), el('td', {textContent: hopName(h)}), el('td', {textContent: h.snr ?? ''})))); return tbl;
 }
 function netKey() { const k = $('#ntarget').value; if (!k) throw new Error(t('brak pasujących')); return k; }
 async function doPing() {
+  $('#nout').innerHTML = ''; $('#nout').append(el('p', {className: 'mute', textContent: t('Pinguję…')}));
   const r = await api('ping', {device: curDev().id, key: netKey(), count: +$('#ncount').value});
-  const box = el('div'); box.append(el('p', {textContent: t('{name}: wysłano {sent}, odpowiedzi {received}', r) + (r.avg != null ? t(', czas min/śr/maks {min}/{avg}/{max} ms (metoda: {method})', r) : ' — ' + t('brak odpowiedzi')), className: r.received ? 'okc' : 'err'}));
-  box.append(el('pre', {textContent: r.tries.map((x, i) => `#${i + 1}: ` + (x.ok ? x.rtt_ms + ' ms' : t('brak odpowiedzi') + (x.err ? ' (' + x.err + ')' : ''))).join('\n')})); $('#nout').innerHTML = ''; $('#nout').append(box);
+  const box = el('div');
+  box.append(el('div', {className: 'verdict ' + (r.received === r.sent ? 'ok' : r.received ? 'warn' : 'bad'), textContent: t('{name}: wysłano {sent}, odpowiedzi {received}', r)}));
+  if (r.avg != null) box.append(el('div', {}, el('span', {className: 'big', textContent: r.avg + ' ms'}), el('span', {className: 'mute', textContent: ' ' + t('średnio (od {min} do {max} ms)', r)})));
+  box.append(el('div', {className: 'dots'}, ...r.tries.map((x, i) => el('span', {className: x.ok ? 'ok' : 'bad', textContent: x.ok ? '✓ ' + x.rtt_ms + ' ms' : '✗', title: x.ok ? '#' + (i + 1) : '#' + (i + 1) + ': ' + (x.err || t('brak odpowiedzi'))}))));
+  if (!r.received && r.method === 'status') box.append(el('p', {className: 'mute', textContent: t('Repeater odpowiada na ping tylko radiu, które się do niego zalogowało (zakładka Repeatery → Zaloguj). Bez hasła użyj trace poniżej.')}));
+  $('#nout').innerHTML = ''; $('#nout').append(box);
 }
 async function doDisc() {
   const r = await api('path_discovery', {device: curDev().id, key: netKey()}); const box = el('div');
@@ -1475,8 +1544,22 @@ async function doDetails() {
 }
 async function doTrace() {
   if (!state.hops.length) throw new Error(t('dodaj przynajmniej jeden repeater'));
-  const r = await api('trace', {device: curDev().id, hops: state.hops, hash_bytes: +$('#hopsize').value}); const box = el('div');
-  box.append(el('p', {textContent: t('Trace zakończony, hopów w odpowiedzi: {n}', {n: r.path.length}), className: 'okc'})); box.append(pathTable(r.path)); $('#tout').innerHTML = ''; $('#tout').append(box);
+  const sent = traceHops(), tries = +$('#hoptries').value, out = $('#tout'); let r = null, err = '', n = 0;
+  $('#hoplist').innerHTML = '';
+  while (!r && n < tries) {
+    n++; out.innerHTML = ''; out.append(el('p', {className: 'mute', textContent: t('Trace: próba {n} z {m}…', {n, m: tries})}), traceView(sent, null));
+    try { r = await api('trace', {device: curDev().id, hops: sent, hash_bytes: +$('#hopsize').value}); } catch (e) { err = e.message; }
+  }
+  out.innerHTML = '';
+  if (!r) {
+    out.append(el('div', {className: 'verdict bad', textContent: t('Brak odpowiedzi po {n} próbach', {n})}), el('p', {className: 'mute', textContent: err}), traceView(sent, null),
+      el('p', {className: 'mute', textContent: t('Któryś odcinek nie działa w jedną stronę. Skróć trasę o ostatni repeater i sprawdź, gdzie się urywa.')}));
+    return;
+  }
+  const w = weakest(sent, r.path);
+  out.append(el('div', {className: 'verdict ' + (w && w.snr < 5 ? 'warn' : 'ok'), textContent: t('Trasa działa (udało się za {n}. razem)', {n})}));
+  if (w) out.append(el('p', {textContent: t('Najsłabszy odcinek: {a} → {b}, {v} dB ({w})', {a: w.from, b: w.to, v: w.snr, w: snrWord(w.snr)})}));
+  out.append(traceView(sent, r.path), el('p', {className: 'mute', textContent: t('↓ w stronę celu, ↑ z powrotem. Kolor: zielony od 5 dB, żółty od -5 dB, czerwony poniżej.')}));
 }
 
 // ---------- testy
@@ -1702,7 +1785,7 @@ async function init() {
   B('#nreset', async () => { await api('contact_reset_path', {device: curDev().id, key: netKey()}); toast(t('Trasa zresetowana (następna wiadomość pójdzie flood)')); });
   $('#nfind').oninput = () => fillTarget(); $('#hopfind').oninput = fillHops;
   $('#hopfind').onkeydown = e => { if (e.key === 'Enter') $('#hopadd').click(); };
-  $('#hopadd').onclick = () => { const k = $('#hopsel').value; if (k) { state.hops.push(k); renderHops(); } }; $('#hopclr').onclick = () => { state.hops = []; renderHops(); };
+  $('#hopadd').onclick = () => { const k = $('#hopsel').value; if (k) { state.hops.push(k); renderHops(); } }; $('#hopclr').onclick = () => { state.hops = []; renderHops(); }; $('#hopback').onchange = renderHops; $('#hopsize').onchange = renderHops;
   B('#trace', doTrace); B('#t_run', runTest); B('#lref', loadLog);
   showTab(state.devices.length ? 'msg' : 'dev');  // przy pierwszym uruchomieniu: dodaj companiona
 }

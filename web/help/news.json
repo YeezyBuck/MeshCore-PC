@@ -1,5 +1,16 @@
 [
  {
+  "version": "1.0.44",
+  "pl": [
+   "**Trace** jako wizualizacja: łańcuch repeaterów z kolorowymi odcinkami i SNR w obie strony, najsłabszy odcinek, automatyczne ponawianie i domyślny powrót tą samą drogą.",
+   "Ping pokazuje próby kolorami i podpowiada, gdy repeater wymaga logowania."
+  ],
+  "en": [
+   "**Trace** is now drawn as a chain of repeaters with coloured links and SNR both ways, the weakest link, automatic retries and returning the same way by default.",
+   "Ping shows the attempts in colour and explains when a repeater needs a login."
+  ]
+ },
+ {
   "version": "1.0.43",
   "pl": [
    "Rozłączenia spowodowane uśpieniem komputera nie obniżają już oceny łącza Bluetooth."
