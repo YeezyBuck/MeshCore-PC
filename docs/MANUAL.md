@@ -25,7 +25,7 @@ While connecting you see the stage and the elapsed time: **connecting over Bluet
 - If the contact read is interrupted, the program says so plainly (“the read was interrupted, retrying in … s”) and retries by itself (after 2 s, then every 5 s), and in the meantime **deletes nothing from its memory** based on the incomplete list. In Contacts some entries may be temporarily marked “only here” although they are in the radio. Contacts from successive attempts are **merged**: if the radio leaves out a different set each time, the full table is collected from several attempts. It helps to move the radio closer to the computer, power it from a charger and switch Bluetooth off on your phone.
 - A radio held by your phone or another program is not visible to the computer.
 
-**Bluetooth link quality:** every radio shows a rating **good / fair / poor** (three bars next to its name at the top and a **BLE link quality** column in Devices). The program cannot read the signal strength of a connected radio (Windows does not provide it), so it rates the link indirectly: the **response time** of the radio to the cheapest command sent every minute (under 0.5 s is good, over 1.5 s is poor), **failed measurements** among the last ten, **link drops within 24 hours** (one gives at most “fair”, three give “poor”) and the **contact loading speed** (below 1.5 contacts per second gives at most “fair”). Drops are also in the radio's event log. Hover to see the numbers.
+**Bluetooth link quality:** every radio shows a rating **good / fair / poor** (three bars next to its name at the top and a **BLE link quality** column in Devices). The program cannot read the signal strength of a connected radio (Windows does not provide it), so it rates the link indirectly: the **response time** of the radio to the cheapest command sent every minute (under 0.5 s is good, over 1.5 s is poor), **failed measurements** among the last ten, **link drops in the last 30 minutes** (one gives at most “fair”, three give “poor”; older ones do not lower the grade, the 24-hour count is shown on hover) and the **contact loading speed** (below 1.5 contacts per second gives at most “fair”). Drops are also in the radio's event log. Hover to see the numbers.
 
 More: [when something does not work](#when-something-does-not-work).
 
@@ -148,6 +148,10 @@ Optional access to the program from a phone or another computer through a Cloudf
 **A new feature is not visible after an update:** refresh the page with Ctrl+F5.
 
 ## What's new
+
+**1.0.40**
+
+- The Bluetooth link indicator shows the current state: only drops from the last 30 minutes lower the grade, not the whole day.
 
 **1.0.37**
 

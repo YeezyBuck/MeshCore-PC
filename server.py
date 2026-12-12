@@ -731,17 +731,18 @@ async def send_dm_attempts(d, c, text, mid, ts):
 # ---------------------------------------------------------------- urzadzenie
 LINK_PING_S = 8      # limit na odpowiedz radia przy pomiarze lacza
 LINK_KEEP = 10       # ile ostatnich pomiarow bierzemy do oceny
+LINK_DROP_S = 1800   # ocene obnizaja tylko zerwania z ostatnich 30 minut: wskaznik ma pokazywac obecny stan, nie historie
 
 
-def link_grade(avg_ms, fails, drops24, cps):
+def link_grade(avg_ms, fails, drops, cps):
     """Ocena lacza BLE: 'good' / 'medium' / 'bad' (albo None, gdy brak pomiarow). Wchodza: srednie opoznienie, nieudane pomiary
-    z ostatnich LINK_KEEP, rozlaczenia w 24 h i szybkosc ostatniego wczytania kontaktow (kontaktow na sekunde)."""
+    z ostatnich LINK_KEEP, rozlaczenia z ostatnich LINK_DROP_S i szybkosc ostatniego wczytania kontaktow (kontaktow na sekunde)."""
     if avg_ms is None and not fails:
         return None
     g = 0
     if avg_ms is not None:
         g = 2 if avg_ms >= 1500 else 1 if avg_ms >= 500 else 0
-    g = max(g, 2 if fails >= 3 else 1 if fails >= 1 else 0, 2 if drops24 >= 3 else 1 if drops24 >= 1 else 0, 1 if (cps is not None and cps < 1.5) else 0)
+    g = max(g, 2 if fails >= 3 else 1 if fails >= 1 else 0, 2 if drops >= 3 else 1 if drops >= 1 else 0, 1 if (cps is not None and cps < 1.5) else 0)
     return ("good", "medium", "bad")[g]
 
 
@@ -859,8 +860,9 @@ class Device:
         avg = sum(ok) / len(ok) if ok else None
         fails = sum(1 for r in self.rtts if r is None)
         drops24 = sum(1 for t in self.drops if now() - t < 86400)
-        return {"grade": link_grade(avg, fails, drops24, self.cps), "rtt_ms": int(self.rtts[-1]) if self.rtts and self.rtts[-1] is not None else None,
-                "rtt_avg": int(avg) if avg is not None else None, "fails": fails, "n": len(self.rtts), "drops24": drops24,
+        recent = sum(1 for t in self.drops if now() - t < LINK_DROP_S)
+        return {"grade": link_grade(avg, fails, recent, self.cps), "rtt_ms": int(self.rtts[-1]) if self.rtts and self.rtts[-1] is not None else None,
+                "rtt_avg": int(avg) if avg is not None else None, "fails": fails, "n": len(self.rtts), "drops24": drops24, "drops30": recent,
                 "cps": round(self.cps, 1) if self.cps else None}
 
     async def link_ping(self):

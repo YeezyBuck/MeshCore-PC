@@ -695,6 +695,7 @@
  "odpowiedź {ms} ms": "response {ms} ms",
  "bez odpowiedzi: {n} z {m}": "no response: {n} of {m}",
  "rozłączeń w 24 h: {n}": "disconnects in 24 h: {n}",
+ "rozłączeń w 30 min: {n}": "disconnects in 30 min: {n}",
  "wczytanie kontaktów: {n}/s": "contact loading: {n}/s",
  "Jakość łącza BLE": "BLE link quality",
  "brak pomiarów": "no measurements yet",

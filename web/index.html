@@ -1081,6 +1081,7 @@ function linkText(d) {
   const p = [t('łącze BLE: {g}', {g: linkName(l.grade)})];
   if (l.rtt_avg != null) p.push(t('odpowiedź {ms} ms', {ms: l.rtt_avg}));
   if (l.fails) p.push(t('bez odpowiedzi: {n} z {m}', {n: l.fails, m: l.n}));
+  p.push(t('rozłączeń w 30 min: {n}', {n: l.drops30}));
   p.push(t('rozłączeń w 24 h: {n}', {n: l.drops24}));
   if (l.cps) p.push(t('wczytanie kontaktów: {n}/s', {n: String(l.cps).replace('.', I18N.lang === 'pl' ? ',' : '.')}));
   return p.join(' · ');
