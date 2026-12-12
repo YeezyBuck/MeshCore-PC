@@ -185,6 +185,7 @@ canvas{width:100%;height:170px;display:block}
       <button class="b" id="csync" title="Czyta całą tabelę kontaktów z radia i usuwa z pamięci programu te, które radio już nadpisało">Synchronizuj z radiem</button>
       <span class="mute" id="ccount"></span>
     </div>
+    <div class="warn" id="cloading" hidden></div>
     <div class="mute" id="csummary"></div>
     <div class="row">
       <label title="Gdy kontaktowi w radiu brakuje pozycji, program szuka jej w bazie węzłów, a potem na litescope.riko.dev, i dopisuje do radia (ulubione zostają tylko w programie)"><input type="checkbox" id="cauto"> uzupełniaj brakujące pozycje automatycznie (Litescope)</label>
@@ -562,7 +563,7 @@ function renderDevs() {
   state.devices.forEach(d => {
     const e = el('div', {className: 'dev' + (d.id === state.sel ? ' sel' : ''), title: (d.err || d.status) + ' | ' + d.address});
     e.dataset.id = d.id; e.title = devState(d) + ' | ' + d.address;
-    e.append(el('span', {className: 'dot ' + d.status}), d.name);
+    e.append(el('span', {className: 'dot ' + (d.status === 'connected' && d.contacts && !d.contacts.complete ? 'connecting' : d.status)}), d.name);
     if (d.me && d.me !== curMe()) {
       const n = Object.entries(state.unread || {}).reduce((a, [k, v]) => a + (k.startsWith('dm:' + d.me + ':') ? v : 0), 0);
       if (n) e.append(el('span', {className: 'ub', textContent: n, title: t('Nieprzeczytane wiadomości prywatne do tego radia')}));
@@ -962,6 +963,8 @@ async function loadContacts() {
   let base = (!every && byId(src0)) || curDev();
   if (every && base.status !== 'connected') base = state.devices.find(x => x.status === 'connected') || base;
   const res = await api('nodes', {device: base.id, source: every ? 'all' : ''}), list = res.nodes;
+  const ld = res.loading, banner = $('#cloading'); banner.hidden = !ld;
+  if (ld) banner.textContent = t('Wczytano {n} z {m} kontaktów z radia {name}. Lista radia jest jeszcze niepełna, więc część kontaktów może być chwilowo oznaczona „tylko u nas”; nic nie zostało usunięte.', {n: ld.loaded, m: ld.of || '?', name: base.name}) + (ld.retry_in != null ? ' ' + t('Odczyt się urwał, ponawiam za {s} s.', {s: ld.retry_in}) : '');
   if (base.id === state.sel && !every) state.contacts = list.filter(n => n.in_radio);
   const q = $('#cfilter').value.toLowerCase(), ty = $('#ctype').value, fav = $('#cfav').checked, chat = $('#cchat').checked, src = $('#csrc').value;
   const peers = chat ? (await api('dm_peers', {device: every ? '' : base.id}).catch(() => [])).map(p => p.peer) : [];  // rozmowy = kontakty z historią wiadomości prywatnych
@@ -1054,14 +1057,16 @@ function profileText(d) {  // ostatnio odczytana konfiguracja radia (z podłącz
 function devState(d) {
   const gone = d.got ? Math.floor((Date.now() - d.got) / 1000) : 0;
   if (d.status === 'connecting') {
-    const step = {ble: t('łączę przez Bluetooth'), contacts: t('czytam kontakty'), channels: t('czytam kanały'), finish: t('kończę')}[d.stage] || stateName(d.status);
+    const step = {ble: t('łączę przez Bluetooth'), channels: t('czytam kanały'), finish: t('kończę')}[d.stage] || stateName(d.status);
     return step + '… ' + ((d.elapsed || 0) + gone) + ' s';
   }
   if (d.status === 'error') {
     const left = d.retry_in != null ? Math.max(0, d.retry_in - gone) : null;
     return stateName(d.status) + (d.err ? ' — ' + d.err : '') + (left ? ' · ' + t('ponawiam za {s} s', {s: left}) : '');
   }
-  return stateName(d.status) + (d.err ? ' — ' + d.err : '');
+  const k = d.contacts;
+  const load = d.status === 'connected' && k && !k.complete ? ' · ' + t('kontakty: wczytano {n} z {m}', {n: k.loaded, m: k.of || '?'}) + (k.retry_in != null ? ' (' + t('odczyt się urwał, ponawiam za {s} s', {s: Math.max(0, k.retry_in - gone)}) + ')' : '…') : '';
+  return stateName(d.status) + (d.err ? ' — ' + d.err : '') + load;
 }
 setInterval(() => {
   document.querySelectorAll('[data-devstate]').forEach(n => { const d = state.devices.find(x => x.id === n.dataset.devstate); if (d) n.textContent = devState(d); });
@@ -1385,7 +1390,7 @@ async function loadLog() {
 function connectWS() {
   const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
   ws.onmessage = ev => { const m = JSON.parse(ev.data);
-    if (m.type === 'device') { m.device.got = Date.now(); const i = state.devices.findIndex(d => d.id === m.device.id), old = i >= 0 ? state.devices[i] : null;
+    if (m.type === 'device') { m.device.got = Date.now(); if (state.tab === 'con' && m.device.id === state.sel && m.device.contacts && m.device.contacts.complete) setTimeout(() => loadContacts().catch(() => {}), 500); const i = state.devices.findIndex(d => d.id === m.device.id), old = i >= 0 ? state.devices[i] : null;
       if (i >= 0) state.devices[i] = m.device; else state.devices.push(m.device); renderDevs();
       // radio dopiero co się podłączyło albo odczytano jego konfigurację: pokaż świeże dane (kanały, kontakty, ustawienia)
       if (m.device.id === state.sel) {

@@ -18,11 +18,11 @@ Next: [connecting to a radio](#connecting-to-a-radio), [messages](#messages), [c
 
 ## Connecting to a radio
 
-While connecting you see the stage and the elapsed time: **connecting over Bluetooth**, **reading contacts**, **reading channels**.
+While connecting you see the stage and the elapsed time: **connecting over Bluetooth**, **reading channels**. The radio is usable right after that (messages, channels, sending) and the contacts load in the background: next to the radio you see **contacts: loaded 174 of 350** and the dot is yellow until the read is finished.
 
 - The program waits up to 40 s for the connection itself. If the radio does not answer, you get an error with a hint and a countdown to the next try.
 - The **Reconnect** button (Devices) stops the current attempt and starts from scratch.
-- If the link drops while contacts are being read: move the radio closer to the computer, power it from a charger and switch Bluetooth off on your phone.
+- If the contact read is interrupted, the program says so plainly (“the read was interrupted, retrying in … s”) and retries by itself, and in the meantime **deletes nothing from its memory** based on the incomplete list. In Contacts some entries may be temporarily marked “only here” although they are in the radio. It helps to move the radio closer to the computer, power it from a charger and switch Bluetooth off on your phone.
 - A radio held by your phone or another program is not visible to the computer.
 
 More: [when something does not work](#when-something-does-not-work).
@@ -146,6 +146,10 @@ Optional access to the program from a phone or another computer through a Cloudf
 **A new feature is not visible after an update:** refresh the page with Ctrl+F5.
 
 ## What's new
+
+**1.0.31**
+
+- Contacts load **in the background**: the radio is usable after a few seconds, progress is shown next to the radio (“loaded 174 of 350”), and an interrupted read is reported and retried automatically.
 
 **1.0.30**
 

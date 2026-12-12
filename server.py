@@ -730,6 +730,7 @@ async def send_dm_attempts(d, c, text, mid, ts):
 
 # ---------------------------------------------------------------- urzadzenie
 BLE_CONNECT_S = 40  # limit na samo polaczenie Bluetooth
+CONTACTS_RETRY_S = 30  # przerwa przed ponowieniem niepelnego odczytu kontaktow
 RETRY_S = 20        # przerwa po nieudanej probie
 
 
@@ -763,6 +764,9 @@ class Device:
         self.since = 0.0                 # kiedy zaczela sie biezaca proba polaczenia
         self.retry_at = 0.0              # kiedy nastepna proba po bledzie
         self.wake = None                 # przerwanie oczekiwania na ponowienie
+        self.cont = {"loaded": 0, "of": 0, "complete": True, "retry_at": 0.0}  # odczyt kontaktow w tle: postep i ponawianie
+        self.cont_task = None
+        self.chans_ok = False
 
     def me(self):
         si = getattr(self.mc, "self_info", None) or {}
@@ -798,6 +802,8 @@ class Device:
             "node_name": si.get("name"), "pubkey": (si.get("public_key") or "")[:16],
             "pubkey_full": si.get("public_key") or "",
             "me": self.me(),
+            "contacts": {"loaded": self.cont["loaded"], "of": self.cont["of"], "complete": self.cont["complete"],
+                         "retry_in": max(0, int(self.cont["retry_at"] - now())) if self.cont["retry_at"] else None},
             "stage": self.stage, "elapsed": int(now() - self.since) if self.since and self.status == "connecting" else None,
             "retry_in": max(0, int(self.retry_at - now())) if self.retry_at and self.status == "error" else None,
             "radio": [si.get("radio_freq"), si.get("radio_bw"), si.get("radio_sf"), si.get("radio_cr")],
@@ -843,13 +849,8 @@ class Device:
             self.max_channels = int(di.get("max_channels") or self.max_channels)
         except Exception:
             pass
-        contacts_ok = False
-        await self.set_stage("contacts")
-        try:
-            contacts_ok = bool((await sync_contacts(self)).get("complete"))  # pelny odczyt tabeli radia (nie tylko doklejanie do pamieci biblioteki)
-        except Exception:
-            await mc.ensure_contacts()
         chans_ok = False
+        self.cont = {"loaded": 0, "of": self.max_contacts, "complete": False, "retry_at": 0.0}
         await self.set_stage("channels")
         try:
             mc.set_decrypt_channel_logs(True)  # biblioteka potrzebuje kluczy kanalow, zeby odszyfrowac dziennik
@@ -873,13 +874,53 @@ class Device:
             await mc.commands.set_time(int(time.time()))
         except Exception:
             pass
-        self.sync_ok = contacts_ok and chans_ok
+        self.chans_ok = chans_ok
+        self.sync_ok = False
+        self.status = "connected"  # radio jest uzywalne bez czekania na kontakty (kilkaset kontaktow przez Bluetooth potrafi trwac minuty)
+        self.stage = ""
+        await self.push_status()
+        if self.cont_task:
+            self.cont_task.cancel()
+        self.cont_task = asyncio.create_task(self.contacts_loop())
+
+    async def contacts_loop(self):
+        """Pelny odczyt tabeli kontaktow w tle, z postepem. Gdy sie urwie, ponawia co CONTACTS_RETRY_S i niczego nie usuwa z pamieci
+        programu na podstawie niepelnej listy (sync_contacts tnie tylko po kompletnym odczycie)."""
+        async def progress():
+            while True:
+                await asyncio.sleep(1.5)
+                try:
+                    reader = getattr(self.mc, "_reader", None)
+                    self.cont.update(loaded=len(self.mc.contacts), of=int(getattr(reader, "contact_nb", 0) or self.cont.get("of") or self.max_contacts))
+                    await self.push_status()
+                except Exception:
+                    pass
+        while self.connected():
+            self.cont.update(complete=False, retry_at=0.0)
+            prog = asyncio.create_task(progress())
+            ok = False
+            try:
+                ok = bool((await sync_contacts(self)).get("complete"))
+            except asyncio.CancelledError:
+                prog.cancel()
+                raise
+            except Exception:
+                ok = False
+            finally:
+                prog.cancel()
+            if ok:
+                break
+            self.cont.update(loaded=len(self.mc.contacts) if self.mc else 0, retry_at=now() + CONTACTS_RETRY_S)
+            await self.push_status()
+            await asyncio.sleep(CONTACTS_RETRY_S)
+        if not self.connected():
+            return
+        self.cont.update(loaded=len(self.mc.contacts), of=len(self.mc.contacts), complete=True, retry_at=0.0)
+        self.sync_ok = self.chans_ok
         try:
             await self.snapshot()
         except Exception:
             pass
-        self.status = "connected"
-        self.stage = ""
         await self.push_status()
         asyncio.create_task(read_profile(self))  # pelna konfiguracja radia w tle (kilka sekund)
 
@@ -966,6 +1007,10 @@ class Device:
             await broadcast({"type": "radio_event", "event": radio_event(self.id, kind, data)})
 
     async def disconnect(self):
+        if self.cont_task and self.cont_task is not asyncio.current_task():
+            self.cont_task.cancel()
+            self.cont_task = None
+        self.cont = {"loaded": 0, "of": 0, "complete": True, "retry_at": 0.0}
         try:
             if self.mc:
                 await self.mc.disconnect()
@@ -1181,6 +1226,8 @@ class Device:
         if c is None:
             c = next((x for k, x in self.mc.contacts.items() if k.startswith(key.lower())), None)
         if c is None:
+            if not self.cont.get("complete", True):  # kontakty dopiero sie wczytuja: brak moze byc chwilowy
+                raise ValueError(tr("nie ma takiego kontaktu (kontakty z radia jeszcze się wczytują: {n} z {m})", n=self.cont.get("loaded", 0), m=self.cont.get("of") or "?"))
             raise ValueError(tr("nie ma takiego kontaktu"))
         return c
 
@@ -1864,7 +1911,8 @@ async def op_nodes(body):
                     "lat": lat or 0, "lon": lon or 0, "path": c.get("out_path_len") if c else None, "dist": dist, "az": az,
                     "in_radio": c is not None, "heard": heard, "pos_src": pos_src,
                     "dev": owner.get(k), "radios": [x.id for x in live if k in x.mc.contacts]})
-    return {"nodes": out, "in_radio": len(radio), "max": d.max_contacts, "last_sync": d.last_sync, "adverts": ADV_STATS}
+    return {"nodes": out, "in_radio": len(radio), "max": d.max_contacts, "last_sync": d.last_sync, "adverts": ADV_STATS,
+            "loading": None if d.cont.get("complete") else {"loaded": d.cont.get("loaded", 0), "of": d.cont.get("of", 0), "retry_in": max(0, int(d.cont["retry_at"] - now())) if d.cont.get("retry_at") else None}}
 
 
 POS_CYCLE_S = 600
@@ -3239,7 +3287,7 @@ async def sampler():
         for d in list(devices.values()):
             try:
                 await d.sample()
-                if d.connected() and now() - d.last_sync > 1800:  # co 30 min pelna zgodnosc z tabela radia
+                if d.connected() and d.cont.get("complete") and now() - d.last_sync > 1800:  # co 30 min pelna zgodnosc z tabela radia
                     await sync_contacts(d)
             except Exception:
                 traceback.print_exc()

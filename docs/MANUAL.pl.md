@@ -18,11 +18,11 @@ Co dalej: [łączenie z radiem](#łączenie-z-radiem), [wiadomości](#wiadomośc
 
 ## Łączenie z radiem
 
-Przy łączeniu widać etap i upływający czas: **łączę przez Bluetooth**, **czytam kontakty**, **czytam kanały**.
+Przy łączeniu widać etap i upływający czas: **łączę przez Bluetooth**, **czytam kanały**. Radio jest używalne zaraz potem (wiadomości, kanały, wysyłanie), a kontakty wczytują się w tle: przy radiu widać **kontakty: wczytano 174 z 350**, a kropka jest żółta, dopóki odczyt się nie skończy.
 
 - Na samo połączenie program czeka do 40 s. Jeśli radio nie odpowiada, pojawia się błąd z podpowiedzią i odliczanie do ponowienia.
 - Przycisk **Połącz ponownie** (Urządzenia) przerywa bieżącą próbę i zaczyna od zera.
-- Jeśli połączenie pęka podczas czytania kontaktów: przysuń radio do komputera, zasil je z ładowarki i wyłącz Bluetooth w telefonie.
+- Jeśli odczyt kontaktów się urwie, program pokazuje to wprost („odczyt się urwał, ponawiam za … s”) i sam ponawia, a w tym czasie **niczego nie usuwa z pamięci** na podstawie niepełnej listy. W Kontaktach część pozycji może być chwilowo oznaczona „tylko u nas”, choć w radiu jest. Pomaga przysunąć radio do komputera, zasilić je z ładowarki i wyłączyć Bluetooth w telefonie.
 - Radio, które trzyma telefon albo inny program, nie jest widoczne dla komputera.
 
 Więcej: [kiedy coś nie działa](#kiedy-coś-nie-działa).
@@ -146,6 +146,10 @@ Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloud
 **Nie widać nowej funkcji po aktualizacji:** odśwież stronę klawiszami Ctrl+F5.
 
 ## Co nowego
+
+**1.0.31**
+
+- Kontakty wczytują się **w tle**: radio jest używalne po kilku sekundach, postęp widać przy radiu („wczytano 174 z 350”), a przerwany odczyt jest sygnalizowany i sam ponawiany.
 
 **1.0.30**
 
