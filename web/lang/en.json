@@ -694,7 +694,7 @@
  "łącze BLE: {g}": "BLE link: {g}",
  "odpowiedź {ms} ms": "response {ms} ms",
  "bez odpowiedzi: {n} z {m}": "no response: {n} of {m}",
- "rozłączeń w 24 h: {n}": "disconnects in 24 h: {n}",
+ "rozłączeń od uruchomienia (maks. 24 h): {n}": "disconnects since start (max 24 h): {n}",
  "rozłączeń w 30 min: {n}": "disconnects in 30 min: {n}",
  "wczytanie kontaktów: {n}/s": "contact loading: {n}/s",
  "Jakość łącza BLE": "BLE link quality",
@@ -703,5 +703,9 @@
  "przy łączeniu": "while connecting",
  "przy czytaniu kanałów": "while reading channels",
  "Radio kończy wysyłanie na około {n}. kontakcie.": "The radio stops sending at about contact {n}.",
- "Odczyt kontaktów nieudany (próba {a}): dotarło {n} z {m} (ok. {kb} kB, {s} s); {how}. Ostatnie: {last}. Znaczniki czasu: zerowych {z0}, sprzed synchronizacji zegara {zs}. Brakuje względem poprzedniej migawki: {miss}{names}": "Contact read failed (attempt {a}): {n} of {m} arrived (about {kb} kB, {s} s); {how}. Last: {last}. Timestamps: zero {z0}, from before the clock was synchronised {zs}. Missing compared with the previous snapshot: {miss}{names}"
+ "Odczyt kontaktów nieudany (próba {a}): dotarło {n} z {m} (ok. {kb} kB, {s} s); {how}. Ostatnie: {last}. Znaczniki czasu: zerowych {z0}, sprzed synchronizacji zegara {zs}. Brakuje względem poprzedniej migawki: {miss}{names}": "Contact read failed (attempt {a}): {n} of {m} arrived (about {kb} kB, {s} s); {how}. Last: {last}. Timestamps: zero {z0}, from before the clock was synchronised {zs}. Missing compared with the previous snapshot: {miss}{names}",
+ "Dla słabych adapterów Bluetooth, które gubią kontakty przy odczycie. Radia czytają się po jednym, a brakujące kontakty są dobierane pojedynczo. Odczyt trwa dłużej.": "For weak Bluetooth adapters that lose contacts while reading. Radios are read one at a time and missing contacts are fetched individually. Reading takes longer.",
+ "Wolny odczyt": "Slow read",
+ "Wolny odczyt włączony: {name}": "Slow read on: {name}",
+ "Wolny odczyt wyłączony: {name}": "Slow read off: {name}"
 }
