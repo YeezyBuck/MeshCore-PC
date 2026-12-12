@@ -27,7 +27,7 @@ Przy łączeniu widać etap i upływający czas: **łączę przez Bluetooth**, *
 **Wolny odczyt (słaby adapter Bluetooth):** jeśli radio z kilkuset kontaktami nigdy nie dochodzi do kompletu (np. „233 z 330” za każdym razem), a inne komputery czytają je bez kłopotu, adapter w komputerze nie nadąża odbierać długiego strumienia. W **Urządzenia** zaznacz przy tym radiu **Wolny odczyt**. Program czyta wtedy radia **po jednym**, a kontakty, których strumień nie przyniósł, dobiera **pojedynczo** z krótkimi przerwami. Odczyt trwa dłużej, ale dochodzi do końca. Zwykle lepszym rozwiązaniem jest tani kluczyk USB Bluetooth 5.x.
 - Radio, które trzyma telefon albo inny program, nie jest widoczne dla komputera.
 
-**Jakość łącza Bluetooth:** przy każdym radiu widać ocenę **dobre / średnie / słabe** (trzy kreski obok nazwy u góry i kolumna **Jakość łącza BLE** w Urządzeniach). Program nie może odczytać siły sygnału połączonego radia (Windows jej nie udostępnia), więc ocenia pośrednio: **czas odpowiedzi** radia na co minutę wysyłane najtańsze polecenie (poniżej 0,5 s dobrze, powyżej 1,5 s słabo), **nieudane pomiary** z ostatnich dziesięciu, **zerwania łącza z ostatnich 30 minut** (jedno daje najwyżej „średnie”, trzy „słabe”; starsze nie obniżają oceny, licznik zaczyna od zera po każdym uruchomieniu programu, liczbę od startu widać po najechaniu myszą) i **szybkość wczytania kontaktów** (poniżej 1,5 kontaktu na sekundę to najwyżej „średnie”). Zerwania są też w dzienniku zdarzeń radia. Liczby zobaczysz po najechaniu myszą.
+**Jakość łącza Bluetooth:** przy każdym radiu widać ocenę **dobre / średnie / słabe** (trzy kreski obok nazwy u góry i kolumna **Jakość łącza BLE** w Urządzeniach). Program nie może odczytać siły sygnału połączonego radia (Windows jej nie udostępnia), więc ocenia pośrednio: **czas odpowiedzi** radia na co minutę wysyłane najtańsze polecenie (poniżej 0,5 s dobrze, powyżej 1,5 s słabo), **nieudane pomiary** z ostatnich dziesięciu, **zerwania łącza z ostatnich 30 minut** (jedno daje najwyżej „średnie”, trzy „słabe”; starsze nie obniżają oceny, licznik zaczyna od zera po każdym uruchomieniu programu, liczbę od startu widać po najechaniu myszą; rozłączenia spowodowane uśpieniem komputera nie są liczone) i **szybkość wczytania kontaktów** (poniżej 1,5 kontaktu na sekundę to najwyżej „średnie”). Zerwania są też w dzienniku zdarzeń radia. Liczby zobaczysz po najechaniu myszą.
 
 Więcej: [kiedy coś nie działa](#kiedy-coś-nie-działa).
 
@@ -154,6 +154,10 @@ Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloud
 **Nie widać nowej funkcji po aktualizacji:** odśwież stronę klawiszami Ctrl+F5.
 
 ## Co nowego
+
+**1.0.43**
+
+- Rozłączenia spowodowane uśpieniem komputera nie obniżają już oceny łącza Bluetooth.
 
 **1.0.42**
 

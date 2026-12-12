@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.0.43",
+  "pl": [
+   "Rozłączenia spowodowane uśpieniem komputera nie obniżają już oceny łącza Bluetooth."
+  ],
+  "en": [
+   "Disconnects caused by the computer going to sleep no longer lower the Bluetooth link grade."
+  ]
+ },
+ {
   "version": "1.0.42",
   "pl": [
    "**Repeatery** czytelniej: kafelki stanu z oceną (bateria, szum, błędy CRC, SNR, RSSI, czas pracy), status pogrupowany w ludzkich jednostkach, sąsiedzi z paskiem SNR i odległością.",
