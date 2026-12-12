@@ -729,6 +729,22 @@ async def send_dm_attempts(d, c, text, mid, ts):
 
 
 # ---------------------------------------------------------------- urzadzenie
+LINK_PING_S = 8      # limit na odpowiedz radia przy pomiarze lacza
+LINK_KEEP = 10       # ile ostatnich pomiarow bierzemy do oceny
+
+
+def link_grade(avg_ms, fails, drops24, cps):
+    """Ocena lacza BLE: 'good' / 'medium' / 'bad' (albo None, gdy brak pomiarow). Wchodza: srednie opoznienie, nieudane pomiary
+    z ostatnich LINK_KEEP, rozlaczenia w 24 h i szybkosc ostatniego wczytania kontaktow (kontaktow na sekunde)."""
+    if avg_ms is None and not fails:
+        return None
+    g = 0
+    if avg_ms is not None:
+        g = 2 if avg_ms >= 1500 else 1 if avg_ms >= 500 else 0
+    g = max(g, 2 if fails >= 3 else 1 if fails >= 1 else 0, 2 if drops24 >= 3 else 1 if drops24 >= 1 else 0, 1 if (cps is not None and cps < 1.5) else 0)
+    return ("good", "medium", "bad")[g]
+
+
 BLE_CONNECT_S = 40  # limit na samo polaczenie Bluetooth
 CONTACTS_RETRY_S = 30  # przerwa przed ponowieniem niepelnego odczytu kontaktow
 RETRY_S = 20        # przerwa po nieudanej probie
@@ -767,6 +783,11 @@ class Device:
         self.cont = {"loaded": 0, "of": 0, "complete": True, "retry_at": 0.0}  # odczyt kontaktow w tle: postep i ponawianie
         self.cont_task = None
         self.chans_ok = False
+        self.rtts = []                   # ostatnie pomiary opoznienia (ms; None = brak odpowiedzi)
+        self.cps = None                  # kontaktow na sekunde przy ostatnim pelnym wczytaniu
+        self.expect_disc = False         # rozlaczenie na nasze polecenie nie jest "zerwaniem lacza"
+        self.drop_marked = False
+        self.drops = [r[0] for r in db.execute("select ts from radio_events where device=? and kind='ble_drop' and ts>?", (self.id, now() - 86400))]
 
     def me(self):
         si = getattr(self.mc, "self_info", None) or {}
@@ -803,7 +824,8 @@ class Device:
             "pubkey_full": si.get("public_key") or "",
             "me": self.me(),
             "contacts": {"loaded": self.cont["loaded"], "of": self.cont["of"], "complete": self.cont["complete"],
-                         "retry_in": max(0, int(self.cont["retry_at"] - now())) if self.cont["retry_at"] else None},
+                         "retry_in": max(0, int(self.cont["retry_at"] - now())) if self.cont["retry_at"] else None, "err": self.cont.get("err")},
+            "link": self.link_info(),
             "stage": self.stage, "elapsed": int(now() - self.since) if self.since and self.status == "connecting" else None,
             "retry_in": max(0, int(self.retry_at - now())) if self.retry_at and self.status == "error" else None,
             "radio": [si.get("radio_freq"), si.get("radio_bw"), si.get("radio_sf"), si.get("radio_cr")],
@@ -818,9 +840,48 @@ class Device:
         self.stage = stage
         await self.push_status()
 
+    def record_drop(self):
+        """Lacze Bluetooth pekło samo (nie na nasze polecenie): zapamietujemy, zeby pokazac, jak stabilne jest to radio."""
+        if self.drop_marked or self.expect_disc:
+            return
+        self.drop_marked = True
+        self.drops.append(now())
+        try:
+            radio_event(self.id, "ble_drop", {"stage": self.stage or "", "uptime_s": int(now() - self.since) if self.since else None})
+        except Exception:
+            pass
+
+    def link_info(self):
+        ok = [r for r in self.rtts if r is not None]
+        avg = sum(ok) / len(ok) if ok else None
+        fails = sum(1 for r in self.rtts if r is None)
+        drops24 = sum(1 for t in self.drops if now() - t < 86400)
+        return {"grade": link_grade(avg, fails, drops24, self.cps), "rtt_ms": int(self.rtts[-1]) if self.rtts and self.rtts[-1] is not None else None,
+                "rtt_avg": int(avg) if avg is not None else None, "fails": fails, "n": len(self.rtts), "drops24": drops24,
+                "cps": round(self.cps, 1) if self.cps else None}
+
+    async def link_ping(self):
+        """Pomiar lacza: czas odpowiedzi na najtansze polecenie (bateria). Mierzymy po zdobyciu blokady, wiec czekanie na inne
+        operacje nie psuje wyniku."""
+        if not self.connected() or self.status != "connected" or not self.cont.get("complete", True):
+            return
+        rtt = None
+        try:
+            async with self.lock:
+                t0 = time.perf_counter()
+                r = await asyncio.wait_for(self.mc.commands.get_bat(), LINK_PING_S)
+                if r is not None and r.type != EventType.ERROR:
+                    rtt = (time.perf_counter() - t0) * 1000
+        except Exception:
+            rtt = None
+        self.rtts = (self.rtts + [rtt])[-LINK_KEEP:]
+        await self.push_status()
+
     async def connect(self):
         self.status = "connecting"
         self.err = ""
+        self.expect_disc = False
+        self.drop_marked = False
         self.since, self.retry_at = now(), 0.0
         await self.set_stage("ble")
         if not str(self.addr or "").strip():  # pusty adres lacz z pierwszym lepszym radiem w okolicy: nigdy
@@ -886,6 +947,8 @@ class Device:
     async def contacts_loop(self):
         """Pelny odczyt tabeli kontaktow w tle, z postepem. Gdy sie urwie, ponawia co CONTACTS_RETRY_S i niczego nie usuwa z pamieci
         programu na podstawie niepelnej listy (sync_contacts tnie tylko po kompletnym odczycie)."""
+        t_start = time.perf_counter()
+
         async def progress():
             while True:
                 await asyncio.sleep(1.5)
@@ -900,15 +963,24 @@ class Device:
             prog = asyncio.create_task(progress())
             ok = False
             try:
-                ok = bool((await sync_contacts(self)).get("complete"))
+                res = await sync_contacts(self)
+                ok = bool(res.get("complete"))
+                if not ok:
+                    self.cont["err"] = f"niepelny odczyt: {res.get('in_radio')} kontaktow, radio zapowiadalo {getattr(getattr(self.mc, '_reader', None), 'contact_nb', '?')}"
+                    print(f"[{self.name}] {self.cont['err']}", flush=True)
             except asyncio.CancelledError:
                 prog.cancel()
                 raise
-            except Exception:
+            except Exception as e:
                 ok = False
+                self.cont["err"] = f"{type(e).__name__}: {e}"[:160]
+                print(f"[{self.name}] odczyt kontaktow nieudany: {self.cont['err']}", flush=True)
+                if not isinstance(e, ValueError):
+                    traceback.print_exc()
             finally:
                 prog.cancel()
             if ok:
+                self.cont.pop("err", None)
                 break
             self.cont.update(loaded=len(self.mc.contacts) if self.mc else 0, retry_at=now() + CONTACTS_RETRY_S)
             await self.push_status()
@@ -916,6 +988,7 @@ class Device:
         if not self.connected():
             return
         self.cont.update(loaded=len(self.mc.contacts), of=len(self.mc.contacts), complete=True, retry_at=0.0)
+        self.cps = len(self.mc.contacts) / max(time.perf_counter() - t_start, 0.5)
         self.sync_ok = self.chans_ok
         try:
             await self.snapshot()
@@ -925,6 +998,8 @@ class Device:
         asyncio.create_task(read_profile(self))  # pelna konfiguracja radia w tle (kilka sekund)
 
     async def on_disc(self, ev):
+        if self.status == "connected":
+            self.record_drop()
         self.status = "disconnected"
         await self.push_status()
 
@@ -1007,6 +1082,9 @@ class Device:
             await broadcast({"type": "radio_event", "event": radio_event(self.id, kind, data)})
 
     async def disconnect(self):
+        if self.status == "connected" and not self.connected():
+            self.record_drop()  # nadzorca zauwazyl zerwanie przed nami
+        self.expect_disc = True
         if self.cont_task and self.cont_task is not asyncio.current_task():
             self.cont_task.cancel()
             self.cont_task = None
@@ -3287,6 +3365,7 @@ async def sampler():
         for d in list(devices.values()):
             try:
                 await d.sample()
+                await d.link_ping()
                 if d.connected() and d.cont.get("complete") and now() - d.last_sync > 1800:  # co 30 min pelna zgodnosc z tabela radia
                     await sync_contacts(d)
             except Exception:

@@ -39,6 +39,8 @@ Next: [[connect|connecting to a radio]], [[messages|messages]], [[contacts|conta
 - Jeśli odczyt kontaktów się urwie, program pokazuje to wprost („odczyt się urwał, ponawiam za … s”) i sam ponawia, a w tym czasie **niczego nie usuwa z pamięci** na podstawie niepełnej listy. W Kontaktach część pozycji może być chwilowo oznaczona „tylko u nas”, choć w radiu jest. Pomaga przysunąć radio do komputera, zasilić je z ładowarki i wyłączyć Bluetooth w telefonie.
 - Radio, które trzyma telefon albo inny program, nie jest widoczne dla komputera.
 
+**Jakość łącza Bluetooth:** przy każdym radiu widać ocenę **dobre / średnie / słabe** (trzy kreski obok nazwy u góry i kolumna **Jakość łącza BLE** w Urządzeniach). Program nie może odczytać siły sygnału połączonego radia (Windows jej nie udostępnia), więc ocenia pośrednio: **czas odpowiedzi** radia na co minutę wysyłane najtańsze polecenie (poniżej 0,5 s dobrze, powyżej 1,5 s słabo), **nieudane pomiary** z ostatnich dziesięciu, **zerwania łącza w ciągu 24 godzin** (jedno daje najwyżej „średnie”, trzy „słabe”) i **szybkość wczytania kontaktów** (poniżej 1,5 kontaktu na sekundę to najwyżej „średnie”). Zerwania są też w dzienniku zdarzeń radia. Liczby zobaczysz po najechaniu myszą.
+
 Więcej: [[trouble|kiedy coś nie działa]].""",
   """While connecting you see the stage and the elapsed time: **connecting over Bluetooth**, **reading channels**. The radio is usable right after that (messages, channels, sending) and the contacts load in the background: next to the radio you see **contacts: loaded 174 of 350** and the dot is yellow until the read is finished.
 
@@ -46,6 +48,8 @@ Więcej: [[trouble|kiedy coś nie działa]].""",
 - The **Reconnect** button (Devices) stops the current attempt and starts from scratch.
 - If the contact read is interrupted, the program says so plainly (“the read was interrupted, retrying in … s”) and retries by itself, and in the meantime **deletes nothing from its memory** based on the incomplete list. In Contacts some entries may be temporarily marked “only here” although they are in the radio. It helps to move the radio closer to the computer, power it from a charger and switch Bluetooth off on your phone.
 - A radio held by your phone or another program is not visible to the computer.
+
+**Bluetooth link quality:** every radio shows a rating **good / fair / poor** (three bars next to its name at the top and a **BLE link quality** column in Devices). The program cannot read the signal strength of a connected radio (Windows does not provide it), so it rates the link indirectly: the **response time** of the radio to the cheapest command sent every minute (under 0.5 s is good, over 1.5 s is poor), **failed measurements** among the last ten, **link drops within 24 hours** (one gives at most “fair”, three give “poor”) and the **contact loading speed** (below 1.5 contacts per second gives at most “fair”). Drops are also in the radio's event log. Hover to see the numbers.
 
 More: [[trouble|when something does not work]]."""),
 
@@ -254,6 +258,8 @@ The version number (1.0.N) grows with every change. After an update the program 
 ]
 
 NEWS = [
+ ("1.0.32", ["**Jakość łącza Bluetooth** dla każdego radia: ocena dobre / średnie / słabe z czasu odpowiedzi, zerwań w 24 h i szybkości wczytania kontaktów.", "Przyczyna nieudanego odczytu kontaktów jest wypisywana w konsoli."],
+            ["**Bluetooth link quality** for every radio: a good / fair / poor rating from the response time, drops in 24 h and the contact loading speed.", "The reason for a failed contact read is printed in the console."]),
  ("1.0.31", ["Kontakty wczytują się **w tle**: radio jest używalne po kilku sekundach, postęp widać przy radiu („wczytano 174 z 350”), a przerwany odczyt jest sygnalizowany i sam ponawiany."],
             ["Contacts load **in the background**: the radio is usable after a few seconds, progress is shown next to the radio (“loaded 174 of 350”), and an interrupted read is reported and retried automatically."]),
  ("1.0.30", ["Wiadomości **do Ciebie** na kanałach mają własne wyróżnienie (w każdym zapisie nazwy), odpowiedzi botów bez nazwy są oznaczane jako „prawdopodobnie do Ciebie”, a przy kanale jest licznik **@**."],
