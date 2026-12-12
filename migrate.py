@@ -63,6 +63,7 @@ create table if not exists coverage(
   device text, key text, day text, n integer, snr_max real, snr_sum real, rssi_max real, last real, direct integer,
   primary key(device, key, day));
 create index if not exists ix_coverage_day on coverage(day);
+create table if not exists read_state(key text primary key, ts real);
 create table if not exists shared_channels(
   me text, secret text, name text, removed integer default 0, ts real, primary key(me, secret));
 """
@@ -71,7 +72,7 @@ LATE_COLUMNS = [("messages", "status", "text"), ("messages", "info", "text"), ("
                 ("messages", "me", "text"),  # me = poczatek klucza naszego radia (rozmowy prywatne)
                 ("messages", "chan_key", "text")]  # skrot klucza kanalu (numer miejsca w kazdym radiu bywa inny)
 EXPECTED = {"messages": None, "samples": None, "rxlog": None, "nodes": None, "tests": None, "channels": None,
-            "radio_events": None, "radio_state": None, "shared_channels": None, "coverage": None}
+            "radio_events": None, "radio_state": None, "shared_channels": None, "coverage": None, "read_state": None}
 
 
 class NewerData(Exception):

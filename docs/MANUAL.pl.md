@@ -39,6 +39,8 @@ Więcej: [kiedy coś nie działa](#kiedy-coś-nie-działa).
 - **Ponów (flood)** wysyła ponownie z wymuszeniem floodu.
 - **Pokaż trasę na mapie** i link do analizatora pojawiają się, gdy któreś z radiów usłyszało pakiet.
 
+**Nieprzeczytane:** licznik przy kanale albo rozmowie znika dopiero po jej otwarciu (program pamięta to po swojej stronie, więc odświeżenie strony go nie kasuje). Nowe wiadomości w otwartej rozmowie mają kolorową kreskę z lewej i linię **nowe wiadomości**. Kliknięcie w sam licznik albo **Oznacz wszystko jako przeczytane** oznacza rozmowy bez otwierania.
+
 ## Kontakty
 
 Lista pokazuje wszystkie węzły, które program zna, i oznacza, które są w pamięci radia, a które tylko w bazie programu (radio ma limit 350 kontaktów i nadpisuje najstarsze).
@@ -142,6 +144,10 @@ Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloud
 **Nie widać nowej funkcji po aktualizacji:** odśwież stronę klawiszami Ctrl+F5.
 
 ## Co nowego
+
+**1.0.29**
+
+- **Nieprzeczytane** zapamiętuje program: licznik znika dopiero po otwarciu rozmowy, nowe wiadomości są wyróżnione, a licznik i przycisk **Oznacz wszystko jako przeczytane** pozwalają je oznaczyć bez otwierania.
 
 **1.0.27**
 

@@ -59,7 +59,9 @@ More: [[trouble|when something does not work]]."""),
 - Program wysyła do 5 prób. Pierwsze dwie idą zapisaną trasą, od trzeciej kasuje trasę i wysyła flood.
 - Zielone **ACK** oznacza, że odbiorca potwierdził odbiór. **Brak ACK** nie zawsze znaczy, że nie dotarło, bo samo potwierdzenie mogło zginąć.
 - **Ponów (flood)** wysyła ponownie z wymuszeniem floodu.
-- **Pokaż trasę na mapie** i link do analizatora pojawiają się, gdy któreś z radiów usłyszało pakiet.""",
+- **Pokaż trasę na mapie** i link do analizatora pojawiają się, gdy któreś z radiów usłyszało pakiet.
+
+**Nieprzeczytane:** licznik przy kanale albo rozmowie znika dopiero po jej otwarciu (program pamięta to po swojej stronie, więc odświeżenie strony go nie kasuje). Nowe wiadomości w otwartej rozmowie mają kolorową kreskę z lewej i linię **nowe wiadomości**. Kliknięcie w sam licznik albo **Oznacz wszystko jako przeczytane** oznacza rozmowy bez otwierania.""",
   """**Channels** are shared by all your radios: the same history, whatever slot the channel sits in on a given radio. You send from the radio selected in the top bar.
 
 **Direct messages** belong to the radio's key: radios with the same key (e.g. V3, Lily and your phone) share their conversations, a radio with a different key has its own. See [[identity|key and identity]].
@@ -68,7 +70,9 @@ More: [[trouble|when something does not work]]."""),
 - The program makes up to 5 tries. The first two use the stored route; from the third it clears the route and sends a flood.
 - A green **ACK** means the recipient confirmed reception. **No ACK** does not always mean it did not arrive, the acknowledgement itself may have been lost.
 - **Retry (flood)** sends it again, forcing a flood.
-- **Show route on map** and the analyzer link appear when one of the radios heard the packet."""),
+- **Show route on map** and the analyzer link appear when one of the radios heard the packet.
+
+**Unread:** the counter next to a channel or conversation disappears only when you open it (the program remembers this itself, so refreshing the page does not clear it). New messages in an open conversation have a coloured bar on the left and a **new messages** line. Clicking the counter itself or **Mark all as read** marks conversations without opening them."""),
 
  ("contacts",
   "Kontakty", "Contacts",
@@ -246,6 +250,8 @@ The version number (1.0.N) grows with every change. After an update the program 
 ]
 
 NEWS = [
+ ("1.0.29", ["**Nieprzeczytane** zapamiętuje program: licznik znika dopiero po otwarciu rozmowy, nowe wiadomości są wyróżnione, a licznik i przycisk **Oznacz wszystko jako przeczytane** pozwalają je oznaczyć bez otwierania."],
+            ["**Unread** is remembered by the program: the counter goes away only when you open the conversation, new messages are highlighted, and the counter and the **Mark all as read** button let you clear them without opening."]),
  ("1.0.27", ["W Pomocy przycisk **← Wróć do …** po wejściu z przycisku „?”."],
             ["A **← Back to …** button in Help after opening it from a “?” button."]),
  ("1.0.26", ["Zakładka **Pomoc** z wyszukiwarką i przyciskami „?” przy trudniejszych funkcjach.", "Okienko **Co nowego** po aktualizacji."],
