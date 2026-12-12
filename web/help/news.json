@@ -1,14 +1,5 @@
 [
  {
-  "version": "1.0.38",
-  "pl": [
-   "**Wolny odczyt** kontaktów (Urządzenia, przy każdym radiu): dla słabych adapterów Bluetooth, które gubią kontakty. Radia czytają się po jednym, a brakujące kontakty są dobierane pojedynczo z przerwami."
-  ],
-  "en": [
-   "**Slow read** of contacts (Devices, per radio): for weak Bluetooth adapters that lose contacts. Radios are read one at a time and missing contacts are fetched individually with short pauses."
-  ]
- },
- {
   "version": "1.0.37",
   "pl": [
    "Kontakty z kolejnych prób odczytu są łączone: gdy radio w każdej próbie pomija inny zestaw, komplet uzbiera się z kilku prób, zamiast wisieć na „330 z 330”.",

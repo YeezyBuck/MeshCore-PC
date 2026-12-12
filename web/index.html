@@ -1107,11 +1107,9 @@ function renderDevTable() {
   state.devices.forEach(d => {
     const name = el('input', {value: d.name, size: 14}); name.onchange = () => api('device_update', {device: d.id, name: name.value}).catch(e => toast(e.message, true));
     const ten = el('button', {className: 'b s', textContent: d.enabled ? t('Wyłącz') : t('Włącz')}); ten.onclick = () => act(ten, () => api('device_update', {device: d.id, enabled: !d.enabled}));
-    const slow = el('label', {className: 'mute', style: 'font-size:12px;display:block;margin-top:4px', title: t('Dla słabych adapterów Bluetooth, które gubią kontakty przy odczycie. Radia czytają się po jednym, a brakujące kontakty są dobierane pojedynczo. Odczyt trwa dłużej.')}, el('input', {type: 'checkbox', checked: !!d.slow_read}), ' ' + t('Wolny odczyt'));
-    slow.querySelector('input').onchange = e => api('device_update', {device: d.id, slow_read: e.target.checked}).then(() => toast(e.target.checked ? t('Wolny odczyt włączony: {name}', {name: d.name}) : t('Wolny odczyt wyłączony: {name}', {name: d.name}))).catch(err => { toast(err.message, true); e.target.checked = !e.target.checked; });
     const pick = el('button', {className: 'b s', textContent: t('Wybierz')}); pick.onclick = () => { state.sel = d.id; renderDevs(); loadDevTab(); };
     const del = el('button', {className: 'b d s', textContent: t('Usuń z listy')}); del.onclick = () => { if (confirm(t('Usunąć {name} z aplikacji? (urządzenie nie jest kasowane)', {name: d.name}))) act(del, () => api('device_remove', {device: d.id})); };
-    tb.append(el('tr', {}, el('td', {}, name), el('td', {textContent: d.address}), el('td', {}, stateCell(d), ...(d.enabled ? [reconnectBtn(d)] : []), slow), el('td', {className: 'mute', style: 'font-size:12px;min-width:190px;max-width:280px;overflow-wrap:normal;word-break:normal', textContent: d.status === 'connected' ? (linkText(d) || t('brak pomiarów')) : ''}),
+    tb.append(el('tr', {}, el('td', {}, name), el('td', {textContent: d.address}), el('td', {}, stateCell(d), ...(d.enabled ? [reconnectBtn(d)] : [])), el('td', {className: 'mute', style: 'font-size:12px;min-width:190px;max-width:280px;overflow-wrap:normal;word-break:normal', textContent: d.status === 'connected' ? (linkText(d) || t('brak pomiarów')) : ''}),
       el('td', {}, (d.node_name || '-') + (d.pubkey ? ' · ' + d.pubkey.slice(0, 8) : ''), el('div', {className: 'mute', style: 'font-size:11px', textContent: profileText(d)})), el('td', {}, pick, ' ', ten, ' ', del)));
   });
 }
