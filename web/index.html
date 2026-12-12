@@ -50,6 +50,7 @@ textarea.wide{flex:1;min-width:220px}
 button.b.d{border-color:var(--bad);color:var(--bad);background:var(--panel)}
 button.b.s{padding:2px 8px;font-size:12px}
 button.b:disabled{opacity:.5;cursor:default}
+button.b.hq{min-width:0;width:22px;height:22px;padding:0;border-radius:50%;text-align:center;font-weight:600;line-height:1;vertical-align:middle}
 input.wide{flex:1;min-width:200px}
 .chat{display:flex;gap:14px}
 .side{width:200px;flex:none}
@@ -180,7 +181,7 @@ canvas{width:100%;height:170px;display:block}
       <label><input type="checkbox" id="cfav"> tylko ulubione</label>
       <label><input type="checkbox" id="cchat"> tylko rozmowy</label>
       <select id="csrc"><option value="">w radiu i tylko u nas</option><option value="radio">tylko w radiu</option><option value="only">tylko u nas (poza radiem)</option></select>
-      <button class="b s" onclick="openHelp('contacts')" title="Pomoc: kontakty i pilnowanie">?</button>
+      <button class="b s hq" onclick="openHelp('contacts')" title="Pomoc: kontakty i pilnowanie">?</button>
       <button class="b" id="cref">Odśwież</button>
       <button class="b" id="csync" title="Czyta całą tabelę kontaktów z radia i usuwa z pamięci programu te, które radio już nadpisało">Synchronizuj z radiem</button>
       <span class="mute" id="ccount"></span>
@@ -230,7 +231,7 @@ canvas{width:100%;height:170px;display:block}
       <label>Tło mapy <select id="mbg"><option value="off">brak (tryb offline)</option><option value="osm">OpenStreetMap</option><option value="topo">OpenTopoMap (teren)</option><option value="dark">CARTO (ciemna)</option></select></label>
       <label id="mdimrow"><input type="checkbox" id="mdim"> przyciemnij mapę</label>
       <label title="Kogo słyszymy bezpośrednio i z jakim SNR: kolor punktu to najlepszy SNR, grubość linii to liczba pakietów"><input type="checkbox" id="mcov"> Zasięg odbioru</label>
-      <button class="b s" onclick="openHelp('coverage')" title="Pomoc: zasięg odbioru">?</button>
+      <button class="b s hq" onclick="openHelp('coverage')" title="Pomoc: zasięg odbioru">?</button>
       <button class="b" id="mfit">Dopasuj widok</button>
       <button class="b" id="mhome">Moja pozycja</button>
       <a class="b" id="mpl" href="https://mapa.meshcorepolska.org/" target="_blank" rel="noopener noreferrer" title="Otwiera zewnętrzną stronę mapa.meshcorepolska.org dla tego widoku">Otwórz w mapie MeshCore Polska</a>
@@ -256,8 +257,8 @@ canvas{width:100%;height:170px;display:block}
 <!-- URZĄDZENIA -->
 <section class="tab" id="t-dev">
   <div class="card">
-    <h3>Lista companionów <button class="b s" onclick="openHelp('connect')" title="Pomoc: łączenie z radiem">?</button></h3>
-    <table><thead><tr><th>Nazwa w aplikacji</th><th>Adres BLE</th><th>Stan</th><th>Jakość łącza BLE</th><th>Węzeł / klucz</th><th></th></tr></thead><tbody id="devtab"></tbody></table>
+    <h3>Lista companionów <button class="b s hq" onclick="openHelp('connect')" title="Pomoc: łączenie z radiem">?</button></h3>
+    <table><thead><tr><th>Nazwa w aplikacji</th><th>Adres BLE</th><th>Stan</th><th style="white-space:nowrap">Jakość łącza BLE</th><th>Węzeł / klucz</th><th></th></tr></thead><tbody id="devtab"></tbody></table>
   </div>
   <div class="card">
     <h3>Dodaj companion</h3>
@@ -343,7 +344,7 @@ canvas{width:100%;height:170px;display:block}
 <!-- REPEATERY -->
 <section class="tab" id="t-rpt">
   <div class="card">
-    <h3>Repeater (przez urządzenie: <span id="rvia" class="mute"></span>) <button class="b s" onclick="openHelp('repeaters')" title="Pomoc: repeatery">?</button></h3>
+    <h3>Repeater (przez urządzenie: <span id="rvia" class="mute"></span>) <button class="b s hq" onclick="openHelp('repeaters')" title="Pomoc: repeatery">?</button></h3>
     <div class="row">
       <select id="rsel" style="min-width:260px"></select>
       <button class="b s" id="rlist">Odśwież listę</button>
@@ -409,7 +410,7 @@ canvas{width:100%;height:170px;display:block}
 <!-- TESTY -->
 <section class="tab" id="t-test">
   <div class="card">
-    <h3>Test jednym przyciskiem (z wybranego urządzenia) <button class="b s" onclick="openHelp('tests')" title="Pomoc: testy #bot">?</button></h3>
+    <h3>Test jednym przyciskiem (z wybranego urządzenia) <button class="b s hq" onclick="openHelp('tests')" title="Pomoc: testy #bot">?</button></h3>
     <div class="row">
       <label><input type="checkbox" id="t_rpt" checked> anons repeatera</label>
       <select id="t_rptsel"></select>
@@ -484,7 +485,7 @@ canvas{width:100%;height:170px;display:block}
 
 <section class="tab" id="t-upd">
   <div class="card">
-    <h3>Aktualizacje programu <button class="b s" onclick="openHelp('updates')" title="Pomoc: aktualizacje">?</button></h3>
+    <h3>Aktualizacje programu <button class="b s hq" onclick="openHelp('updates')" title="Pomoc: aktualizacje">?</button></h3>
     <div class="mute">Program porównuje swoje pliki z repozytorium na GitHub (sumy plików). Do GitHub trafia tylko zwykłe zapytanie o publiczne repozytorium, bez żadnych danych o Tobie ani o radiach. Instalacja robi kopię poprzedniej wersji, zachowuje dane i w razie błędu cofa zmiany.</div>
     <div class="row" style="margin-top:10px"><b id="uver"></b></div>
     <div class="row"><button class="b" id="ucheck">Sprawdź aktualizacje</button><span class="mute" id="uinfo"></span></div>
@@ -1108,7 +1109,7 @@ function renderDevTable() {
     const ten = el('button', {className: 'b s', textContent: d.enabled ? t('Wyłącz') : t('Włącz')}); ten.onclick = () => act(ten, () => api('device_update', {device: d.id, enabled: !d.enabled}));
     const pick = el('button', {className: 'b s', textContent: t('Wybierz')}); pick.onclick = () => { state.sel = d.id; renderDevs(); loadDevTab(); };
     const del = el('button', {className: 'b d s', textContent: t('Usuń z listy')}); del.onclick = () => { if (confirm(t('Usunąć {name} z aplikacji? (urządzenie nie jest kasowane)', {name: d.name}))) act(del, () => api('device_remove', {device: d.id})); };
-    tb.append(el('tr', {}, el('td', {}, name), el('td', {textContent: d.address}), el('td', {}, stateCell(d), ...(d.enabled ? [reconnectBtn(d)] : [])), el('td', {className: 'mute', style: 'font-size:12px;max-width:260px', textContent: d.status === 'connected' ? (linkText(d) || t('brak pomiarów')) : ''}),
+    tb.append(el('tr', {}, el('td', {}, name), el('td', {textContent: d.address}), el('td', {}, stateCell(d), ...(d.enabled ? [reconnectBtn(d)] : [])), el('td', {className: 'mute', style: 'font-size:12px;min-width:190px;max-width:280px;overflow-wrap:normal;word-break:normal', textContent: d.status === 'connected' ? (linkText(d) || t('brak pomiarów')) : ''}),
       el('td', {}, (d.node_name || '-') + (d.pubkey ? ' · ' + d.pubkey.slice(0, 8) : ''), el('div', {className: 'mute', style: 'font-size:11px', textContent: profileText(d)})), el('td', {}, pick, ' ', ten, ' ', del)));
   });
 }
