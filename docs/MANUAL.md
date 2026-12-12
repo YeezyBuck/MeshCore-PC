@@ -106,6 +106,10 @@ Choose the **Source**:
 This tab reads and operates repeaters over the radio (the repeater does not have to be connected to the computer).
 
 - **Login:** the admin password gives full control, the guest password is enough to read the **status** and the **neighbour list**. Commands and reading the configuration need the admin password.
+
+**Guest:** a repeater does not answer a radio that has not logged in to it. Select the repeater, type the guest password (if none is set, leave the field **empty**), click **Log in**, then **Status**.
+
+**Repeater health:** below the buttons you see tiles (battery, noise, CRC errors, SNR, RSSI, uptime) from the latest collected samples and a one-line verdict, without sending anything over the radio. Hover a tile, value, neighbour or chart to see exact numbers. The legend above the charts shows or hides individual radios.
 - **Status:** voltage, noise, received and erroneous packets, uptime. The noise and error charts grow with polling.
 - **Poll every…** records the status regularly (and once an hour the neighbour list for the range statistics).
 - Do not log in to someone else's repeater without its owner's permission.
@@ -150,6 +154,11 @@ Optional access to the program from a phone or another computer through a Cloudf
 **A new feature is not visible after an update:** refresh the page with Ctrl+F5.
 
 ## What's new
+
+**1.0.42**
+
+- **Repeaters** are easier to read: health tiles with a verdict (battery, noise, CRC errors, SNR, RSSI, uptime), status grouped in human units, neighbours with an SNR bar and distance.
+- Charts: exact values on hover, pick radios in the legend (the repeater by default), averaged lines and fixed false spikes.
 
 **1.0.41**
 

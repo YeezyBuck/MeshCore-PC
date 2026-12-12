@@ -2923,11 +2923,45 @@ async def op_rpt_status(body):
             break
     if not r:
         raise ValueError(tr("brak odpowiedzi repeatera po 3 próbach (nie zalogowany / za słaby zasięg?)"))
+    RPT_LAST[c["public_key"][:8]] = {"ts": now(), "data": dict(r)}
     db.execute("insert into samples values(?,?,?,?,?,?,?,?,?)",
                (now(), "rpt:" + c["public_key"][:8], r.get("noise_floor"), r.get("last_rssi"), r.get("last_snr"),
                 r.get("nb_recv"), r.get("recv_errors"), r.get("nb_sent"), r.get("bat")))
     db.commit()
     return r
+
+
+RPT_LAST = {}  # klucz[:8] -> ostatni pelny status repeatera (z klikniecia albo z cyklicznego zbierania)
+RPT_NB = {}    # klucz[:8] -> ostatnia lista sasiadow
+
+
+def rpt_neighbour_info(rpt, n):
+    """Nazwy i odleglosc sasiada od repeatera (odleglosc tylko gdy prefiks wskazuje dokladnie jeden wezel z pozycja)."""
+    pre = str(n.get("pubkey", ""))[:8].lower()
+    n["names"] = resolve_hash(pre) if pre else []
+    n["dist"] = None
+    rows = db.execute("select lat,lon,name from nodes where key like ?", (pre + "%",)).fetchall() if len(pre) >= 6 else []
+    if len(rows) != 1:
+        return
+    lat, lon, name = rows[0]
+    if name and not n["names"]:
+        n["names"] = [name]
+    if valid_pos(lat, lon) and valid_pos(rpt.get("adv_lat"), rpt.get("adv_lon")):
+        n["dist"] = hav(rpt["adv_lat"], rpt["adv_lon"], lat, lon)[0]
+
+
+async def op_rpt_summary(body):
+    """To, co program juz wie o repeaterze: ostatnie probki i ostatnie odpowiedzi. Niczego nie wysyla przez radio."""
+    d = dev_of(body)
+    c = find_rpt(d, body.get("key"))
+    k8 = c["public_key"][:8]
+    rows = db.execute("select ts,noise,rssi,snr,recv,errors,sent,bat from samples where device=? and ts>? order by ts",
+                      ("rpt:" + k8, now() - 86400)).fetchall()
+    if not rows:
+        rows = db.execute("select ts,noise,rssi,snr,recv,errors,sent,bat from samples where device=? order by ts desc limit 1",
+                          ("rpt:" + k8,)).fetchall()
+    cols = ["ts", "noise", "rssi", "snr", "recv", "errors", "sent", "bat"]
+    return {"rows": [dict(zip(cols, r)) for r in rows], "status": RPT_LAST.get(k8), "neighbours": RPT_NB.get(k8), "now": now()}
 
 
 async def op_rpt_neighbours(body):
@@ -2942,7 +2976,8 @@ async def op_rpt_neighbours(body):
     if r is None:
         raise ValueError(tr("brak odpowiedzi repeatera po 3 próbach"))
     for n in r.get("neighbours", []) if isinstance(r, dict) else []:
-        n["names"] = resolve_hash(str(n.get("pubkey", ""))[:8]) if n.get("pubkey") else []
+        rpt_neighbour_info(c, n)
+    RPT_NB[c["public_key"][:8]] = {"ts": now(), "list": r.get("neighbours", []) if isinstance(r, dict) else []}
     try:
         record_rpt_neighbours(d.id, c["public_key"], r)
     except Exception:
