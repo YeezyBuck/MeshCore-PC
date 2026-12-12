@@ -56,6 +56,9 @@ input.wide{flex:1;min-width:200px}
 .side div{padding:7px 10px;border-radius:6px;cursor:pointer}
 .side div.on{background:var(--acc2);color:var(--acc)}
 .msgs{height:55vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--panel)}
+.m.new{border-left:3px solid var(--acc);background:var(--acc2)}
+.newdiv{display:flex;align-items:center;gap:8px;color:var(--acc);font-size:12px;margin:8px 0 4px}
+.newdiv::before,.newdiv::after{content:"";flex:1;height:1px;background:var(--acc);opacity:.5}
 .m{max-width:75%;padding:6px 10px;border-radius:10px;margin:4px 0;background:var(--in);word-break:break-word}
 .m.out{margin-left:auto;background:var(--out)}
 .m.mention{border-left:3px solid var(--acc);background:var(--acc2)}
@@ -546,6 +549,7 @@ function renderNav() {
 }
 function showTab(id) {
   if (id !== 'help' && typeof HELP !== 'undefined') HELP.from = null;
+  if (id !== 'msg') state.newSince = null;  // wyjście z wiadomości: to, co było nowe, przestaje być wyróżnione
   state.tab = id; renderNav();
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 't-'+id));
   const f = {msg: loadMsgs, con: loadContacts, map: () => MAP.open(), dev: loadDevTab, rpt: loadRptTab, net: loadNetTab, test: loadTestTab, log: loadLog, rem: loadRemote, upd: loadUpdTab, help: loadHelpTab}[id];
@@ -736,27 +740,49 @@ function selectDevice(id) {
 const dmPeers = () => api('dm_peers', {device: state.sel});
 // nazwa kanału z # (hashtag) pokazujemy tak, jak jest; pozostałe (np. Public) dostają znak # z przodu
 const chanLabel = n => String(n).startsWith('#') ? String(n) : '# ' + n;
-function badge(key) { const n = state.unread[key]; return n ? el('span', {className: 'ub', textContent: n}) : ''; }
+function badge(key) {  // licznik jest też przyciskiem: kliknięcie oznacza rozmowę jako przeczytaną bez otwierania
+  const n = state.unread[key]; if (!n) return '';
+  const b = el('span', {className: 'ub', textContent: n, title: t('Kliknij, żeby oznaczyć jako przeczytane'), style: 'cursor:pointer'});
+  b.onclick = ev => { ev.stopPropagation(); api('mark_read', {keys: [key]}).catch(e => toast(e.message, true)); };
+  return b;
+}
 function updateUnreadNav() {
   const total = Object.values(state.unread).reduce((a, b) => a + b, 0);
   renderNav(); document.title = (total ? '(' + total + ') ' : '') + 'MeshCore PC';
 }
 function renderSide(peers) {
   const box = $('#chlist'); box.innerHTML = '';
-  state.chans.forEach((n, i) => { if (!n) return; const e = el('div', {className: (state.dm === null && state.chan === i) ? 'on' : ''}, chanLabel(n), badge('c' + chanId(i))); e.onclick = () => { state.chan = i; state.dm = null; loadMsgs(); }; box.append(e); });
-  (peers || []).forEach(p => { const e = el('div', {className: state.dm === p.peer ? 'on' : ''}, '✉ ' + (p.name || p.peer), badge(dmKey(curMe(), p.peer))); e.onclick = () => { state.dm = p.peer; state.dmName = p.name; loadMsgs(); }; box.append(e); });
+  const total = Object.values(state.unread).reduce((a, b) => a + b, 0);
+  if (total) { const all = el('button', {className: 'b s', textContent: t('✓ Oznacz wszystko jako przeczytane ({n})', {n: total}), style: 'margin-bottom:6px'});
+    all.onclick = () => act(all, () => api('mark_read', {all: true})); box.append(all); }
+  state.chans.forEach((n, i) => { if (!n) return; const e = el('div', {className: (state.dm === null && state.chan === i) ? 'on' : ''}, chanLabel(n), badge('c' + chanId(i))); e.onclick = () => { state.chan = i; state.dm = null; state.newSince = null; loadMsgs(); }; box.append(e); });
+  (peers || []).forEach(p => { const e = el('div', {className: state.dm === p.peer ? 'on' : ''}, '✉ ' + (p.name || p.peer), badge(dmKey(curMe(), p.peer))); e.onclick = () => { state.dm = p.peer; state.dmName = p.name; state.newSince = null; loadMsgs(); }; box.append(e); });
 }
 async function loadMsgs() {
   updateCounter();
-  if (state.unread[curKey()]) { delete state.unread[curKey()]; updateUnreadNav(); }
+  // otwarcie rozmowy oznacza ją jako przeczytaną (pamięta to program, nie przeglądarka); karta w tle niczego nie oznacza
+  const ckey = curKey(), opened = await api('conv_open', {key: ckey, mark: !document.hidden}).catch(() => null);
+  if (opened && !(state.newSince && state.newSince.key === ckey)) state.newSince = {key: ckey, since: opened.since};  // odświeżenie widoku nie zeruje wyróżnienia
+  if (!document.hidden && state.unread[ckey]) { delete state.unread[ckey]; updateUnreadNav(); }
   const peers = await dmPeers().catch(() => []);
   if (state.dm && !peers.find(p => p.peer === state.dm)) peers.unshift({peer: state.dm, name: state.dmName || state.dm});
   renderSide(peers);
   const rows = await api('messages', state.dm === null ? {kind:'chan', chan: state.chan, device: state.sel} : {kind:'dm', peer: state.dm, device: state.sel});
   const box = $('#msgs'); box.innerHTML = '';
   if (state.dm !== null) { const nm = (peers.find(p => p.peer === state.dm) || {}).name || state.dmName || state.dm; box.append(el('div', {className: 'row'}, el('b', {textContent: '✉ ' + nm}), watchBtn(state.dm, nm, () => loadMsgs()))); }
-  rows.forEach(m => box.append(msgEl(m))); box.scrollTop = box.scrollHeight;
+  const since = state.newSince && state.newSince.key === ckey ? state.newSince.since : Infinity;  // nowe: przychodzące od ostatniego przeczytania
+  let firstNew = null;
+  rows.forEach(m => {
+    if (m.direction === 'in' && m.ts > since && !firstNew) { firstNew = el('div', {className: 'newdiv', textContent: t('nowe wiadomości')}); box.append(firstNew); }
+    const e = msgEl(m); if (m.direction === 'in' && m.ts > since) e.classList.add('new'); box.append(e);
+  });
+  box.scrollTop = firstNew ? Math.max(0, firstNew.offsetTop - box.offsetTop - 30) : box.scrollHeight;
 }
+// karta wraca na wierzch: otwarta rozmowa liczy się jako przeczytana, a licznik znika
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || state.tab !== 'msg') return;
+  const key = curKey(); api('conv_open', {key, mark: true}).catch(() => {}); if (state.unread[key]) { delete state.unread[key]; updateUnreadNav(); }
+});
 function statusText(m) {
   const i = m.info || {};
   if (m.kind === 'dm') {
@@ -1346,9 +1372,11 @@ function connectWS() {
       } }
     else if (m.type === 'devices_changed') { api('state').then(s => { state.devices = s.devices; if (!state.devices.find(d => d.id === state.sel)) state.sel = (state.devices[0] || {}).id; renderDevs(); }); }
     else if (m.type === 'watched') state.watched = m.list;
+    else if (m.type === 'read') { if (state.unread[m.key]) { delete state.unread[m.key]; updateUnreadNav(); renderDevs(); if (state.tab === 'msg') dmPeers().then(renderSide).catch(() => {}); } }
     else if (m.type === 'message') { const x = m.msg;
       if (x.kind === 'dm') { if (x.direction === 'out') watchOutgoing(x); else if (isWatched(x.peer)) watchIncoming(x); } const here = state.tab === 'msg' && ((state.dm === null && x.kind === 'chan' && msgChanId(x) === chanId(state.chan)) || (state.dm !== null && x.kind === 'dm' && x.peer && state.dm.startsWith(x.peer.slice(0, 8)) && (!x.me || !curMe() || x.me === curMe())));
-      if (here) { const b = $('#msgs'); b.append(msgEl(x)); b.scrollTop = b.scrollHeight; }
+      if (here) { const b = $('#msgs'), e = msgEl(x); if (x.direction === 'in' && document.hidden) e.classList.add('new'); b.append(e); b.scrollTop = b.scrollHeight;
+        if (x.direction === 'in') { const k = curKey(); if (document.hidden) { state.unread[k] = (state.unread[k] || 0) + 1; updateUnreadNav(); } else api('conv_open', {key: k, mark: true}).catch(() => {}); } }
       else if (x.direction === 'in') {
         const key = x.kind === 'chan' ? 'c' + msgChanId(x) : dmKey(x.me, x.peer);
         state.unread[key] = (state.unread[key] || 0) + 1; updateUnreadNav(); renderDevs();
@@ -1428,6 +1456,7 @@ async function init() {
   $('#theme').value = document.documentElement.dataset.theme || 'dark';
   $('#theme').onchange = e => { try { localStorage.setItem('mc_theme', e.target.value); } catch (x) {} document.documentElement.dataset.theme = e.target.value; MAP.redraw(); if (state.tab === 'rpt') loadCharts().catch(() => {}); };
   const s = await api('state'); s.devices.forEach(d => d.got = Date.now()); state.devices = s.devices; state.sel = (s.devices[0] || {}).id; state.home = s.home; state.watched = s.watched || []; state.version = s.version;
+  try { state.unread = (await api('unread')).counts; } catch (e) {}
   renderDevs(); renderNav(); connectWS();
   if (!REMOTE_VIEW) notifyUpdateResult();
   showNews(false).catch(() => {});

@@ -1952,6 +1952,54 @@ async def op_positions_fill(body):
     return await fill_positions(limit=40, only=keys or None, force=True)
 
 
+def read_baseline():
+    """Wiadomosci z historii sprzed wprowadzenia zapamietywania uznajemy za przeczytane."""
+    if not CFG.get("read_baseline"):
+        CFG["read_baseline"] = now()
+        save_config()
+    return CFG["read_baseline"]
+
+
+async def op_unread(body):
+    """Liczba nieprzeczytanych wiadomosci przychodzacych: klucze jak na stronie ('c<id kanalu>' i 'dm:<nasz klucz>:<kontakt>')."""
+    base = read_baseline()
+    counts = {}
+    for ck, n in db.execute("select m.chan_key, count(*) from messages m left join read_state r on r.key = 'c' || m.chan_key "
+                            "where m.kind='chan' and m.direction='in' and m.chan_key is not null and m.ts > coalesce(r.ts, ?) group by m.chan_key", (base,)):
+        counts["c" + ck] = n
+    for me, peer, n in db.execute("select m.me, substr(m.peer,1,12), count(*) from messages m "
+                                  "left join read_state r on r.key = 'dm:' || coalesce(m.me,'') || ':' || substr(m.peer,1,12) "
+                                  "where m.kind='dm' and m.direction='in' and m.ts > coalesce(r.ts, ?) group by m.me, substr(m.peer,1,12)", (base,)):
+        counts["dm:%s:%s" % (me or "", peer)] = n
+    return {"counts": counts}
+
+
+async def op_mark_read(body):
+    """Oznacza wskazane rozmowy (keys) albo wszystkie nieprzeczytane (all) jako przeczytane, bez ich otwierania."""
+    keys = list((await op_unread({}))["counts"]) if body.get("all") else [str(k)[:80] for k in (body.get("keys") or [])][:500]
+    t = now()
+    for k in keys:
+        db.execute("insert into read_state(key, ts) values(?,?) on conflict(key) do update set ts=excluded.ts", (k, t))
+    db.commit()
+    for k in keys:
+        await broadcast({"type": "read", "key": k})
+    return {"marked": len(keys)}
+
+
+async def op_conv_open(body):
+    """Otwarcie rozmowy: zwraca moment ostatniego przeczytania (do wyroznienia nowych) i, gdy mark nie jest false, oznacza ja jako przeczytana."""
+    key = str(body.get("key") or "")[:80]
+    if not key:
+        raise ValueError(tr("niepoprawny klucz publiczny"))
+    row = db.execute("select ts from read_state where key=?", (key,)).fetchone()
+    since = row[0] if row else read_baseline()
+    if body.get("mark", True):
+        db.execute("insert into read_state(key, ts) values(?,?) on conflict(key) do update set ts=excluded.ts", (key, now()))
+        db.commit()
+        await broadcast({"type": "read", "key": key})
+    return {"since": since}
+
+
 async def op_coverage(body):
     """Kogo slyszymy bezposrednio, z jakim SNR i ile razy, w oknie czasu (from/to w sekundach epoch albo days). device: id albo 'all'."""
     t1 = float(body.get("to") or now())

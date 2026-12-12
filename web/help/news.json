@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.0.29",
+  "pl": [
+   "**Nieprzeczytane** zapamiętuje program: licznik znika dopiero po otwarciu rozmowy, nowe wiadomości są wyróżnione, a licznik i przycisk **Oznacz wszystko jako przeczytane** pozwalają je oznaczyć bez otwierania."
+  ],
+  "en": [
+   "**Unread** is remembered by the program: the counter goes away only when you open the conversation, new messages are highlighted, and the counter and the **Mark all as read** button let you clear them without opening."
+  ]
+ },
+ {
   "version": "1.0.27",
   "pl": [
    "W Pomocy przycisk **← Wróć do …** po wejściu z przycisku „?”."

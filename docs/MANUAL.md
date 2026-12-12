@@ -39,6 +39,8 @@ More: [when something does not work](#when-something-does-not-work).
 - **Retry (flood)** sends it again, forcing a flood.
 - **Show route on map** and the analyzer link appear when one of the radios heard the packet.
 
+**Unread:** the counter next to a channel or conversation disappears only when you open it (the program remembers this itself, so refreshing the page does not clear it). New messages in an open conversation have a coloured bar on the left and a **new messages** line. Clicking the counter itself or **Mark all as read** marks conversations without opening them.
+
 ## Contacts
 
 The list shows every node the program knows and marks which are in the radio's memory and which only in the program database (the radio has a limit of 350 contacts and overwrites the oldest).
@@ -142,6 +144,10 @@ Optional access to the program from a phone or another computer through a Cloudf
 **A new feature is not visible after an update:** refresh the page with Ctrl+F5.
 
 ## What's new
+
+**1.0.29**
+
+- **Unread** is remembered by the program: the counter goes away only when you open the conversation, new messages are highlighted, and the counter and the **Mark all as read** button let you clear them without opening.
 
 **1.0.27**
 
