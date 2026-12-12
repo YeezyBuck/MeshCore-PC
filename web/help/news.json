@@ -1,5 +1,16 @@
 [
  {
+  "version": "1.0.41",
+  "pl": [
+   "**Wolny odczyt** kontaktów (Urządzenia, przy każdym radiu): dla słabych adapterów Bluetooth, które gubią kontakty. Radia czytają się po jednym, a brakujące kontakty są dobierane pojedynczo, także gdy odczyt urwie się w połowie.",
+   "Licznik zerwań łącza Bluetooth zaczyna od zera po każdym uruchomieniu programu."
+  ],
+  "en": [
+   "**Slow read** of contacts (Devices, per radio): for weak Bluetooth adapters that lose contacts. Radios are read one at a time and missing contacts are fetched individually, also when the read breaks off halfway.",
+   "The Bluetooth link drop counter starts from zero every time the program starts."
+  ]
+ },
+ {
   "version": "1.0.40",
   "pl": [
    "Wskaźnik jakości łącza Bluetooth pokazuje obecny stan: ocenę obniżają tylko zerwania z ostatnich 30 minut, nie z całej doby."
