@@ -723,7 +723,7 @@ function watchIncoming(x) {
       if (!text) return;
       const d = replyDevice(w.me, w.devs);
       if (!d) throw new Error(t('żadne radio z tym kluczem nie jest teraz połączone'));
-      await api('send_dm', {device: d.id, peer: w.peer, text});
+      if (!await sendDm(d, w.peer, text)) return;
       input.value = '';
     });
     send.onclick = go;
@@ -973,8 +973,20 @@ async function sendMsg() {
   const text = $('#msgtext').value.trim(); if (!text) return;
   const d = curDev();
   if (byteLen(text) > msgLimit()) throw new Error(t('wiadomość za długa o {over} B', {over: byteLen(text) - msgLimit()}));
-  await (state.dm === null ? api('send_chan', {device: d.id, chan: state.chan, text}) : api('send_dm', {device: d.id, peer: state.dm, text}));
+  if (state.dm === null) await api('send_chan', {device: d.id, chan: state.chan, text});
+  else if (!await sendDm(d, state.dm, text)) return;
   $('#msgtext').value = ''; updateCounter();
+}
+// wiadomość prywatna; gdy radio nie ma kontaktu, pyta, czy go dopisać, i wysyła (false = użytkownik zrezygnował)
+async function sendDm(d, peer, text) {
+  const r = await api('send_dm', {device: d.id, peer, text});
+  if (!r || !r.missing) return true;
+  if (!confirm(t('Radio {dev} nie ma kontaktu {name}. Dodać go do radia i wysłać wiadomość?', {dev: d.name, name: r.missing.name}))) return false;
+  let done = false;
+  await restoreNode({key: r.missing.key}, async () => { done = true; }, d);
+  if (!done) return false;
+  await api('send_dm', {device: d.id, peer, text});
+  return true;
 }
 
 // ---------- kontakty
