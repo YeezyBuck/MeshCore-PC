@@ -1760,6 +1760,11 @@ async def send_dm_tracked(d, c, text):
 async def op_send_dm(body):
     d = dev_of(body)
     check_text_len(body["text"], 158)
+    peer = str(body["peer"]).lower()
+    if d.cont.get("complete", True) and not any(k.startswith(peer) for k in d.mc.contacts):
+        row = db.execute("select key,name from nodes where key like ?", (peer + "%",)).fetchone()
+        if row:  # wezel znany programowi, ale nie temu radiu: interfejs pyta, czy go dopisac
+            return {"missing": {"key": row[0], "name": row[1] or row[0][:8]}}
     return await send_dm_tracked(d, d.contact(body["peer"]), body["text"])
 
 

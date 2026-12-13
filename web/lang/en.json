@@ -348,6 +348,7 @@
  "brak odpowiedzi (kontakt poza zasięgiem?)": "no reply (contact out of range?)",
  "brak odpowiedzi trace (trasa niedostępna?)": "no trace reply (path unreachable?)",
  "nie ma takiego kontaktu": "no such contact",
+ "Radio {dev} nie ma kontaktu {name}. Dodać go do radia i wysłać wiadomość?": "Radio {dev} does not have the contact {name}. Add it to the radio and send the message?",
  "nie rozpoznano linku kontaktu (brak public_key)": "contact link not recognised (public_key missing)",
  "kontakty: {n}": "contacts: {n}",
  "klucz prywatny: {result} (po restarcie urządzenia)": "private key: {result} (after device reboot)",
