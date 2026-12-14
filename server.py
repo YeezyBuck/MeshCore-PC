@@ -792,6 +792,7 @@ class Device:
         self.status = "idle" if self.enabled else "disabled"
         self.err = ""
         self.lock = asyncio.Lock()
+        self.switch_lock = asyncio.Lock()  # wylacz / wlacz / polacz od nowa: po jednym, zeby nie powstalo dwoch nadzorcow
         self.last_stats = {}
         self.chan_names = []
         self.max_contacts = 350
@@ -1613,6 +1614,21 @@ async def op_device_add(body):
     return {"id": cfg["id"]}
 
 
+async def restart_supervisor(d):
+    """Przerywa biezaca probe laczenia (inaczej dokonczylaby sie i polaczyla wylaczone radio), rozlacza i startuje od nowa."""
+    if d.task:
+        d.task.cancel()
+        await asyncio.gather(d.task, return_exceptions=True)
+    await d.disconnect()
+    if d.enabled:
+        d.status, d.stage, d.since = "connecting", "ble", now()
+    else:
+        d.status, d.stage = "disabled", ""
+    d.err, d.retry_at = "", 0.0
+    await d.push_status()
+    d.task = asyncio.get_running_loop().create_task(d.supervisor())
+
+
 async def op_device_update(body):
     d = devices.get(body["device"])
     if d is None:
@@ -1629,10 +1645,11 @@ async def op_device_update(body):
             d.cont_task.cancel()
             d.cont_task = asyncio.create_task(d.contacts_loop())
     if "enabled" in body:
-        d.enabled = cfgd["enabled"] = bool(body["enabled"])
-        if not d.enabled:
-            await d.disconnect()
-            d.status = "disabled"
+        async with d.switch_lock:
+            on = bool(body["enabled"])
+            if on != d.enabled:
+                d.enabled = cfgd["enabled"] = on
+                await restart_supervisor(d)
     save_config()
     await d.push_status()
     return True
@@ -1645,13 +1662,8 @@ async def op_device_reconnect(body):
         raise ValueError(tr("nieznane urządzenie"))
     if not d.enabled:
         raise ValueError(tr("urządzenie jest wyłączone: najpierw je włącz"))
-    if d.task:
-        d.task.cancel()
-        await asyncio.gather(d.task, return_exceptions=True)
-    await d.disconnect()
-    d.status, d.err, d.stage, d.retry_at, d.since = "connecting", "", "ble", 0.0, now()
-    await d.push_status()
-    d.task = asyncio.get_running_loop().create_task(d.supervisor())
+    async with d.switch_lock:
+        await restart_supervisor(d)
     return True
 
 
