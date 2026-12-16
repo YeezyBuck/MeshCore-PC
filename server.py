@@ -2952,7 +2952,7 @@ async def op_rpt_list(body):
     d = dev_of(body)
     out = [x for x in d.contacts() if x["type"] in (2, 3)]
     out.sort(key=lambda x: (x["dist"] is None, x["dist"] or 0))
-    polls = {p["key"][:12]: p["every_min"] for p in CFG["rpt_poll"] if p["device"] == d.id}
+    polls = {p["key"][:12]: p["every_min"] for p in CFG["rpt_poll"]}  # zbieranie dotyczy repeatera, nie radia
     for x in out:
         x["poll_min"] = polls.get(x["key"][:12], 0)
     return out
@@ -3100,7 +3100,7 @@ async def op_rpt_poll_set(body):
     d = dev_of(body)
     c = find_rpt(d, body.get("key"))
     k = c["public_key"]
-    CFG["rpt_poll"] = [p for p in CFG["rpt_poll"] if not (p["device"] == d.id and p["key"] == k)]
+    CFG["rpt_poll"] = [p for p in CFG["rpt_poll"] if p["key"] != k]
     if int(body.get("every_min", 0)) > 0:
         CFG["rpt_poll"].append({"device": d.id, "key": k, "every_min": int(body["every_min"]), "last": 0})
     save_config()
@@ -3571,6 +3571,32 @@ async def index(request):
     return web.Response(text=versioned_page("index.html"), content_type="text/html", charset="utf-8", headers={"Cache-Control": "no-store"})
 
 
+RPT_POLL_RETRY_S = 180
+
+
+def rpt_poll_jobs():
+    """Zbierane repeatery: jedno zadanie na klucz (gdy ustawiono go przez kilka radii, bierzemy najczestsze zbieranie)."""
+    jobs = {}
+    for p in CFG["rpt_poll"]:
+        j = jobs.setdefault(p["key"], {"key": p["key"], "every_min": p["every_min"], "devices": []})
+        j["every_min"] = min(j["every_min"], p["every_min"])
+        j["devices"].append(p["device"])
+    return list(jobs.values())
+
+
+def rpt_pollers(job):
+    """Polaczone radia, ktore znaja repeater: najpierw te wskazane w ustawieniach, potem pozostale."""
+    out = []
+    for d in sorted(devices.values(), key=lambda x: x.id not in job["devices"]):
+        if d.enabled and d.connected():
+            try:
+                d.contact(job["key"])
+            except Exception:
+                continue
+            out.append(d)
+    return out
+
+
 async def sampler():
     await asyncio.sleep(20)
     last_poll, last_nb, last_prune = {}, {}, 0.0
@@ -3589,21 +3615,25 @@ async def sampler():
                     await sync_contacts(d)
             except Exception:
                 traceback.print_exc()
-        for p in list(CFG["rpt_poll"]):
-            d = devices.get(p["device"])
-            k = (p["device"], p["key"])
-            if d and d.connected() and now() - last_poll.get(k, 0) >= p["every_min"] * 60:
-                last_poll[k] = now()
+        for p in rpt_poll_jobs():
+            k = p["key"]
+            if now() - last_poll.get(k, 0) < p["every_min"] * 60:
+                continue
+            ok = False
+            for d in rpt_pollers(p)[:2]:  # najpierw radio ustawione przy zbieraniu, potem kazde inne polaczone, ktore zna repeater
                 try:
-                    await op_rpt_status({"device": d.id, "key": p["key"]})
+                    await op_rpt_status({"device": d.id, "key": k})
+                    ok = True
                 except Exception:
-                    pass
+                    continue
                 if now() - last_nb.get(k, 0) >= 3600:  # raz na godzine lista sasiadow repeatera do statystyk zasiegu
                     last_nb[k] = now()
                     try:
-                        await op_rpt_neighbours({"device": d.id, "key": p["key"]})
+                        await op_rpt_neighbours({"device": d.id, "key": k})
                     except Exception:
                         pass
+                break
+            last_poll[k] = now() if ok else now() - p["every_min"] * 60 + RPT_POLL_RETRY_S  # po porazce ponowna proba za kilka minut
         await asyncio.sleep(min(CFG["sample_every_s"], 60))
 
 
