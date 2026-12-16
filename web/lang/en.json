@@ -754,5 +754,7 @@
  "Któryś odcinek nie działa w jedną stronę. Skróć trasę o ostatni repeater i sprawdź, gdzie się urywa.": "One of the links does not work in one direction. Drop the last repeater and check where it breaks.",
  "Trasa działa (udało się za {n}. razem)": "The route works (succeeded on attempt {n})",
  "Najsłabszy odcinek: {a} → {b}, {v} dB ({w})": "Weakest link: {a} → {b}, {v} dB ({w})",
- "↓ w stronę celu, ↑ z powrotem. Kolor: zielony od 5 dB, żółty od -5 dB, czerwony poniżej.": "↓ towards the target, ↑ on the way back. Colour: green from 5 dB, yellow from -5 dB, red below."
+ "↓ w stronę celu, ↑ z powrotem. Kolor: zielony od 5 dB, żółty od -5 dB, czerwony poniżej.": "↓ towards the target, ↑ on the way back. Colour: green from 5 dB, yellow from -5 dB, red below.",
+ "Linia wygładzona; kropki to prawdziwe pomiary, a zacieniony pas oznacza brak danych (nic nie jest tam wymyślane)": "Smoothed line; dots are real measurements and the shaded band means no data (nothing is made up there)",
+ "wygładź": "smooth"
 }
