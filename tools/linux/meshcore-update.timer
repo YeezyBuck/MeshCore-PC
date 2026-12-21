@@ -1,0 +1,9 @@
+[Unit]
+Description=MeshCore PC: sprawdzanie nowych wersji co 5 minut
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

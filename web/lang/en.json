@@ -756,5 +756,11 @@
  "Najsłabszy odcinek: {a} → {b}, {v} dB ({w})": "Weakest link: {a} → {b}, {v} dB ({w})",
  "↓ w stronę celu, ↑ z powrotem. Kolor: zielony od 5 dB, żółty od -5 dB, czerwony poniżej.": "↓ towards the target, ↑ on the way back. Colour: green from 5 dB, yellow from -5 dB, red below.",
  "Linia wygładzona; kropki to prawdziwe pomiary, a zacieniony pas oznacza brak danych (nic nie jest tam wymyślane)": "Smoothed line; dots are real measurements and the shaded band means no data (nothing is made up there)",
- "wygładź": "smooth"
+ "wygładź": "smooth",
+ "Nowe hasło (min. 12 znaków): ": "New password (min. 12 characters): ",
+ "Powtórz hasło: ": "Repeat password: ",
+ "hasła się różnią": "passwords do not match",
+ "Hasło zapisane.": "Password saved.",
+ "dostęp z sieci lokalnej wymaga hasła: na serwerze uruchom python server.py --set-password": "access from the local network requires a password: on the server run python server.py --set-password",
+ "UWAGA: nasłuch w sieci lokalnej, ale hasło nie jest ustawione; zdalne połączenia będą odrzucane. Ustaw je: python server.py --set-password": "WARNING: listening on the local network but no password is set; remote connections will be rejected. Set one: python server.py --set-password"
 }
