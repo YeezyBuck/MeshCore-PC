@@ -3,7 +3,7 @@
 Uruchomienie: start.bat  ->  http://127.0.0.1:8765
 Wszystkie dane (historia, ustawienia, kopie) zostaja w folderze data/. Nic nie wychodzi poza komputer.
 """
-import asyncio, hashlib, json, math, os, re, sqlite3, sys, time, traceback
+import asyncio, hashlib, ipaddress, json, math, os, re, sqlite3, sys, time, traceback
 import aiohttp
 from aiohttp import web, WSMsgType
 from meshcore import MeshCore, EventType
@@ -43,6 +43,9 @@ CFG = load_config()
 if os.environ.get("MESHCORE_PORT"):
     CFG["port"] = int(os.environ["MESHCORE_PORT"])
 REMOTE = Remote(BASE, DATA, CFG["port"])
+# adres nasluchu: domyslnie tylko ten komputer; na serwerze w sieci lokalnej np. MESHCORE_HOST=0.0.0.0 (albo "host" w config.json)
+HOST = os.environ.get("MESHCORE_HOST") or CFG.get("host") or "127.0.0.1"
+LAN_OPEN = os.environ.get("MESHCORE_LAN_OPEN") == "1"  # swiadoma decyzja: siec lokalna bez logowania
 
 # ---------------------------------------------------------------- baza (schemat i migracje: migrate.py)
 try:
@@ -3437,16 +3440,36 @@ CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 
        "base-uri 'none'; form-action 'self'")
 
 
+def is_loopback(request):
+    """Czy zadanie przyszlo z tego samego komputera (adres rownorzedny gniazda, nie naglowki)."""
+    try:
+        ip = ipaddress.ip_address((request.remote or "127.0.0.1").split("%")[0])
+    except ValueError:
+        return False
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return ip.is_loopback
+
+
 @web.middleware
 async def guard(request, handler):
-    """Zadania przychodzace tunelem (naglowki Cloudflare) wymagaja logowania i podlegaja liscie blokad."""
+    """Tunel (naglowki Cloudflare): logowanie plus lista blokad. Siec lokalna (inny adres niz ten komputer): logowanie, bez blokad.
+    Zadania z 127.0.0.1 bez naglowkow tunelu (przegladarka na tym samym komputerze) przechodza bez logowania."""
     set_from_request(request)
-    if not Remote.is_remote_request(request):
+    tunnel = Remote.is_remote_request(request)
+    lan = not tunnel and not LAN_OPEN and not is_loopback(request)
+    if not tunnel and not lan:
         return await handler(request)
-    IS_REMOTE.set(True)
     path = request.path
-    if not REMOTE.active():
-        return web.json_response({"ok": False, "error": tr("dostęp zdalny jest wyłączony")}, status=403)
+    if tunnel:
+        IS_REMOTE.set(True)
+        if not REMOTE.active():
+            return web.json_response({"ok": False, "error": tr("dostęp zdalny jest wyłączony")}, status=403)
+    elif not REMOTE.has_password():
+        msg = tr("dostęp z sieci lokalnej wymaga hasła: na serwerze uruchom python server.py --set-password")
+        if path.startswith("/api/") or path == "/ws":
+            return web.json_response({"ok": False, "error": msg}, status=403)
+        return web.Response(text=msg, status=403, content_type="text/plain", charset="utf-8")
     origin = request.headers.get("Origin")
     if origin and origin.split("://", 1)[-1] != request.host:
         return web.json_response({"ok": False, "error": tr("niedozwolone źródło żądania")}, status=403)
@@ -3458,7 +3481,7 @@ async def guard(request, handler):
         if path.startswith("/api/") or path == "/ws":
             return web.json_response({"ok": False, "error": tr("wymagane logowanie"), "login": True}, status=401)
         raise web.HTTPFound("/login")
-    if path.startswith("/api/"):
+    if tunnel and path.startswith("/api/"):
         op = path[5:]
         if not REMOTE.op_allowed(op):
             why = " " + tr("(tryb bezpieczny)") if REMOTE.cfg["safe"] and op not in ("backup_restore",) else ""
@@ -3485,7 +3508,7 @@ async def handle_login(request):
         body = await request.json()
     except Exception:
         body = {}
-    ip = Remote.client_ip(request) if Remote.is_remote_request(request) else "local"
+    ip = Remote.client_ip(request) if Remote.is_remote_request(request) else (request.remote or "local") if not is_loopback(request) else "local"
     try:
         sid = REMOTE.login(ip, str(body.get("password", "")), str(body.get("code", "")))
     except PermissionError as e:
@@ -3686,13 +3709,27 @@ def make_app():
     return app
 
 
+def set_password_cli():
+    import getpass
+    pw = getpass.getpass(tr("Nowe hasło (min. 12 znaków): "))
+    if pw != getpass.getpass(tr("Powtórz hasło: ")):
+        sys.exit(tr("hasła się różnią"))
+    REMOTE.set_password(pw)
+    print(tr("Hasło zapisane."))
+
+
 def main():
+    if "--set-password" in sys.argv:
+        return set_password_cli()
     app = make_app()
-    print(f"MeshCore PC {APP_VERSION}: http://127.0.0.1:{CFG['port']}  (dane: {DATA})")
+    shown = "127.0.0.1" if HOST in ("0.0.0.0", "::") else HOST
+    print(f"MeshCore PC {APP_VERSION}: http://{shown}:{CFG['port']}  (dane: {DATA})")
+    if not ipaddress.ip_address(HOST).is_loopback and not LAN_OPEN and not REMOTE.has_password():
+        print(tr("UWAGA: nasłuch w sieci lokalnej, ale hasło nie jest ustawione; zdalne połączenia będą odrzucane. Ustaw je: python server.py --set-password"))
     if "--open" in sys.argv:  # start.bat: otworz strone w domyslnej przegladarce po uruchomieniu serwera
         import threading, webbrowser
         threading.Timer(2.0, lambda: webbrowser.open(f"http://127.0.0.1:{CFG['port']}")).start()
-    web.run_app(app, host="127.0.0.1", port=CFG["port"], print=None)
+    web.run_app(app, host=HOST, port=CFG["port"], print=None)
 
 
 if __name__ == "__main__":

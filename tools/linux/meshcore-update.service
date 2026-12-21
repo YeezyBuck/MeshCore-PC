@@ -1,0 +1,8 @@
+[Unit]
+Description=MeshCore PC: automatyczna aktualizacja z GitHuba
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=meshcore
+ExecStart=/bin/bash /home/meshcore/meshcore/tools/linux/auto-update.sh

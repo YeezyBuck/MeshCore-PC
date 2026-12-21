@@ -1,0 +1,110 @@
+# MeshCore PC na serwerze z Linuksem (np. maszyna wirtualna w Proxmoksie)
+
+Program działa przez całą dobę na serwerze, łączy się z radiem po Bluetooth (BLE), a Ty otwierasz go
+w przeglądarce z dowolnego urządzenia w sieci lokalnej: `http://ADRES_SERWERA:8765`.
+
+## 1. Maszyna wirtualna i Bluetooth
+
+1. Maszyna z Debianem 12 (albo Ubuntu 22.04+). Wystarczy 1 CPU, 1 GB RAM, 8 GB dysku.
+2. Bluetooth serwera przekaż do maszyny jako **urządzenie USB** (Proxmox: Hardware → Add → USB Device →
+   wybierz adapter Bluetooth po ID producenta i produktu). Wbudowane Bluetooth jest zwykle takim urządzeniem USB.
+   Adapter w VM dostaje wyłączność: host przestaje go używać.
+3. Radio (LilyGo) ma stać w zasięgu BLE serwera (kilka metrów, bez grubych ścian).
+
+## 2. Instalacja
+
+```bash
+sudo apt install -y bluez python3-venv git
+git clone https://github.com/YeezyBuck/MeshCore-PC.git ~/meshcore && cd ~/meshcore
+python3 -m venv venv && venv/bin/pip install -r requirements.txt
+```
+
+Moduły `winrt-*` z `requirements.txt` instalują się tylko w Windowsie, na Linuksie są pomijane.
+
+## 3. Hasło (obowiązkowe przy dostępie z sieci)
+
+Program nasłuchuje domyślnie tylko na `127.0.0.1`. Żeby był dostępny z sieci lokalnej, ustaw
+`MESHCORE_HOST=0.0.0.0` (poniżej w usłudze). Każde połączenie spoza serwera wymaga wtedy logowania,
+a bez ustawionego hasła jest odrzucane. Hasło ustawia się na serwerze:
+
+```bash
+venv/bin/python server.py --set-password
+```
+
+(co najmniej 12 znaków; kod TOTP można włączyć potem w zakładce „Dostęp zdalny”). Przeglądarka na samym
+serwerze (127.0.0.1) nie wymaga logowania.
+
+Sieć lokalną bez logowania można włączyć wyłącznie świadomie, zmienną `MESHCORE_LAN_OPEN=1`. Nie zalecamy.
+
+## 4. Sparowanie radia (jednorazowo, z PIN-em)
+
+Przycisk „Paruj” działa tylko w Windowsie. Na Linuksie:
+
+```bash
+bluetoothctl
+  power on
+  agent KeyboardOnly
+  default-agent
+  scan on          # poczekaj na MeshCore-... i skopiuj adres (AA:BB:...)
+  scan off
+  pair AA:BB:CC:DD:EE:FF    # wpisz PIN pokazany na ekranie radia
+  trust AA:BB:CC:DD:EE:FF
+  quit
+```
+
+Potem dodaj radio w zakładce Urządzenia (skan znajdzie je po BLE) albo wpisz jego adres.
+Radio łączy się z jednym klientem BLE naraz, więc telefon i serwer nie mogą używać go jednocześnie.
+
+## 5. Usługa systemowa
+
+`/etc/systemd/system/meshcore.service` (zmień użytkownika i ścieżki):
+
+```ini
+[Unit]
+Description=MeshCore PC
+After=network-online.target bluetooth.service
+Wants=bluetooth.service
+
+[Service]
+User=USER
+WorkingDirectory=/home/USER/meshcore
+Environment=MESHCORE_HOST=0.0.0.0
+ExecStart=/home/USER/meshcore/venv/bin/python server.py
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload && sudo systemctl enable --now meshcore
+journalctl -u meshcore -f
+```
+
+## 5a. Automatyczne aktualizacje (opcjonalnie, zalecane)
+
+Serwer może sam pobierać nowe wersje z GitHuba (gałąź `main`): po każdym `git push` w ciągu kilku minut
+instaluje je i restartuje usługę. Gdy nowa wersja nie wstanie, wraca do poprzedniej.
+
+```bash
+cd ~/meshcore && git init -q && git remote add origin https://github.com/YeezyBuck/MeshCore-PC.git
+git fetch -q origin main && git reset -q --hard origin/main      # nie rusza data/ ani venv/ (są w .gitignore)
+sudo cp tools/linux/meshcore-update.service tools/linux/meshcore-update.timer /etc/systemd/system/
+echo 'USER ALL=(root) NOPASSWD: /usr/bin/systemctl restart meshcore' | sudo tee /etc/sudoers.d/meshcore-update
+sudo systemctl daemon-reload && sudo systemctl enable --now meshcore-update.timer
+journalctl -u meshcore-update -n 20     # co robił ostatnio
+```
+
+(w pliku `.service` oraz w `sudoers` zamień `meshcore`/`USER` na swojego użytkownika). Wymaga `sudo apt install git curl`.
+
+## 6. Przeniesienie danych z Windowsa
+
+Zatrzymaj program na Windowsie i skopiuj folder `data\` do `~/meshcore/data/` (baza, konfiguracja, kopie).
+Adresy radiów w `data/config.json` w Windowsie to adresy MAC; na Linuksie bywają zapisane tak samo
+(`AA:BB:...`), a jeśli się różnią, popraw je w zakładce Urządzenia.
+
+## 7. Dostęp spoza domu (opcjonalnie)
+
+Zostaje jak dotąd: zakładka „Dostęp zdalny” (tunel Cloudflare, `cloudflared` w systemie). Tunel ma osobne,
+bezpieczniejsze reguły (zablokowane parowanie, przywracanie kopii itd.).

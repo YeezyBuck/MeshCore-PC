@@ -1,6 +1,8 @@
 // Mapa kontaktów: własny, lekki renderer (projekcja Web Mercator, canvas), bez bibliotek.
 // Tryb offline rysuje siatkę, skalę i okręgi odległości; opcjonalnie tło z kafelków (OpenStreetMap, OpenTopoMap, CARTO).
 // Kafelki pobiera przeglądarka, więc dopiero po włączeniu tła serwer kafelków widzi adres IP i oglądany obszar.
+// adres z sieci prywatnej (ten komputer, serwer w LAN): Referer 'origin' jest bezpieczny i OSM go wymaga; publiczny adres tunelu nie jest wysylany
+const privateHost = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?$|.+\.(local|home\.arpa|lan)$)/i.test(location.hostname);
 const MAP = (() => {
   const COLOR = {1: '#58a6ff', 2: '#3fb950', 3: '#d29922', 4: '#bc8cff'};
   const BG = {
@@ -119,7 +121,7 @@ const MAP = (() => {
     for (let x = x0; x <= x1; x++) for (let y = Math.max(0, y0); y <= Math.min(n - 1, y1); y++) {
       const xx = ((x % n) + n) % n, id = zi + '/' + xx + '/' + y; let im = tiles.get(id);
       if (!im) {
-        im = new Image(); im.referrerPolicy = location.hostname === '127.0.0.1' ? 'origin' : 'no-referrer';  // adres tunelu nie wycieka do serwera kafelków
+        im = new Image(); im.referrerPolicy = privateHost ? 'origin' : 'no-referrer';  // serwer kafelków (OSM) wymaga Referera; adres publiczny (tunel) mu nie wycieka
         im.onload = redraw; im.onerror = () => { im.bad = true; };
         im.src = bg.url.replace('{s}', bg.sub ? bg.sub[(xx + y) % bg.sub.length] : '').replace('{z}', zi).replace('{x}', xx).replace('{y}', y);
         tiles.set(id, im); if (tiles.size > 500) tiles.delete(tiles.keys().next().value);
