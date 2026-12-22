@@ -1564,6 +1564,114 @@ async def op_devices_scan(body):
 
 
 async def op_device_pair(body):
+    if sys.platform == "win32":
+        return await pair_windows(body)
+    if sys.platform.startswith("linux"):
+        return await pair_linux(str(body["address"]), str(body["pin"]).strip())
+    raise ValueError(tr("parowanie z PIN-em nie jest dostępne na tym systemie"))
+
+
+async def pair_linux(address, pin):
+    """Parowanie z PIN-em przez BlueZ: tymczasowy agent podaje PIN z ekranu radia, resztę robi system (jednorazowo na urządzenie)."""
+    from bleak import BleakScanner
+    from dbus_fast import BusType
+    from dbus_fast.aio import MessageBus
+    from dbus_fast.errors import DBusError
+    from dbus_fast.service import ServiceInterface, method
+    if not pin.isdigit():
+        raise ValueError(tr("PIN to same cyfry (z ekranu urządzenia)"))
+
+    class Agent(ServiceInterface):
+        def __init__(self):
+            super().__init__("org.bluez.Agent1")
+
+        @method()
+        def Release(self):
+            pass
+
+        @method()
+        def RequestPinCode(self, device: "o") -> "s":  # noqa: F821
+            return pin
+
+        @method()
+        def RequestPasskey(self, device: "o") -> "u":  # noqa: F821
+            return int(pin)
+
+        @method()
+        def DisplayPasskey(self, device: "o", passkey: "u", entered: "q"):  # noqa: F821
+            pass
+
+        @method()
+        def DisplayPinCode(self, device: "o", pincode: "s"):  # noqa: F821
+            pass
+
+        @method()
+        def RequestConfirmation(self, device: "o", passkey: "u"):  # noqa: F821
+            pass
+
+        @method()
+        def RequestAuthorization(self, device: "o"):  # noqa: F821
+            pass
+
+        @method()
+        def AuthorizeService(self, device: "o", uuid: "s"):  # noqa: F821
+            pass
+
+        @method()
+        def Cancel(self):
+            pass
+
+    async def find():
+        dev = await BleakScanner.find_device_by_address(address, timeout=15)
+        if dev is None:
+            raise ValueError(tr("Bluetooth tego komputera nie widzi urządzenia (włącz je, zbliż i odłącz od telefonu)"))
+        return dev.details["path"]
+
+    async def iface(bus, path, name):
+        intro = await bus.introspect("org.bluez", path)
+        return bus.get_proxy_object("org.bluez", path, intro).get_interface(name)
+
+    agent_path = "/meshcore/agent"
+    bus = await MessageBus(bus_type=BusType.SYSTEM).connect()
+    registered = False
+    try:
+        path = await find()
+        device = await iface(bus, path, "org.bluez.Device1")
+        if await device.get_paired():  # stare parowanie (np. po zmianie PIN-u): kasujemy i parujemy od nowa
+            adapter = await iface(bus, path.rsplit("/", 1)[0], "org.bluez.Adapter1")
+            await adapter.call_remove_device(path)
+            await asyncio.sleep(2)
+            path = await find()
+            device = await iface(bus, path, "org.bluez.Device1")
+        bus.export(agent_path, Agent())
+        mgr = await iface(bus, "/org/bluez", "org.bluez.AgentManager1")
+        await mgr.call_register_agent(agent_path, "KeyboardOnly")
+        registered = True
+        await mgr.call_request_default_agent(agent_path)
+        try:
+            await asyncio.wait_for(device.call_pair(), 60)
+        except DBusError as e:
+            if "AlreadyExists" not in str(e.type):
+                raise ValueError(tr("parowanie nieudane: {why}; sprawdź PIN z ekranu urządzenia", why=e.text or e.type))
+        await device.set_trusted(True)
+        try:
+            await device.call_disconnect()  # radio przyjmuje jednego klienta: zwalniamy je dla programu
+        except Exception:
+            pass
+    except asyncio.TimeoutError:
+        raise ValueError(tr("parowanie nieudane: brak odpowiedzi urządzenia (60 s)"))
+    finally:
+        if registered:
+            try:
+                mgr = await iface(bus, "/org/bluez", "org.bluez.AgentManager1")
+                await mgr.call_unregister_agent(agent_path)
+            except Exception:
+                pass
+        bus.disconnect()
+    return {"paired": True}
+
+
+async def pair_windows(body):
     from winrt.windows.devices.bluetooth import BluetoothLEDevice
     from winrt.windows.devices.enumeration import DevicePairingKinds, DevicePairingProtectionLevel
     addr = int(body["address"].replace(":", ""), 16)

@@ -762,5 +762,10 @@
  "hasła się różnią": "passwords do not match",
  "Hasło zapisane.": "Password saved.",
  "dostęp z sieci lokalnej wymaga hasła: na serwerze uruchom python server.py --set-password": "access from the local network requires a password: on the server run python server.py --set-password",
- "UWAGA: nasłuch w sieci lokalnej, ale hasło nie jest ustawione; zdalne połączenia będą odrzucane. Ustaw je: python server.py --set-password": "WARNING: listening on the local network but no password is set; remote connections will be rejected. Set one: python server.py --set-password"
+ "UWAGA: nasłuch w sieci lokalnej, ale hasło nie jest ustawione; zdalne połączenia będą odrzucane. Ustaw je: python server.py --set-password": "WARNING: listening on the local network but no password is set; remote connections will be rejected. Set one: python server.py --set-password",
+ "parowanie z PIN-em nie jest dostępne na tym systemie": "PIN pairing is not available on this system",
+ "PIN to same cyfry (z ekranu urządzenia)": "The PIN is digits only (from the device screen)",
+ "Bluetooth tego komputera nie widzi urządzenia (włącz je, zbliż i odłącz od telefonu)": "This computer's Bluetooth cannot see the device (turn it on, bring it closer and disconnect it from the phone)",
+ "parowanie nieudane: brak odpowiedzi urządzenia (60 s)": "pairing failed: the device did not respond (60 s)",
+ "parowanie nieudane: {why}; sprawdź PIN z ekranu urządzenia": "pairing failed: {why}; check the PIN on the device screen"
 }
