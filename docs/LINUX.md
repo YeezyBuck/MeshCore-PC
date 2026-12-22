@@ -11,6 +11,11 @@ w przeglądarce z dowolnego urządzenia w sieci lokalnej: `http://ADRES_SERWERA:
    Adapter w VM dostaje wyłączność: host przestaje go używać.
 3. Radio (LilyGo) ma stać w zasięgu BLE serwera (kilka metrów, bez grubych ścian).
 
+Uwaga: obrazy „cloud” Debiana mają jądro **bez Bluetooth**. W takiej maszynie zainstaluj zwykłe jądro
+(`sudo apt install linux-image-amd64`), usuń jądro `*-cloud-*` i zrestartuj. Adaptery z układem Realtek
+(np. TP-Link UB500) potrzebują jeszcze firmware: włącz w `/etc/apt/sources.list.d/debian.sources` komponent
+`non-free-firmware` i zainstaluj `firmware-realtek`.
+
 ## 2. Instalacja
 
 ```bash
