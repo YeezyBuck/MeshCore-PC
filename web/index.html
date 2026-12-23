@@ -1356,13 +1356,14 @@ async function loadRptSum() {
   box.innerHTML = ''; const rows = s.rows, last = rows[rows.length - 1];
   if (!last) { $('#rwhen').textContent = ''; box.append(el('p', {className: 'mute', textContent: t('Brak zebranych danych. Włącz „zbieraj status co” albo kliknij Status.')})); }
   else {
-    let dr = 0, de = 0;
     const counted = rows.filter(r => r.recv != null && r.errors != null);
-    for (let i = 1; i < counted.length; i++) { const a = counted[i].recv - counted[i - 1].recv, b = counted[i].errors - counted[i - 1].errors; if (a >= 0 && b >= 0) { dr += a; de += b; } }
-    const crc = pct(de, dr + de), age = s.now - last.ts, st = s.status && s.status.data;
+    const crcSince = from => { let dr = 0, de = 0; for (let i = 1; i < counted.length; i++) { if (counted[i - 1].ts < from) continue; const a = counted[i].recv - counted[i - 1].recv, b = counted[i].errors - counted[i - 1].errors; if (a >= 0 && b >= 0) { dr += a; de += b; } } return {dr, de, pct: pct(de, dr + de)}; };
+    const c24 = crcSince(0), c1 = crcSince(s.now - 3600), dr = c24.dr, de = c24.de;
+    const crc = c24.pct, age = s.now - last.ts, st = s.status && s.status.data;
+    const crcLv = p => p == null ? '' : p <= 15 ? 'ok' : p <= 40 ? 'warn' : 'bad';
     const lv = {bat: !last.bat ? '' : last.bat >= 3800 ? 'ok' : last.bat >= 3600 ? 'warn' : 'bad',
       noise: last.noise == null ? '' : last.noise <= -100 ? 'ok' : last.noise <= -90 ? 'warn' : 'bad',
-      crc: crc == null ? '' : crc <= 15 ? 'ok' : crc <= 40 ? 'warn' : 'bad',
+      crc: crcLv(crc),
       age: age <= 3600 ? 'ok' : age <= 10800 ? 'warn' : 'bad'};
     const why = [];
     if (lv.bat === 'warn' || lv.bat === 'bad') why.push(t('niska bateria'));
@@ -1376,6 +1377,7 @@ async function loadRptSum() {
       tile(t('Bateria'), last.bat ? num(last.bat / 1000, 'V', 2) : '-', lv.bat, span24(rows, 'bat') + '\n' + t('dobrze od 3,8 V, słabo poniżej 3,6 V')),
       tile(t('Szum tła'), num(last.noise, 'dBm'), lv.noise, span24(rows, 'noise') + '\n' + t('im niżej, tym lepiej; dobrze do -100 dBm')),
       tile(t('Błędy CRC (24 h)'), num(crc, '%', 1), lv.crc, t('błędne: {e}, poprawne: {r}', {e: de, r: dr}) + '\n' + t('dobrze do 15%, źle powyżej 40%')),
+      tile(t('Błędy CRC (1 h)'), num(c1.pct, '%', 1), crcLv(c1.pct), t('błędne: {e}, poprawne: {r}', {e: c1.de, r: c1.dr}) + '\n' + t('dobrze do 15%, źle powyżej 40%')),
       tile(t('Ostatni SNR'), num(last.snr, 'dB', 1), '', span24(rows, 'snr')),
       tile(t('Ostatni RSSI'), num(last.rssi, 'dBm'), '', span24(rows, 'rssi')),
       tile(t('Czas pracy'), st ? dur(st.uptime) : '-', '', st ? t('z ostatniego statusu') : t('pojawi się po pierwszym statusie'))));
