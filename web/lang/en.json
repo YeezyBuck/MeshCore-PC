@@ -732,6 +732,7 @@
  "Szum tła": "Noise floor",
  "im niżej, tym lepiej; dobrze do -100 dBm": "the lower the better; good up to -100 dBm",
  "Błędy CRC (24 h)": "CRC errors (24 h)",
+ "Błędy CRC (1 h)": "CRC errors (1 h)",
  "błędne: {e}, poprawne: {r}": "bad: {e}, good: {r}",
  "dobrze do 15%, źle powyżej 40%": "good up to 15%, poor above 40%",
  "Ostatni SNR": "Last SNR",
