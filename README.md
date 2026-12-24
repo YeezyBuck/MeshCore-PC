@@ -25,7 +25,7 @@ The interface is available in **English and Polish** (selector in the top bar).
 - Device configuration, channels, GPS variables, backup and restore
 - Repeaters: status, neighbours, login, commands, configuration copy, noise and CRC error charts (24 h and 1 h), and an **interference heat map** by hour and weekday
 - **Message search** across the whole history (words, sender, dates; opens the conversation at the message)
-- **Topology**: a “who hears whom” graph from the receive log, with the key repeaters marked
+- **Topology**: a “who hears whom” graph from the receive log, with the key repeaters marked; on the map it can be **animated** (live pulses along each received packet's route) and the receive log can be **replayed** sped up
 - **Map** of the contacts your radio has heard: works fully offline (grid, scale, distance rings) or with an optional OpenStreetMap / OpenTopoMap / CARTO background; filters by type, last heard and favourites; stored paths and typed routes drawn on the map
 - **Reception range** on the map: who your radios hear directly, coloured by the best SNR with line width by packet count, from the receive log and the repeater's neighbour list; set a change marker (e.g. a new antenna) and compare before and after
 - Ping, path discovery, trace through chosen repeaters, receive log with links to packet analyzers

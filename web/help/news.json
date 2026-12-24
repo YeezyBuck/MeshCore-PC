@@ -1,5 +1,18 @@
 [
  {
+  "version": "1.0.56",
+  "pl": [
+   "**Animacje na mapie sieci:** impulsy biegną po łączach, gdy radio odbiera pakiet (na żywo), węzły, do których dotarł pakiet, chwilę świecą, a warstwa i zaznaczenie pojawiają się płynnie. Przełącznik **animacje** (domyślnie wyłączony przy ustawieniu systemu „ogranicz ruch”).",
+   "**Odtwarzanie historii:** pakiety z ostatniej godziny, 6 godzin, doby albo tygodnia odtwarzane przyspieszone (×60 do ×7200), z suwakiem czasu i pauzą.",
+   "Zakładka **Aktualizacje** rozróżnia rodzaj instalacji (Windows z instalatora, serwer z Linuksem, klon gita, ZIP), pokazuje stan automatycznych aktualizacji serwera i prosi o restart, gdy pliki na dysku są nowsze niż działający program."
+  ],
+  "en": [
+   "**Animations on the network map:** pulses travel along the links when a radio receives a packet (live), nodes a packet reached glow briefly, and the layer and selection fade in smoothly. An **animations** switch (off by default when the system says “reduce motion”).",
+   "**History replay:** packets from the last hour, 6 hours, day or week played back sped up (×60 to ×7200), with a time slider and pause.",
+   "The **Updates** tab tells the installation types apart (Windows installer, Linux server, git clone, ZIP), shows the state of the server's automatic updates and asks for a restart when the files on disk are newer than the running program."
+  ]
+ },
+ {
   "version": "1.0.55",
   "pl": [
    "**Mapa: warstwa „Sieć (kto kogo słyszy)”**: połączenia między repeaterami na tle mapy z filtrami (okres, minimum pakietów, SNR, tylko repeatery, tylko szkielet); kliknięcie węzła pokazuje jego sąsiadów.",

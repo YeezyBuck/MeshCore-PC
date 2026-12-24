@@ -3,7 +3,7 @@
 Uruchomienie: start.bat  ->  http://127.0.0.1:8765
 Wszystkie dane (historia, ustawienia, kopie) zostaja w folderze data/. Nic nie wychodzi poza komputer.
 """
-import asyncio, hashlib, ipaddress, json, math, os, re, sqlite3, sys, time, traceback
+import asyncio, glob, hashlib, ipaddress, json, math, os, re, sqlite3, subprocess, sys, time, traceback
 import aiohttp
 from aiohttp import web, WSMsgType
 from meshcore import MeshCore, EventType
@@ -1316,6 +1316,13 @@ class Device:
                 cov_add(self.id, src[0], now(), p.get("snr"), p.get("rssi"), src[1])
         except Exception:
             pass
+        if clients:  # strona z mapa rysuje impulsy na zywo wzdluz drogi pakietu
+            try:
+                ch = rx_chain(p, hop_resolver(), own_identities())
+                if chain_has_link(ch):
+                    await broadcast({"type": "rx_path", "chain": ch, "snr": p.get("snr")})
+            except Exception:
+                pass
         if now() % 50 < 1:
             db.commit()
 
@@ -1455,8 +1462,42 @@ async def op_update_apply(body):
     return r
 
 
+def install_kind():
+    """Jak ta instalacja sie aktualizuje: windows (instalator uruchamiany z programu), linux-server (timer systemd z GitHuba),
+    git (klon repozytorium: git pull) albo zip (rozpakowany ZIP bez instalatora)."""
+    git = os.path.isdir(os.path.join(BASE, ".git"))
+    if updater.can_apply(BASE):
+        return "windows"
+    if sys.platform.startswith("linux") and git and glob.glob("/etc/systemd/system/*-update.timer"):
+        return "linux-server"
+    return "git" if git else "zip"
+
+
+def _run(cmd):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=4, cwd=BASE)
+        return r.stdout.strip()
+    except Exception:
+        return ""
+
+
 async def op_update_status(body):
-    return {"version": APP_VERSION, "result": updater.last_result(DATA), "can_apply": updater.can_apply(BASE)}
+    kind = install_kind()
+    out = {"version": APP_VERSION, "result": updater.last_result(DATA), "can_apply": updater.can_apply(BASE), "kind": kind, "platform": sys.platform}
+    try:
+        with open(os.path.join(BASE, "VERSION"), encoding="utf-8") as f:
+            out["disk_version"] = f.read().strip()
+        out["restart_needed"] = bool(out["disk_version"]) and out["disk_version"] != APP_VERSION  # pliki na dysku sa nowsze niz dzialajacy proces
+    except OSError:
+        pass
+    if kind in ("git", "linux-server"):
+        out["git_head"] = await asyncio.to_thread(_run, ["git", "rev-parse", "--short", "HEAD"])
+    if kind == "linux-server":
+        timer = os.path.basename(sorted(glob.glob("/etc/systemd/system/*-update.timer"))[0])
+        active = await asyncio.to_thread(_run, ["systemctl", "is-active", timer])
+        bad = os.path.expanduser("~/.meshcore-bad-commit")
+        out["auto"] = {"timer": timer, "active": active == "active", "bad": open(bad).read().strip()[:7] if os.path.exists(bad) else None}
+    return out
 
 
 async def read_contacts_config(d):
@@ -2549,6 +2590,71 @@ def parse_rx_info(info):
 TOPO_MAX_KM = 150     # skrot trasy dopasowujemy do repeaterow nie dalej niz tyle od domu (floody niosa sie dalej niz bezposredni sasiad)
 
 
+_hop_res = {"t": 0.0, "fn": None}
+
+
+def hop_resolver():
+    """Funkcja skrot trasy -> klucz repeatera (None, gdy skrot jest niejednoznaczny lub nieznany). Kandydaci sa odswiezani co 5 minut."""
+    if _hop_res["fn"] is None or now() - _hop_res["t"] > 300:
+        ref = CFG.get("home")
+        cands = [k for k, la, lo in cov_candidates() if not ref or hav(ref["lat"], ref["lon"], la, lo)[0] <= TOPO_MAX_KM]
+        cache = {}
+
+        def res(h):
+            if h not in cache:
+                hits = [k for k in cands if k.startswith(h)]
+                cache[h] = hits[0] if len(hits) == 1 else None
+            return cache[h]
+
+        _hop_res.update(t=now(), fn=res)
+    return _hop_res["fn"]
+
+
+def rx_chain(j, res, own=()):
+    """Droga pakietu: [nadawca anonsu] + repeatery z trasy + "me" (nasze radio). Nierozpoznany skrot to None.
+    Pusta lista, gdy pakiet nie niesie uzytecznej trasy (np. direct bez sciezki)."""
+    path = str(j.get("path") or "").lower()
+    adv = str(j.get("adv_key") or "").lower() if j.get("payload_typename") == "ADVERT" else ""
+    if adv and adv[:12] in own:
+        return []
+    if not path:
+        return [adv, "me"] if adv and j.get("path_len") == 0 else []  # zero-hop anons: slyszymy nadawce bezposrednio
+    if j.get("route_typename") not in ("FLOOD", "TC_FLOOD"):
+        return []
+    hs = split_path(path, j.get("path_hash_size") or 1)
+    if not hs or not all(re.fullmatch(r"[0-9a-f]+", h) for h in hs):
+        return []
+    return ([adv] if adv else []) + [res(h) for h in hs] + ["me"]
+
+
+def chain_has_link(ch):
+    return any(a and b for a, b in zip(ch, ch[1:]))
+
+
+async def op_topo_replay(body):
+    """Pakiety z dziennika odbioru w oknie czasu jako lancuchy wezlow, do odtwarzania animacji na mapie (przyspieszone).
+    Gdy pakietow jest wiecej niz max, bierzemy co k-ty (rozklad w czasie zostaje)."""
+    t1 = float(body.get("to") or now())
+    t0 = float(body.get("from") or t1 - 3600)
+    mx = max(1000, min(int(body.get("max") or 30000), 60000))
+    res, own = hop_resolver(), own_identities()
+    rows = db.execute("select ts, snr, info from rxlog where ts between ? and ? order by ts", (t0, t1)).fetchall()
+    idx, keys, out = {}, [], []
+    for n, (ts, snr, info) in enumerate(rows):
+        if n % 3000 == 2999:
+            await asyncio.sleep(0)
+        ch = rx_chain(parse_rx_info(info), res, own)
+        if not chain_has_link(ch):
+            continue
+        out.append([round(ts, 1), [(-1 if k is None else idx.setdefault(k, len(idx))) for k in ch], snr])
+    keys = [k for k, _ in sorted(idx.items(), key=lambda x: x[1])]
+    total = len(out)
+    if total > mx:
+        step = -(-total // mx)
+        out = out[::step]
+    return {"keys": keys, "pk": out, "from": t0, "to": t1, "total": total, "sampled": total > mx}
+
+
 async def op_topology(body):
     """Kto kogo slyszy: krawedzie z tras pakietow w dzienniku odbioru (kolejni repeatery na trasie, ostatni z nich i my, nadawca anonsu
     i pierwszy repeater) oraz z list sasiadow odpytywanych repeaterow. Skrot trasy bez jednoznacznego repeatera przerywa lancuch
@@ -2556,16 +2662,7 @@ async def op_topology(body):
     days = max(0.1, min(float(body.get("days") or 7), 365))
     min_n = max(1, int(body.get("min_n") or 2))
     t0 = now() - days * 86400
-    ref, own = CFG.get("home"), own_identities()
-    cands = [k for k, la, lo in cov_candidates() if not ref or hav(ref["lat"], ref["lon"], la, lo)[0] <= TOPO_MAX_KM]
-    cache = {}
-
-    def res(h):
-        if h not in cache:
-            hits = [k for k in cands if k.startswith(h)]
-            cache[h] = hits[0] if len(hits) == 1 else None
-        return cache[h]
-
+    ref, own, res = CFG.get("home"), own_identities(), hop_resolver()
     edges, through, paths = {}, {}, 0
 
     def edge(a, b, snr=None, n=1, snr_sum=None):
@@ -2586,28 +2683,18 @@ async def op_topology(body):
         if i % 3000 == 0:
             await asyncio.sleep(0)
         j = parse_rx_info(info)
-        path = str(j.get("path") or "").lower()
-        adv = str(j.get("adv_key") or "").lower() if j.get("payload_typename") == "ADVERT" else ""
-        if adv and adv[:12] in own:
+        ch = rx_chain(j, res, own)
+        if not ch:
             continue
-        if not path:
-            if adv and j.get("path_len") == 0:
-                edge(adv, "me", snr)  # zero-hop anons: slyszymy nadawce bezposrednio
+        if len(ch) == 2:  # zero-hop anons: slyszymy nadawce bezposrednio
+            edge(ch[0], "me", snr)
             continue
-        if j.get("route_typename") not in ("FLOOD", "TC_FLOOD"):
-            continue
-        hs = split_path(path, j.get("path_hash_size") or 1)
-        if not hs or not all(re.fullmatch(r"[0-9a-f]+", h) for h in hs):
-            continue
-        keys = [res(h) for h in hs]
         paths += 1
-        for k in set(x for x in keys if x):
+        hops = ch[1:-1] if (j.get("payload_typename") == "ADVERT" and j.get("adv_key")) else ch[:-1]  # bez nadawcy anonsu i bez "me"
+        for k in set(x for x in hops if x):
             through[k] = through.get(k, 0) + 1
-        if adv:
-            edge(adv, keys[0])
-        for a, b in zip(keys, keys[1:]):
-            edge(a, b)
-        edge(keys[-1], "me", snr)
+        for a, b in zip(ch, ch[1:]):
+            edge(a, b, snr if b == "me" else None)
     d0 = time.strftime("%Y-%m-%d", time.localtime(t0))
     for dev, key, n, ssum in db.execute("select device, key, sum(n), sum(snr_sum) from coverage where day>=? and device like 'rpt:%' group by device, key", (d0,)).fetchall():
         rk = db.execute("select key from nodes where key like ?", (dev[4:] + "%",)).fetchone()

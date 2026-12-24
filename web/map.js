@@ -14,7 +14,7 @@ const MAP = (() => {
   const dark = () => { const t = document.documentElement.dataset.theme || 'dark'; return t === 'dark' || (t === 'auto' && !!window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); };
   const saved = (() => { try { return JSON.parse(localStorage.getItem('mc_map') || '{}'); } catch (e) { return {}; } })();
   const S = Object.assign({lat: 52, lon: 19, z: 6}, saved.view || {});
-  const opt = Object.assign({types: {1: true, 2: true, 3: true, 4: true}, age: 0, src: '', fav: false, chat: false, q: '', bg: 'off', dim: dark(), cov: false, covdev: 'all', covper: 7, covmode: 'now', net: false, netper: 7, netmin: 5, netrep: true, netleaf: true, netsnr: -99}, saved, {view: undefined});
+  const opt = Object.assign({types: {1: true, 2: true, 3: true, 4: true}, age: 0, src: '', fav: false, chat: false, q: '', bg: 'off', dim: dark(), cov: false, covdev: 'all', covper: 7, covmode: 'now', net: false, netper: 7, netmin: 5, netrep: true, netleaf: true, netsnr: -99, anim: !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)}, saved, {view: undefined});
   if (!BG[opt.bg]) opt.bg = 'off';
   let cv, g, W = 0, H = 0, dpr = 1, items = [], hover = null, sel = null, route = null, raf = 0, ready = false, hadView = !!saved.view, dragged = false;
   const tiles = new Map();
@@ -88,7 +88,7 @@ const MAP = (() => {
   async function loadNet() {
     if (!opt.net) return;
     net.raw = await api('topology', {days: +opt.netper || 7, min_n: +opt.netmin || 3});
-    netBuild(); netUi(); redraw();
+    netBuild(); net.fade = performance.now(); netUi(); redraw();
   }
   function netBuild() {
     const d = net.raw; if (!d) return;
@@ -111,7 +111,7 @@ const MAP = (() => {
     net.info = {nodes: net.nodes.size, edges: edges.length, nopos: [...nopos].filter(k => d.nodes.find(n => n.key === k && (n.type === 2 || n.type === 3))).length, paths: d.paths};
   }
   function netUi() {
-    $('#mnetbox').hidden = !opt.net;
+    $('#mnetbox').hidden = !opt.net; $('#mrpbox').hidden = !opt.net; $('#manim').checked = !!opt.anim;
     $('#mnetper').value = String(opt.netper); $('#mnetmin').value = String(opt.netmin); $('#mnetrep').checked = !!opt.netrep; $('#mnetleaf').checked = !!opt.netleaf; $('#mnetsnr').value = String(opt.netsnr);
     const i = net.info;
     $('#mnetinfo').textContent = !i ? '' : [t('węzłów: {n}', {n: i.nodes}), t('połączeń: {n}', {n: i.edges}), i.nopos ? t('repeaterów bez pozycji: {n}', {n: i.nopos}) : '', t('tras w dzienniku: {n}', {n: i.paths})].filter(Boolean).join(' · ');
@@ -121,12 +121,15 @@ const MAP = (() => {
   }
   function drawNet(css, ink) {
     if (!netOn()) return;
-    const sk = sel && net.shown.has(sel.key) ? sel.key : (sel && sel.key === 'me' ? 'me' : null), near = new Set(sk ? [sk] : []);
+    const T = performance.now(), sk = sel && net.shown.has(sel.key) ? sel.key : (sel && sel.key === 'me' ? 'me' : null), near = new Set(sk ? [sk] : []);
+    if (sk !== net.skSeen) { net.skSeen = sk; net.skT = T; }
+    const fa = opt.anim ? Math.min(1, (T - (net.fade || 0)) / 450) : 1, kd = opt.anim ? Math.min(1, (T - (net.skT || 0)) / 220) : 1;  // wejście warstwy i wygaszanie reszty po kliknięciu
+    if (fa < 1 || (sk && kd < 1)) redraw();
     const P = k => { const n = k === 'me' ? net.me : net.nodes.get(k); return n ? toScreen(n.lat, n.lon) : null; };
     const maxN = Math.max(1, ...net.edges.map(e => e.n)), snrC = v => v == null ? '#8d96a8' : snrColor(v);
     [...net.edges].sort((a, b) => a.n - b.n).forEach(e => {
       const a = P(e.a), b = P(e.b); if (!a || !b) return; const on = !sk || e.a === sk || e.b === sk; if (on && sk) { near.add(e.a); near.add(e.b); }
-      g.strokeStyle = snrC(e.snr); g.globalAlpha = on ? (sk ? .95 : .6) : .05; g.lineWidth = (on && sk ? 1.5 : 0.8) + 3 * Math.log1p(e.n) / Math.log1p(maxN);
+      g.strokeStyle = snrC(e.snr); g.globalAlpha = fa * (on ? .6 + (sk ? .35 * kd : 0) : .6 - .55 * kd); g.lineWidth = (on && sk ? 1.5 : 0.8) + 3 * Math.log1p(e.n) / Math.log1p(maxN);
       g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
     });
     g.globalAlpha = 1;
@@ -137,7 +140,7 @@ const MAP = (() => {
     nodes.forEach(n => {
       const [x, y] = toScreen(n.lat, n.lon); n.sx = x; n.sy = y; if (x < -20 || x > W + 20 || y < -20 || y > H + 20) return;
       const dim = sk && !near.has(n.key), r = n.type === 2 || n.type === 3 ? 4 + 7 * Math.sqrt(n.through / maxT) : 3.5;
-      g.globalAlpha = dim ? .12 : 1; g.fillStyle = COLOR[n.type] || COLOR[1]; g.strokeStyle = n.cut >= 3 ? '#f85149' : n.cut >= 1 ? '#d29922' : css.getPropertyValue('--panel') || '#000'; g.lineWidth = n.cut ? 2.4 : 1.5;
+      g.globalAlpha = fa * (dim ? 1 - .88 * kd : 1); g.fillStyle = COLOR[n.type] || COLOR[1]; g.strokeStyle = n.cut >= 3 ? '#f85149' : n.cut >= 1 ? '#d29922' : css.getPropertyValue('--panel') || '#000'; g.lineWidth = n.cut ? 2.4 : 1.5;
       shape(n.type === 2 ? 0 : n.type, x, y, r); g.fill(); g.stroke(); g.globalAlpha = 1;
     });
     g.textAlign = 'left';
@@ -146,6 +149,7 @@ const MAP = (() => {
       const want = n.key === (sel && sel.key) || n === hover || (sk && near.has(n.key)) || n.cut >= 3 || (S.z >= 9 && n.through >= 0.1 * maxT) || (S.z >= 11);
       if (want && !(sk && !near.has(n.key))) put(n.name, n.sx + 9, n.sy + 4);
     });
+    drawAnim(css);
     // legenda
     const lx = W - 226, ly = H - 66, gr = g.createLinearGradient(lx, 0, lx + 120, 0); gr.addColorStop(0, snrColor(-10)); gr.addColorStop(.5, snrColor(1)); gr.addColorStop(1, snrColor(12));
     g.fillStyle = css.getPropertyValue('--panel'); g.globalAlpha = .88; g.fillRect(lx - 8, ly - 20, 222, 76); g.globalAlpha = 1;
@@ -161,6 +165,67 @@ const MAP = (() => {
     nb.slice(0, 12).forEach(({e, n}) => { const r = el('tr', {style: 'cursor:pointer'}, el('td', {textContent: n.name}), el('td', {textContent: e.n}), el('td', {textContent: e.snr != null ? e.snr + ' dB' : '-'}));
       r.onclick = () => { const o = items.find(i => i.key === n.key); if (o) select(o, true); }; tb.append(r); });
     box.append(tb);
+  }
+
+  // ---------------------------------------------------------------- animacje: impulsy wzdłuż drogi pakietu (na żywo i z historii)
+  const anim = {pulses: [], glow: new Map(), raf: 0, last: 0};
+  const rp = {data: null, playing: false, simT: 0, i: 0, last: 0, from: 0, to: 0, spd: 300, seen: 0};
+  const netPt = k => k === 'me' ? net.me : net.nodes.get(k);
+  function pulseChain(chain, force) {  // chain: klucze węzłów po kolei (null = nierozpoznany skrót: tam łańcuch się urywa)
+    if (!netOn() || !(force || opt.anim) || document.hidden) return;
+    const T = performance.now();
+    chain.slice(0, -1).forEach((a, i) => { const b = chain[i + 1]; if (a && b && netPt(a) && netPt(b)) anim.pulses.push({a, b, t0: T + i * 320, dur: 520}); });
+    if (anim.pulses.length > 160) anim.pulses.splice(0, anim.pulses.length - 160);
+    animStart();
+  }
+  function animStart() { if (!anim.raf) anim.raf = requestAnimationFrame(animFrame); }
+  function animFrame(ts) {
+    anim.raf = 0; if (ts - anim.last < 30) { animStart(); return; } anim.last = ts;
+    replayStep(performance.now()); draw();
+    if (anim.pulses.length || anim.glow.size || rp.playing) animStart();
+  }
+  function drawAnim(css) {
+    const T = performance.now(), live = [];
+    anim.pulses.forEach(p => {
+      const k = (T - p.t0) / p.dur; if (k >= 1) { anim.glow.set(p.b, {v: Math.min(2.5, ((anim.glow.get(p.b) || {}).v || 0) * .5 ** ((T - ((anim.glow.get(p.b) || {}).t || T)) / 1500) + 1), t: T}); return; }
+      live.push(p); if (k < 0) return;
+      const A = netPt(p.a), B = netPt(p.b); if (!A || !B) return;
+      const [x1, y1] = toScreen(A.lat, A.lon), [x2, y2] = toScreen(B.lat, B.lon), e = k * k * (3 - 2 * k), x = x1 + (x2 - x1) * e, y = y1 + (y2 - y1) * e;
+      g.globalAlpha = .85 * (1 - k * .5); g.strokeStyle = '#ffffff'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x, y); g.stroke();
+      g.globalAlpha = 1; g.fillStyle = '#ffffff'; g.shadowColor = '#9ecbff'; g.shadowBlur = 10; g.beginPath(); g.arc(x, y, 3.6, 0, 7); g.fill(); g.shadowBlur = 0;
+    });
+    anim.pulses = live; g.globalAlpha = 1;
+    anim.glow.forEach((gl, k) => {  // pierścień wokół węzła, do którego dotarł pakiet; wygasa i pokazuje, które węzły są teraz aktywne
+      const v = gl.v * .5 ** ((T - gl.t) / 1500), n = netPt(k); if (v < .05 || !n) { if (v < .05) anim.glow.delete(k); return; }
+      const [x, y] = toScreen(n.lat, n.lon); g.strokeStyle = '#9ecbff'; g.globalAlpha = Math.min(1, v) * .9; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 7 + 9 * Math.min(1.5, v), 0, 7); g.stroke(); g.globalAlpha = 1;
+    });
+  }
+  const fmtClock = ts => new Date(ts * 1000).toLocaleString(I18N.locale(), {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit'});
+  async function rpLoad() {
+    const per = +$('#mrper').value * 3600, to = Date.now() / 1000, from = to - per;
+    $('#mrclock').textContent = t('wczytuję…');
+    const d = await api('topo_replay', {from, to}); rp.data = d; rp.from = from; rp.to = to; rp.simT = from; rp.i = 0; rp.seen = 0; anim.pulses = []; anim.glow.clear();
+    $('#mrpos').value = 0; $('#mrclock').textContent = t('pakietów: {n}', {n: d.pk.length}) + (d.sampled ? ' ' + t('(co {k}-ty z {total})', {k: Math.ceil(d.total / d.pk.length), total: d.total}) : '');
+  }
+  async function rpToggle() {
+    if (rp.playing) { rp.playing = false; $('#mrplay').textContent = '▶ ' + t('Odtwórz'); return; }
+    if (!rp.data) await rpLoad();
+    if (rp.simT >= rp.to) { rp.simT = rp.from; rp.i = 0; anim.glow.clear(); }
+    rp.playing = true; rp.last = performance.now(); rp.spd = +$('#mrspd').value; $('#mrplay').textContent = '⏸ ' + t('Pauza'); animStart();
+  }
+  function replayStep(T) {
+    if (!rp.playing || !rp.data) return;
+    rp.simT += (T - rp.last) / 1000 * rp.spd; rp.last = T;
+    const pk = rp.data.pk, keys = rp.data.keys; let spawned = 0;
+    while (rp.i < pk.length && pk[rp.i][0] <= rp.simT) { if (spawned < 10) { pulseChain(pk[rp.i][1].map(ix => ix < 0 ? null : keys[ix]), true); spawned++; } rp.i++; rp.seen++; }
+    $('#mrpos').value = Math.round(Math.min(1, (rp.simT - rp.from) / (rp.to - rp.from)) * 1000);
+    $('#mrclock').textContent = fmtClock(Math.min(rp.simT, rp.to)) + ' · ' + t('pakietów: {n}', {n: rp.seen});
+    if (rp.simT >= rp.to) { rp.playing = false; $('#mrplay').textContent = '▶ ' + t('Odtwórz'); }
+  }
+  function rpSeek(v) {
+    if (!rp.data) return; rp.simT = rp.from + v / 1000 * (rp.to - rp.from); anim.pulses = []; anim.glow.clear();
+    const pk = rp.data.pk; let lo = 0, hi = pk.length; while (lo < hi) { const m = (lo + hi) >> 1; pk[m][0] < rp.simT ? lo = m + 1 : hi = m; } rp.i = lo; rp.seen = lo; rp.last = performance.now();
+    $('#mrclock').textContent = fmtClock(rp.simT) + ' · ' + t('pakietów: {n}', {n: rp.seen}); redraw();
   }
 
   const save = () => { try { localStorage.setItem('mc_map', JSON.stringify({...opt, view: S})); } catch (e) {} };
@@ -431,6 +496,11 @@ const MAP = (() => {
     $('#mnetmin').onchange = e => { opt.netmin = +e.target.value; save(); netGo(); };
     $('#mnetsnr').onchange = e => { opt.netsnr = +e.target.value; save(); netBuild(); netUi(); redraw(); };
     $('#mnetrep').onchange = e => { opt.netrep = e.target.checked; save(); netBuild(); netUi(); redraw(); };
+    $('#manim').onchange = e => { opt.anim = e.target.checked; if (!opt.anim) { anim.pulses = []; anim.glow.clear(); } save(); redraw(); };
+    $('#mrplay').onclick = () => act($('#mrplay'), rpToggle);
+    $('#mrper').onchange = () => { rp.playing = false; rp.data = null; $('#mrplay').textContent = '▶ ' + t('Odtwórz'); $('#mrclock').textContent = ''; $('#mrpos').value = 0; };
+    $('#mrspd').onchange = () => { rp.spd = +$('#mrspd').value; };
+    $('#mrpos').oninput = e => rpSeek(+e.target.value);
     $('#mnetleaf').onchange = e => { opt.netleaf = e.target.checked; save(); netBuild(); netUi(); redraw(); };
     $('#mcovdev').onchange = e => { opt.covdev = e.target.value; save(); covGo(); };
     $('#mcovper').onchange = e => { opt.covper = +e.target.value; save(); covGo(); };
@@ -479,5 +549,5 @@ const MAP = (() => {
   function showNet() {  // z zakładki Topologia: otwiera mapę z włączoną warstwą sieci
     opt.net = true; opt.cov = false; opt.bg = opt.bg === 'off' ? 'osm' : opt.bg; save(); showTab('map');
   }
-  return {open, redraw, resize, showNet, clearSel: () => select(null, false)};
+  return {open, redraw, resize, showNet, clearSel: () => select(null, false), pulse: chain => { if (!rp.playing) pulseChain(chain); }};
 })();

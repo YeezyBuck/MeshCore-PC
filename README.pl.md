@@ -25,7 +25,7 @@ Interfejs jest **po polsku i po angielsku** (wybór na górnym pasku).
 - Konfiguracja urządzenia, kanały, zmienne GPS, kopie zapasowe i przywracanie
 - Repeatery: status, sąsiedzi, logowanie, komendy, kopia konfiguracji, wykresy szumu i błędów CRC (24 h i 1 h) oraz **mapa cieplna zakłóceń** wg godziny i dnia tygodnia
 - **Wyszukiwarka wiadomości** w całej historii (słowa, nadawca, daty; otwiera rozmowę w miejscu wiadomości)
-- **Topologia**: graf „kto kogo słyszy” z dziennika odbioru, z zaznaczonymi kluczowymi repeaterami
+- **Topologia**: graf „kto kogo słyszy” z dziennika odbioru, z zaznaczonymi kluczowymi repeaterami; na mapie można go **animować** (impulsy na żywo wzdłuż drogi każdego odebranego pakietu) i **odtworzyć historię** dziennika przyspieszoną
 - **Mapa** kontaktów słyszanych przez twoje radio: działa całkowicie offline (siatka, skala, okręgi odległości) albo z opcjonalnym tłem OpenStreetMap / OpenTopoMap / CARTO; filtry typu, czasu ostatniego odbioru i ulubionych; zapisane trasy i trasy wpisane ręcznie rysowane na mapie
 - **Zasięg odbioru** na mapie: kogo słyszą Twoje radia bezpośrednio, kolor wg najlepszego SNR, grubość linii wg liczby pakietów, z dziennika odbioru i listy sąsiadów repeatera; znacznik zmiany (np. nowa antena) pozwala porównać zasięg przed i po
 - Ping, wykrywanie trasy, trace przez wybrane repeatery, dziennik odbioru z linkami do analizatorów pakietów

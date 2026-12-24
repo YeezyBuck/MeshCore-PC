@@ -127,6 +127,8 @@ Zakładka **Topologia** pokazuje, **kto kogo słyszy**: graf węzłów (repeater
 - **Okres** i **minimum pakietów na połączenie** odsiewają przypadkowe, jednorazowe połączenia. **Układ:** wg pozycji (jak na mapie; węzły bez pozycji leżą na dole) albo siłowy (rozmieszcza według powiązań).
 - **Kółko** to repeater (rozmiar rośnie z liczbą tras, które przez niego szły), **kwadrat** to pokój, **romb** inny węzeł, **gwiazda** to Ty. Grubość linii to liczba pakietów, kolor to SNR tam, gdzie go znamy (zielony dobry, żółty średni, czerwony słaby, szary: brak pomiaru).
 - **Kliknięcie węzła** wygasza resztę i pokazuje jego połączenia. Kółko myszy przybliża, przeciąganie przesuwa.
+- **Animacje (na mapie):** gdy radio odbiera pakiet, po jego drodze (nadawca, kolejne repeatery, Ty) przebiega jasny impuls, a węzeł, do którego dotarł, chwilę świeci. Widać, które repeatery są teraz aktywne. Impuls rysujemy tylko tam, gdzie znamy kolejne węzły; nierozpoznany skrót przerywa drogę. Przełącznik **animacje** je wyłącza (domyślnie wyłączone, gdy system ma włączone „ogranicz ruch”).
+- **Historia:** wiersz pod filtrami odtwarza pakiety z dziennika odbioru przyspieszone (ostatnia godzina, 6 godzin, doba albo tydzień; szybkość ×60 do ×7200), z suwakiem czasu i pauzą. Pokazuje pory dnia, awarie i to, czy węzeł milknie o stałych porach. Przy bardzo dużej liczbie pakietów program odtwarza co którykolwiek (informuje o tym).
 - **Węzły kluczowe:** dla każdego repeatera program liczy, ilu znanych węzłów przestałoby być osiągalnych od Twoich radiów, gdyby on zamilkł. Czerwona obwódka oznacza, że takich jest dużo (własny repeater zwykle wygrywa, bo przez niego idzie większość ruchu).
 
 **Ograniczenia:** skrót trasy (1–2 B) bywa niejednoznaczny. Takiego repeatera program nie zgaduje, tylko przerywa łańcuch, więc część połączeń może brakować. To oszacowanie z tego, co słyszały Twoje radia, a nie pełny obraz sieci.
@@ -144,7 +146,13 @@ Kanał musi nazywać się **#bot** (miejsce w radiu nie ma znaczenia).
 
 ## Aktualizacje
 
-Zakładka **Aktualizacje** porównuje pliki programu z repozytorium na GitHubie (po sumach kontrolnych, bez git) i po potwierdzeniu instaluje nową wersję: robi kopię poprzedniej, zachowuje Twoje dane i cofa zmiany przy błędzie. Tylko Windows, nigdy zdalnie. Na serwerze z Linuksem aktualizuje się samo (zob. [Serwer z Linuksem](#serwer-z-linuksem)).
+Zakładka **Aktualizacje** pokazuje na górze **rodzaj instalacji**, bo każdy aktualizuje się inaczej:
+- **Windows, instalacja z `install.bat`:** program porównuje pliki z repozytorium na GitHubie (po sumach kontrolnych, bez git) i po potwierdzeniu instaluje nową wersję: robi kopię poprzedniej, zachowuje Twoje dane i cofa zmiany przy błędzie. Nigdy zdalnie.
+- **Serwer z Linuksem (`--auto-update`):** aktualizuje się sam. Timer co 5 minut pobiera gałąź `main`, restartuje usługę i sprawdza, czy wstała; gdy nie, wraca do poprzedniej wersji i nie ponawia felernej. Zakładka pokazuje, czy timer jest aktywny i czy któraś wersja została odrzucona. Zob. [Serwer z Linuksem](#serwer-z-linuksem).
+- **Klon gita (też na Windowsie, np. wersja robocza):** aktualizujesz poleceniem `git pull` i restartem. Przycisk instalacji jest wyłączony.
+- **Rozpakowany ZIP bez instalatora:** pobierz nowy ZIP i uruchom instalator (Windows: `install.bat`, Linux: `./install.sh`).
+
+Gdy pliki na dysku są nowsze niż działający program (po `git pull` albo aktualizacji), zakładka to zauważa i prosi o **restart**: numer wersji w nagłówku zmienia się dopiero po nim.
 
 Numer wersji (1.0.N) rośnie z każdą zmianą. Po aktualizacji program pokazuje okienko **Co nowego**, a pełna lista jest na końcu tej pomocy.
 
@@ -181,6 +189,12 @@ Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloud
 **Nie widać nowej funkcji po aktualizacji:** odśwież stronę klawiszami Ctrl+F5.
 
 ## Co nowego
+
+**1.0.56**
+
+- **Animacje na mapie sieci:** impulsy biegną po łączach, gdy radio odbiera pakiet (na żywo), węzły, do których dotarł pakiet, chwilę świecą, a warstwa i zaznaczenie pojawiają się płynnie. Przełącznik **animacje** (domyślnie wyłączony przy ustawieniu systemu „ogranicz ruch”).
+- **Odtwarzanie historii:** pakiety z ostatniej godziny, 6 godzin, doby albo tygodnia odtwarzane przyspieszone (×60 do ×7200), z suwakiem czasu i pauzą.
+- Zakładka **Aktualizacje** rozróżnia rodzaj instalacji (Windows z instalatora, serwer z Linuksem, klon gita, ZIP), pokazuje stan automatycznych aktualizacji serwera i prosi o restart, gdy pliki na dysku są nowsze niż działający program.
 
 **1.0.55**
 
