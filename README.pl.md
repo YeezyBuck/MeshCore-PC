@@ -59,8 +59,7 @@ Wszystkie zrzuty pokazują **zmyślone dane demonstracyjne** (`python tools/demo
 - Komputer z Bluetooth LE i **Python 3.11 lub nowszy**
 - Co najmniej jedno radio z firmware MeshCore **companion BLE**
 - Program powstał i był testowany na **Windows 11** z Pythonem 3.14, Heltec V4 i LilyGo T3-S3, firmware v1.18.0.
-  Linux i macOS są **nieprzetestowane**; parowanie z aplikacji działa tylko w Windows (gdzie indziej sparuj radio
-  najpierw narzędziami systemu)
+  Linux (Debian/Ubuntu, także jako serwer działający całą dobę) działa i ma instalator; macOS jest **nieprzetestowany**
 
 ## Instalacja i uruchomienie
 
@@ -87,7 +86,16 @@ wybierzesz nowy folder, pyta, czy użyć ich w miejscu, skopiować, czy zacząć
 Bez pytań: `install.bat -Silent -InstallDir D:\MeshCore [-DataDir D:\MeshCoreData] [-ReuseData inplace|copy|new] [-DesktopShortcut] [-InstallCloudflared]`.
 Szczegóły: `powershell Get-Help .\tools\install.ps1 -Detailed`.
 
-### Bez instalatora / Linux / macOS (nieprzetestowane)
+### Linux (Debian/Ubuntu)
+
+```sh
+./install.sh                                # zwykła instalacja w tym folderze, start: ./start.sh
+sudo ./install.sh --server --auto-update    # serwer całodobowy: usługa systemd, dostęp z sieci z hasłem, autoaktualizacja
+```
+
+Szczegóły (maszyna w Proxmoksie, Bluetooth, odinstalowanie): [docs/LINUX.md](docs/LINUX.md).
+
+### Bez instalatora / macOS (nieprzetestowane)
 
 W Windows można też raz uruchomić `install.bat`, a potem `start.bat`. Ręcznie:
 

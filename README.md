@@ -59,8 +59,7 @@ All screenshots show **made-up demo data** (`python tools/demo_server.py`), not 
 - A computer with Bluetooth LE and **Python 3.11 or newer**
 - One or more radios with MeshCore **companion BLE** firmware
 - Developed and tested on **Windows 11** with Python 3.14, Heltec V4 and LilyGo T3-S3, firmware v1.18.0.
-  Linux and macOS are **untested**; pairing from inside the app works on Windows only (elsewhere pair the radio
-  with your system tools first)
+  Linux (Debian/Ubuntu, also as an always-on server) works and has an installer; macOS is **untested**
 
 ## Install and run
 
@@ -87,7 +86,16 @@ fresh data. Uninstall from *Apps & features* or with `uninstall.bat`; your data 
 Unattended: `install.bat -Silent -InstallDir D:\MeshCore [-DataDir D:\MeshCoreData] [-ReuseData inplace|copy|new] [-DesktopShortcut] [-InstallCloudflared]`.
 Details: `powershell Get-Help .\tools\install.ps1 -Detailed`.
 
-### Without the installer / Linux / macOS (untested)
+### Linux (Debian/Ubuntu)
+
+```sh
+./install.sh                                # plain install in this folder, start with ./start.sh
+sudo ./install.sh --server --auto-update    # always-on server: systemd service, LAN access with a password, auto-update
+```
+
+Details (Proxmox VM, Bluetooth, uninstall): [docs/LINUX.en.md](docs/LINUX.en.md).
+
+### Without the installer / macOS (untested)
 
 On Windows you can also run `install.bat` once and then `start.bat`. Manually:
 

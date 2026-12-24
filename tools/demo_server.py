@@ -193,6 +193,17 @@ async def status(body):
             "last_snr": 11.75, "direct_dups": 90, "flood_dups": 6372, "rx_airtime": 11960, "recv_errors": 12500}
 
 
+def rpt_summary(b):
+    """Kafelki stanu repeatera: probki z 24 h tego repeatera, ostatni status i lista sasiadow."""
+    dev = "rpt:" + RPT_KEY[:8]
+    rows = [{k: r[k] for k in ("ts", "noise", "rssi", "snr", "recv", "errors", "sent", "bat")} for r in SAMPLES if r["device"] == dev]
+    last = rows[-1]["ts"] if rows else NOW
+    now = last + 420
+    rows = [r for r in rows if r["ts"] > now - 86400]
+    return {"rows": rows, "now": now, "status": {"ts": last, "data": {"uptime": 790128}},
+            "neighbours": {"ts": now - 3300, "list": [{"pubkey": key(n)[:8], "secs_ago": s, "snr": snr, "names": [n]} for n, snr, s in NEIGH]}}
+
+
 def demo_coverage(b):
     """Wymyslony zasieg odbioru: pierwsze wezly z pozycja, SNR i liczba pakietow malejace z odlegloscia."""
     rows = [n for n in NODES if n.get("lat") and n.get("dist") is not None][:9]
@@ -247,7 +258,7 @@ OPS = {
     "remote_status": lambda b: {"active": False, "mode": "quick", "url": None, "started": None, "expires": None, "has_password": True, "totp": True,
                                 "safe": True, "installed": True, "sessions": 0, "hostname": "", "has_token": False, "auto_stop_min": 120, "error": "", "log": []},
     "contact_uri": lambda b: (lambda u: {"name": "DemoNode", "uri": u, "svg": qr(u)})("meshcore://contact/add?name=DemoNode&public_key=" + key("demo") + "&type=1"),
-    "qr": lambda b: {"svg": qr(b["text"])}, "rpt_status": status, "rpt_neighbours": neighbours, "ping": ping, "trace": trace,
+    "qr": lambda b: {"svg": qr(b["text"])}, "rpt_status": status, "rpt_summary": rpt_summary, "rpt_neighbours": neighbours, "ping": ping, "trace": trace,
     "rpt_config_read": lambda b: {"values": CONFIG, "file": "rpt_Demo-Hill-RPT_demo.json"},
     "contact_raw": lambda b: {"out_path_len": 2, "path_resolved": [{"hash": key(n)[:4], "names": [n]} for n in ("Demo-Hill-RPT", "North-Ridge-RPT")]},
 }

@@ -188,8 +188,10 @@ Choose the **Source**:
 **Gość:** repeater nie odpowiada radiu, które się do niego nie zalogowało. Wybierz repeater, wpisz hasło gościa (jeśli nie jest ustawione, zostaw pole **puste**), kliknij **Zaloguj**, a potem **Status**.
 
 **Stan repeatera:** pod przyciskami widać kafelki (bateria, szum, błędy CRC, SNR, RSSI, czas pracy) z ostatnich zebranych próbek i jedno zdanie oceny, bez wysyłania czegokolwiek przez radio. Po najechaniu myszą na kafelek, wartość, sąsiada albo wykres widać dokładne liczby. W legendzie nad wykresami włączasz i wyłączasz poszczególne radia.
+- **Błędy CRC** są dwa razy: z **24 h** (ogólny obraz i podstawa oceny) oraz z **1 h** (stan „tu i teraz”). Kafelek 1 h liczy tylko próbki z ostatniej godziny, więc szybko pokazuje chwilowe zakłócenia; potrzebuje kilku próbek, bez nich pokazuje „-”. Kolory: do 15% dobrze, powyżej 40% źle.
+- **Wykresy** mają przełącznik **wygładź** (średnia krocząca, linia przechodzi przez kropki z prawdziwych pomiarów), a przedziały bez danych są zacieniowane, żeby było widać, gdzie nic nie zebrano.
 - **Status:** napięcie, szum, odebrane i błędne pakiety, czas pracy. Wykresy szumu i błędów rosną z odpytywania.
-- **Odpytuj co…** zapisuje status co jakiś czas (i raz na godzinę listę sąsiadów do statystyk zasięgu).
+- **Odpytuj co…** zapisuje status co jakiś czas (i raz na godzinę listę sąsiadów do statystyk zasięgu). Odpytuje **dowolne podłączone radio, które zna ten repeater** (najpierw wybrane); gdy jedno jest wyłączone albo odpada, program użyje innego i ponowi próbę po 3 minutach.
 - Nie loguj się na cudzym repeaterze bez zgody właściciela.""",
   """This tab reads and operates repeaters over the radio (the repeater does not have to be connected to the computer).
 
@@ -198,8 +200,10 @@ Choose the **Source**:
 **Guest:** a repeater does not answer a radio that has not logged in to it. Select the repeater, type the guest password (if none is set, leave the field **empty**), click **Log in**, then **Status**.
 
 **Repeater health:** below the buttons you see tiles (battery, noise, CRC errors, SNR, RSSI, uptime) from the latest collected samples and a one-line verdict, without sending anything over the radio. Hover a tile, value, neighbour or chart to see exact numbers. The legend above the charts shows or hides individual radios.
+- **CRC errors** appear twice: over **24 h** (the general picture, and the basis of the verdict) and over **1 h** (the "right now" state). The 1 h tile counts only samples from the last hour, so it quickly shows short disturbances; it needs a few samples and shows "-" without them. Colours: good up to 15%, poor above 40%.
+- The **charts** have a **smooth** switch (a moving average, the line passes through dots at the real measurements), and periods without data are shaded so you can see where nothing was collected.
 - **Status:** voltage, noise, received and erroneous packets, uptime. The noise and error charts grow with polling.
-- **Poll every…** records the status regularly (and once an hour the neighbour list for the range statistics).
+- **Poll every…** records the status regularly (and once an hour the neighbour list for the range statistics). It polls **any connected radio that knows the repeater** (the selected one first); if that one is disabled or fails, the program uses another and retries after 3 minutes.
 - Do not log in to someone else's repeater without its owner's permission."""),
 
  ("tests",
@@ -223,12 +227,29 @@ The channel must be called **#bot** (its slot in the radio does not matter).""")
 
  ("updates",
   "Aktualizacje", "Updates",
-  """Zakładka **Aktualizacje** porównuje pliki programu z repozytorium na GitHubie (po sumach kontrolnych, bez git) i po potwierdzeniu instaluje nową wersję: robi kopię poprzedniej, zachowuje Twoje dane i cofa zmiany przy błędzie. Tylko Windows, nigdy zdalnie.
+  """Zakładka **Aktualizacje** porównuje pliki programu z repozytorium na GitHubie (po sumach kontrolnych, bez git) i po potwierdzeniu instaluje nową wersję: robi kopię poprzedniej, zachowuje Twoje dane i cofa zmiany przy błędzie. Tylko Windows, nigdy zdalnie. Na serwerze z Linuksem aktualizuje się samo (zob. [[server|Serwer z Linuksem]]).
 
 Numer wersji (1.0.N) rośnie z każdą zmianą. Po aktualizacji program pokazuje okienko **Co nowego**, a pełna lista jest na końcu tej pomocy.""",
-  """The **Updates** tab compares the program files with the GitHub repository (by checksums, no git needed) and, after you confirm, installs the new version: it backs up the previous one, keeps your data and rolls back on error. Windows only, never remotely.
+  """The **Updates** tab compares the program files with the GitHub repository (by checksums, no git needed) and, after you confirm, installs the new version: it backs up the previous one, keeps your data and rolls back on error. Windows only, never remotely. A Linux server updates itself (see [[server|Linux server]]).
 
 The version number (1.0.N) grows with every change. After an update the program shows a **What's new** window, and the full list is at the end of this help."""),
+
+ ("server",
+  "Serwer z Linuksem", "Linux server",
+  """Program może działać całą dobę na serwerze z Linuksem (np. maszyna wirtualna w Proxmoksie z adapterem Bluetooth) i być dostępny w przeglądarce z każdego urządzenia w sieci lokalnej: `http://ADRES_SERWERA:8765`.
+
+- **Instalacja:** `sudo ./install.sh --server` (zwykła instalacja bez roota: `./install.sh`, start `./start.sh`). Instalator doinstaluje pakiety, utworzy usługę systemd i zapyta o hasło. Z opcją `--auto-update` serwer sam pobiera nowe wersje z GitHuba (co 5 minut) i wraca do poprzedniej, gdy nowa nie wstanie. Odinstalowanie: `./uninstall.sh`.
+- **Hasło:** dostęp z sieci lokalnej wymaga logowania (min. 12 znaków; bez ustawionego hasła połączenia są odrzucane). Przeglądarka na samym serwerze nie pyta o hasło. Hasło zmienisz poleceniem `venv/bin/python server.py --set-password`.
+- **Parowanie radia z PIN-em** działa też na Linuksie: Urządzenia → Skanuj → PIN → Paruj.
+- Radio łączy się z jednym klientem naraz: gdy serwer trzyma radio, telefon go nie zobaczy. Dlatego każde radio dodaj tylko tam, gdzie ma działać (np. LilyGo wyłącznie na serwerze).
+- Szczegóły (Bluetooth w maszynie wirtualnej, kopiowanie danych z Windowsa): `docs/LINUX.md`.""",
+  """The program can run around the clock on a Linux server (e.g. a Proxmox virtual machine with a Bluetooth adapter) and be reached in a browser from any device on the local network: `http://SERVER_ADDRESS:8765`.
+
+- **Install:** `sudo ./install.sh --server` (a plain install without root: `./install.sh`, start with `./start.sh`). The installer adds the missing packages, creates a systemd service and asks for a password. With `--auto-update` the server fetches new versions from GitHub by itself (every 5 minutes) and goes back to the previous one if the new one does not start. Uninstall: `./uninstall.sh`.
+- **Password:** access from the local network requires a login (at least 12 characters; with no password set, connections are refused). A browser on the server itself is not asked. Change the password with `venv/bin/python server.py --set-password`.
+- **Pairing the radio with a PIN** works on Linux too: Devices → Scan → PIN → Pair.
+- A radio talks to one client at a time: when the server holds it, your phone will not see it. So add each radio only where it should run (e.g. the LilyGo only on the server).
+- Details (Bluetooth in a virtual machine, copying data from Windows): `docs/LINUX.md`."""),
 
  ("remote",
   "Dostęp zdalny", "Remote access",
@@ -270,6 +291,22 @@ The version number (1.0.N) grows with every change. After an update the program 
 ]
 
 NEWS = [
+ ("1.0.53", ["**Linux**: instalator `install.sh` (zwykły i serwerowy z usługą systemd i autoaktualizacją), `start.sh`, `uninstall.sh`; nowy rozdział pomocy o serwerze i instrukcja po angielsku."],
+            ["**Linux**: the `install.sh` installer (plain, and server mode with a systemd service and auto-update), `start.sh`, `uninstall.sh`; a new help chapter about the server and an English guide."]),
+ ("1.0.52", ["**Repeatery**: dodatkowy kafelek **Błędy CRC (1 h)** pokazuje stan „tu i teraz”, obok dotychczasowego z 24 godzin."],
+            ["**Repeaters**: an extra **CRC errors (1 h)** tile shows the “right now” state next to the existing 24 h one."]),
+ ("1.0.51", ["**Parowanie z PIN-em na Linuksie** (BlueZ): przycisk **Paruj (PIN)** działa teraz także tam."],
+            ["**Pairing with a PIN on Linux** (BlueZ): the **Pair (PIN)** button now works there too."]),
+ ("1.0.49", ["**Serwer w sieci lokalnej**: program może słuchać w sieci (zmienna `MESHCORE_HOST`), połączenia spoza komputera wymagają hasła (`--set-password`). Na Linuksie aktualizacje z GitHuba co 5 minut z automatycznym cofnięciem."],
+            ["**Server on the local network**: the program can listen on the network (`MESHCORE_HOST`), connections from other computers need a password (`--set-password`). On Linux, updates from GitHub every 5 minutes with an automatic rollback."]),
+ ("1.0.48", ["**Wykresy repeatera**: przełącznik **wygładź**, kropki w miejscach prawdziwych pomiarów, zacieniowane przedziały bez danych, podpowiedź z najbliższą próbką."],
+            ["**Repeater charts**: a **smooth** switch, dots at the real measurements, shaded periods without data, a tooltip with the nearest sample."]),
+ ("1.0.47", ["Status repeatera jest zbierany przez **dowolne podłączone radio, które go zna** (nie tylko skonfigurowane); wiek danych jest pokazywany dla repeatera, nie dla radia."],
+            ["The repeater status is collected through **any connected radio that knows it** (not only the configured one); the age of the data is shown per repeater, not per radio."]),
+ ("1.0.46", ["**Wyłączenie radia** w trakcie łączenia przerywa łączenie (radio nie włącza się samo)."],
+            ["**Disabling a radio** while it is connecting cancels the connection (the radio no longer switches itself back on)."]),
+ ("1.0.45", ["Wiadomość do kontaktu spoza radia: program pyta, czy dodać go do radia, i wysyła."],
+            ["A message to a contact that is not in the radio: the program asks whether to add it to the radio, and sends it."]),
  ("1.0.44", ["**Trace** jako wizualizacja: łańcuch repeaterów z kolorowymi odcinkami i SNR w obie strony, najsłabszy odcinek, automatyczne ponawianie i domyślny powrót tą samą drogą.", "Ping pokazuje próby kolorami i podpowiada, gdy repeater wymaga logowania."],
             ["**Trace** is now drawn as a chain of repeaters with coloured links and SNR both ways, the weakest link, automatic retries and returning the same way by default.", "Ping shows the attempts in colour and explains when a repeater needs a login."]),
  ("1.0.43", ["Rozłączenia spowodowane uśpieniem komputera nie obniżają już oceny łącza Bluetooth."],
