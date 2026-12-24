@@ -1448,6 +1448,59 @@ def _exit_for_update():
     raise web.GracefulExit()
 
 
+AUTO_UPD = {"checked": 0, "note": ""}
+
+
+def update_idle():
+    """Czy mozna teraz zrestartowac program: nic nie wysylalismy w ostatnich 2 minutach (wiadomosci, testy)."""
+    last = db.execute("select max(ts) from messages where direction='out'").fetchone()[0] or 0
+    return now() - last > 120
+
+
+async def auto_update_once():
+    """Windows z instalatorem: sprawdza GitHub, a gdy jest nowsza wersja, pobiera ja, instaluje i restartuje program (jak przycisk w zakladce)."""
+    if not CFG.get("auto_update", True) or not updater.can_apply(BASE):
+        return
+    r = await updater.check(BASE, APP_VERSION)
+    AUTO_UPD["checked"] = now()
+    if r["status"] != "available":
+        AUTO_UPD["note"] = ""
+        return
+    sha = r["latest"]["sha"]
+    if CFG.get("auto_update_try") == sha:  # ten commit juz raz zainstalowano bez skutku: czekamy na nowszy
+        AUTO_UPD["note"] = tr("automatyczna aktualizacja do {sha} nie powiodła się, czekam na nowszą wersję", sha=sha[:7])
+        return
+    for _ in range(60):  # nie restartujemy w trakcie wysylania; ponawiamy co 30 s, do 30 minut
+        if update_idle():
+            break
+        await asyncio.sleep(30)
+    else:
+        return
+    CFG["auto_update_try"] = sha
+    save_config()
+    await updater.apply(BASE, DATA, sha)
+    AUTO_UPD["note"] = tr("instaluję {sha}", sha=sha[:7])
+    loop = asyncio.get_running_loop()
+    loop.call_later(1.5, _exit_for_update)
+    loop.call_later(25, lambda: os._exit(0))
+
+
+async def auto_update_loop():
+    await asyncio.sleep(300)
+    while True:
+        try:
+            await auto_update_once()
+        except Exception as e:  # brak sieci, limit GitHub itp.: sprobujemy za godzine
+            AUTO_UPD["note"] = str(e)[:160]
+        await asyncio.sleep(3600)
+
+
+async def op_update_auto_set(body):
+    CFG["auto_update"] = bool(body.get("on"))
+    save_config()
+    return CFG["auto_update"]
+
+
 async def op_update_apply(body):
     """Pobiera sprawdzony commit, weryfikuje go i uruchamia instalator po zakonczeniu tego procesu. Nigdy zdalnie."""
     if IS_REMOTE.get():
@@ -1484,6 +1537,10 @@ def _run(cmd):
 async def op_update_status(body):
     kind = install_kind()
     out = {"version": APP_VERSION, "result": updater.last_result(DATA), "can_apply": updater.can_apply(BASE), "kind": kind, "platform": sys.platform}
+    if kind == "windows":
+        out["auto_update"] = bool(CFG.get("auto_update", True))
+        out["auto_checked"] = AUTO_UPD["checked"]
+        out["auto_note"] = AUTO_UPD["note"]
     try:
         with open(os.path.join(BASE, "VERSION"), encoding="utf-8") as f:
             out["disk_version"] = f.read().strip()
@@ -4054,6 +4111,7 @@ async def on_startup(app):
     app["wake_watch"] = asyncio.create_task(wake_watch())
     app["position_filler"] = asyncio.create_task(position_filler())
     app["coverage_backfill"] = asyncio.create_task(backfill_coverage())
+    app["auto_update"] = asyncio.create_task(auto_update_loop())
 
 
 async def on_cleanup(app):

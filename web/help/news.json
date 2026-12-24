@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.0.58",
+  "pl": [
+   "**Windows aktualizuje się sam:** co godzinę sprawdza GitHub, a gdy jest nowsza wersja, pobiera ją, instaluje i restartuje program (nie w trakcie wysyłania wiadomości). Przełącznik **Instaluj aktualizacje automatycznie** w zakładce Aktualizacje."
+  ],
+  "en": [
+   "**Windows updates itself:** every hour it checks GitHub and, when a newer version exists, downloads it, installs it and restarts the program (not while messages are being sent). An **Install updates automatically** switch in the Updates tab."
+  ]
+ },
+ {
   "version": "1.0.56",
   "pl": [
    "**Animacje na mapie sieci:** impulsy biegną po łączach, gdy radio odbiera pakiet (na żywo), węzły, do których dotarł pakiet, chwilę świecą, a warstwa i zaznaczenie pojawiają się płynnie. Przełącznik **animacje** (domyślnie wyłączony przy ustawieniu systemu „ogranicz ruch”).",

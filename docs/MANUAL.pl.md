@@ -147,7 +147,7 @@ Kanał musi nazywać się **#bot** (miejsce w radiu nie ma znaczenia).
 ## Aktualizacje
 
 Zakładka **Aktualizacje** pokazuje na górze **rodzaj instalacji**, bo każdy aktualizuje się inaczej:
-- **Windows, instalacja z `install.bat`:** program porównuje pliki z repozytorium na GitHubie (po sumach kontrolnych, bez git) i po potwierdzeniu instaluje nową wersję: robi kopię poprzedniej, zachowuje Twoje dane i cofa zmiany przy błędzie. Nigdy zdalnie.
+- **Windows, instalacja z `install.bat`:** program **sam** co godzinę porównuje pliki z repozytorium na GitHubie (po sumach kontrolnych, bez git); gdy jest nowsza wersja, pobiera ją, instaluje i restartuje się (na 1–3 minuty): robi kopię poprzedniej, zachowuje Twoje dane i cofa zmiany przy błędzie. Nie restartuje w trakcie wysyłania wiadomości (czeka do 30 minut). Wersja, która się nie zainstalowała, nie jest ponawiana w kółko: program czeka na nowszą. Automat wyłączysz przełącznikiem **Instaluj aktualizacje automatycznie**; przycisk instaluje na żądanie. Nigdy zdalnie.
 - **Serwer z Linuksem (`--auto-update`):** aktualizuje się sam. Timer co 5 minut pobiera gałąź `main`, restartuje usługę i sprawdza, czy wstała; gdy nie, wraca do poprzedniej wersji i nie ponawia felernej. Zakładka pokazuje, czy timer jest aktywny i czy któraś wersja została odrzucona. Zob. [Serwer z Linuksem](#serwer-z-linuksem).
 - **Klon gita (też na Windowsie, np. wersja robocza):** aktualizujesz poleceniem `git pull` i restartem. Przycisk instalacji jest wyłączony.
 - **Rozpakowany ZIP bez instalatora:** pobierz nowy ZIP i uruchom instalator (Windows: `install.bat`, Linux: `./install.sh`).
@@ -189,6 +189,10 @@ Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloud
 **Nie widać nowej funkcji po aktualizacji:** odśwież stronę klawiszami Ctrl+F5.
 
 ## Co nowego
+
+**1.0.58**
+
+- **Windows aktualizuje się sam:** co godzinę sprawdza GitHub, a gdy jest nowsza wersja, pobiera ją, instaluje i restartuje program (nie w trakcie wysyłania wiadomości). Przełącznik **Instaluj aktualizacje automatycznie** w zakładce Aktualizacje.
 
 **1.0.56**
 

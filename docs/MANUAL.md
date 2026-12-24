@@ -147,7 +147,7 @@ The channel must be called **#bot** (its slot in the radio does not matter).
 ## Updates
 
 The **Updates** tab shows the **installation type** at the top, because each one updates differently:
-- **Windows, installed with `install.bat`:** the program compares its files with the GitHub repository (by checksums, no git needed) and, after you confirm, installs the new version: it backs up the previous one, keeps your data and rolls back on error. Never remotely.
+- **Windows, installed with `install.bat`:** the program **itself** compares its files with the GitHub repository every hour (by checksums, no git needed); when there is a newer version it downloads it, installs it and restarts (for 1–3 minutes): it backs up the previous one, keeps your data and rolls back on error. It does not restart while messages are being sent (it waits up to 30 minutes). A version that failed to install is not retried over and over: the program waits for a newer one. Turn the automation off with the **Install updates automatically** switch; the button installs on demand. Never remotely.
 - **Linux server (`--auto-update`):** it updates itself. A timer pulls the `main` branch every 5 minutes, restarts the service and checks that it came up; if not, it goes back to the previous version and does not retry the bad one. The tab shows whether the timer is active and whether a version was rejected. See [Linux server](#linux-server).
 - **A git clone (also on Windows, e.g. a working copy):** update with `git pull` and a restart. The install button is disabled.
 - **An unpacked ZIP without the installer:** download a new ZIP and run the installer (Windows: `install.bat`, Linux: `./install.sh`).
@@ -189,6 +189,10 @@ Optional access to the program from a phone or another computer through a Cloudf
 **A new feature is not visible after an update:** refresh the page with Ctrl+F5.
 
 ## What's new
+
+**1.0.58**
+
+- **Windows updates itself:** every hour it checks GitHub and, when a newer version exists, downloads it, installs it and restarts the program (not while messages are being sent). An **Install updates automatically** switch in the Updates tab.
 
 **1.0.56**
 

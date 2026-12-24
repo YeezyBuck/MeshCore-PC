@@ -583,6 +583,7 @@ canvas{width:100%;height:170px;display:block}
     <div class="row" style="margin-top:10px"><b id="uver"></b></div>
     <div id="umode" style="margin-top:6px"></div>
     <div class="row"><button class="b" id="ucheck">Sprawdź aktualizacje</button><span class="mute" id="uinfo"></span></div>
+    <div class="row" id="uauto" hidden><label title="Program sam sprawdza GitHub co godzinę; gdy jest nowsza wersja, pobiera ją, instaluje i restartuje się (na 1–3 minuty). Nie restartuje w trakcie wysyłania wiadomości"><input type="checkbox" id="uautoc"> Instaluj aktualizacje automatycznie</label><span class="mute" id="uautoi"></span></div>
     <div id="ures" style="margin-top:10px"></div>
     <div id="ulast" style="margin-top:10px"></div>
   </div>
@@ -1977,7 +1978,7 @@ async function installUpdate(r, btn, force) {
 }
 // jak aktualizuje się ta instalacja: Windows (z programu), serwer z Linuksem (sam, z GitHuba), klon gita (git pull), rozpakowany ZIP
 const updHow = kind => ({
-  windows: t('Aktualizacja z programu: przycisk poniżej instaluje nową wersję instalatorem (z kopią poprzedniej).'),
+  windows: t('Aktualizacja z programu: program sam sprawdza GitHub co godzinę, pobiera nową wersję, instaluje ją (z kopią poprzedniej) i restartuje się. Przycisk poniżej robi to od razu, na żądanie.'),
   'linux-server': t('Serwer z Linuksem aktualizuje się sam: timer pobiera nową wersję z GitHuba co 5 minut, restartuje usługę i w razie błędu wraca do poprzedniej. Nic nie trzeba klikać.'),
   git: t('Ten folder to klon repozytorium git: zaktualizuj poleceniem git pull i zrestartuj program. Instalacja z programu jest tu wyłączona.'),
   zip: t('To rozpakowany ZIP bez instalatora: pobierz nowy ZIP z GitHuba i uruchom instalator (Windows: install.bat, Linux: ./install.sh; serwer: sudo ./install.sh --server --auto-update).')})[kind] || '';
@@ -1990,6 +1991,11 @@ async function loadUpdTab() {
   if (s.restart_needed) mode.append(el('div', {className: 'st bad', textContent: t('Na dysku są pliki w wersji {d}, a działa {v}: zrestartuj program, żeby ich użyć.', {d: s.disk_version, v: s.version})}));
   if (s.auto) {
     mode.append(el('div', {className: 'st ' + (s.auto.active && !s.auto.bad ? 'good' : 'bad'), textContent: (s.auto.active ? t('Automatyczne aktualizacje: włączone ({timer}).', {timer: s.auto.timer}) : t('Automatyczne aktualizacje: wyłączone ({timer}).', {timer: s.auto.timer})) + (s.auto.bad ? ' ' + t('Wersja {sha} nie uruchomiła się, serwer wrócił do poprzedniej i jej nie ponawia.', {sha: s.auto.bad}) : '')}));
+  }
+  $('#uauto').hidden = s.kind !== 'windows';
+  if (s.kind === 'windows') {
+    $('#uautoc').checked = !!s.auto_update;
+    $('#uautoi').textContent = s.auto_update ? (s.auto_checked ? t('ostatnie sprawdzenie: {when}', {when: new Date(s.auto_checked * 1000).toLocaleTimeString(I18N.locale(), {hour: '2-digit', minute: '2-digit'})}) : t('pierwsze sprawdzenie za kilka minut po uruchomieniu')) + (s.auto_note ? ' · ' + s.auto_note : '') : '';
   }
   $('#ucheck').textContent = s.kind === 'windows' ? t('Sprawdź aktualizacje') : t('Sprawdź, czy są nowsze pliki w repozytorium');
   const box = $('#ulast'); box.innerHTML = '';
@@ -2026,6 +2032,7 @@ async function init() {
   $('#cfrom').onchange = () => loadContacts().catch(e => toast(e.message, true));
   B('#ccopy', async () => { const r = await api('contacts_copy', {from: state.sel, to: $('#ccopyto').value, only_fav: true}); toast(t('Skopiowano ulubionych: {n}', {n: r.copied})); });
   B('#ucheck', checkUpdates);
+  $('#uautoc').onchange = e => api('update_auto_set', {on: e.target.checked}).then(() => { toast(t('Zapisano')); loadUpdTab().catch(() => {}); }).catch(x => toast(x.message, true));
   B('#cc_save', ccSave); B('#cc_read', ccLoad); B('#cc_copy', ccCopy); B('#cc_evref', ccLoadEvents);
   B('#scanbtn', scan); B('#hlinks', openLinks);
   B('#rstart', async () => { toast(t('Uruchamiam tunel (do 40 s)…')); await api('remote_start'); toast(t('Dostęp zdalny włączony')); loadRemote(); });

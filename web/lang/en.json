@@ -867,7 +867,6 @@
  "(co {k}-ty z {total})": "(every {k}th of {total})",
  "Odtwórz": "Play",
  "Pauza": "Pause",
- "Aktualizacja z programu: przycisk poniżej instaluje nową wersję instalatorem (z kopią poprzedniej).": "Update from the program: the button below installs the new version with the installer (keeping a copy of the previous one).",
  "Serwer z Linuksem aktualizuje się sam: timer pobiera nową wersję z GitHuba co 5 minut, restartuje usługę i w razie błędu wraca do poprzedniej. Nic nie trzeba klikać.": "A Linux server updates itself: a timer fetches the new version from GitHub every 5 minutes, restarts the service and goes back to the previous one on failure. Nothing to click.",
  "Ten folder to klon repozytorium git: zaktualizuj poleceniem git pull i zrestartuj program. Instalacja z programu jest tu wyłączona.": "This folder is a git clone: update with git pull and restart the program. Installing from the program is disabled here.",
  "To rozpakowany ZIP bez instalatora: pobierz nowy ZIP z GitHuba i uruchom instalator (Windows: install.bat, Linux: ./install.sh; serwer: sudo ./install.sh --server --auto-update).": "This is an unpacked ZIP without the installer: download a new ZIP from GitHub and run the installer (Windows: install.bat, Linux: ./install.sh; server: sudo ./install.sh --server --auto-update).",
@@ -882,5 +881,12 @@
  "Wersja {sha} nie uruchomiła się, serwer wrócił do poprzedniej i jej nie ponawia.": "Version {sha} did not start; the server went back to the previous one and will not retry it.",
  "Sprawdź, czy są nowsze pliki w repozytorium": "Check for newer files in the repository",
  "2 godziny": "2 hours",
- "12 godzin": "12 hours"
+ "12 godzin": "12 hours",
+ "Program sam sprawdza GitHub co godzinę; gdy jest nowsza wersja, pobiera ją, instaluje i restartuje się (na 1–3 minuty). Nie restartuje w trakcie wysyłania wiadomości": "The program checks GitHub every hour; when there is a newer version it downloads it, installs it and restarts (for 1–3 minutes). It does not restart while messages are being sent",
+ "Instaluj aktualizacje automatycznie": "Install updates automatically",
+ "Aktualizacja z programu: program sam sprawdza GitHub co godzinę, pobiera nową wersję, instaluje ją (z kopią poprzedniej) i restartuje się. Przycisk poniżej robi to od razu, na żądanie.": "Update from the program: it checks GitHub by itself every hour, downloads the new version, installs it (keeping a copy of the previous one) and restarts. The button below does it right away, on demand.",
+ "ostatnie sprawdzenie: {when}": "last check: {when}",
+ "pierwsze sprawdzenie za kilka minut po uruchomieniu": "the first check comes a few minutes after start",
+ "instaluję {sha}": "installing {sha}",
+ "automatyczna aktualizacja do {sha} nie powiodła się, czekam na nowszą wersję": "the automatic update to {sha} failed, waiting for a newer version"
 }
