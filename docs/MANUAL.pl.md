@@ -121,15 +121,14 @@ Zakładka służy do odczytu i obsługi repeaterów przez radio (repeater nie mu
 
 ## Topologia sieci
 
-Zakładka **Topologia** pokazuje, **kto kogo słyszy**: graf węzłów (repeaterów, pokoi i innych) połączonych tam, gdzie widać, że pakiet przeszedł z jednego do drugiego. Powstaje z dziennika odbioru (kolejni repeatery na trasie pakietu, ostatni z nich i Twoje radia, nadawca anonsu i pierwszy repeater) oraz z list sąsiadów odpytywanych repeaterów.
+**Topologia** pokazuje, **kto kogo słyszy**: węzły (repeatery, pokoje i inne) połączone tam, gdzie widać, że pakiet przeszedł z jednego do drugiego. To warstwa na zakładce **Mapa**: zaznacz **Sieć (kto kogo słyszy)**. Powstaje z dziennika odbioru (kolejni repeatery na trasie pakietu, ostatni z nich i Twoje radia, nadawca anonsu i pierwszy repeater) oraz z list sąsiadów odpytywanych repeaterów. Wszystko jest na tle mapy (offline albo OpenStreetMap), więc węzły stoją tam, gdzie są naprawdę.
 
-- **Na mapie (czytelniej):** na zakładce **Mapa** włącz **Sieć (kto kogo słyszy)** albo kliknij **Pokaż na mapie** tutaj. Te same połączenia są wtedy narysowane na tle mapy (offline albo OpenStreetMap), z filtrami: okres, minimum pakietów na połączenie, minimalny SNR, **tylko repeatery i pokoje** oraz **tylko szkielet** (ukrywa węzły z jednym połączeniem). Kliknięcie węzła na mapie wygasza resztę, pokazuje jego sąsiadów w panelu pod mapą i podpisuje tylko ich. Przybliżanie odsłania podpisy.
-- **Okres** i **minimum pakietów na połączenie** odsiewają przypadkowe, jednorazowe połączenia. **Układ:** wg pozycji (jak na mapie; węzły bez pozycji leżą na dole) albo siłowy (rozmieszcza według powiązań).
-- **Kółko** to repeater (rozmiar rośnie z liczbą tras, które przez niego szły), **kwadrat** to pokój, **romb** inny węzeł, **gwiazda** to Ty. Grubość linii to liczba pakietów, kolor to SNR tam, gdzie go znamy (zielony dobry, żółty średni, czerwony słaby, szary: brak pomiaru).
-- **Kliknięcie węzła** wygasza resztę i pokazuje jego połączenia. Kółko myszy przybliża, przeciąganie przesuwa.
-- **Animacje (na mapie):** gdy radio odbiera pakiet, po jego drodze (nadawca, kolejne repeatery, Ty) przebiega jasny impuls, a węzeł, do którego dotarł, chwilę świeci. Widać, które repeatery są teraz aktywne. Impuls rysujemy tylko tam, gdzie znamy kolejne węzły; nierozpoznany skrót przerywa drogę. Przełącznik **animacje** je wyłącza (domyślnie wyłączone, gdy system ma włączone „ogranicz ruch”).
-- **Historia:** wiersz pod filtrami odtwarza pakiety z dziennika odbioru przyspieszone (od ostatniej godziny do doby; szybkość ×60 do ×7200; dłuższe okresy są zbyt ubogie w szczegóły, żeby coś na nich było widać), z suwakiem czasu i pauzą. Pokazuje pory dnia, awarie i to, czy węzeł milknie o stałych porach. Przy bardzo dużej liczbie pakietów program odtwarza co którykolwiek (informuje o tym).
-- **Węzły kluczowe:** dla każdego repeatera program liczy, ilu znanych węzłów przestałoby być osiągalnych od Twoich radiów, gdyby on zamilkł. Czerwona obwódka oznacza, że takich jest dużo (własny repeater zwykle wygrywa, bo przez niego idzie większość ruchu).
+- **Okres** to od 1 do 24 godzin: krótszy pokazuje stan „tu i teraz”, dłuższy ruch z całej doby. Zmiana okresu ustawia sensowny próg **pakietów na połączenie** (przy godzinie 1, przy dobie 3), który możesz zmienić; gdy ruchu jest mało, program obniża go sam do 1. Odsiewa on przypadkowe, jednorazowe połączenia. Dodatkowo: minimalny **SNR**, **tylko repeatery i pokoje** oraz **tylko szkielet** (ukrywa węzły z jednym połączeniem).
+- Wielkość węzła rośnie z liczbą tras, które przez niego szły. Grubość linii to liczba pakietów, kolor to SNR tam, gdzie go znamy (zielony dobry, żółty średni, czerwony słaby, szary: brak pomiaru).
+- **Kliknięcie węzła** wygasza resztę, pokazuje jego sąsiadów w panelu pod mapą i podpisuje tylko ich. Przybliżanie odsłania podpisy.
+- **Węzły kluczowe:** tabela pod mapą pokazuje dla każdego repeatera, ilu znanych węzłów przestałoby być osiągalnych od Twoich radiów, gdyby on zamilkł. Czerwona obwódka na mapie oznacza, że takich jest dużo (własny repeater zwykle wygrywa, bo przez niego idzie większość ruchu).
+- **Animacje:** gdy radio odbiera pakiet, po jego drodze (nadawca, kolejne repeatery, Ty) przebiega jasny impuls, a węzeł, do którego dotarł, chwilę świeci. Widać, które repeatery są teraz aktywne. Impuls rysujemy tylko tam, gdzie znamy kolejne węzły; nierozpoznany skrót przerywa drogę. Przełącznik **animacje** je wyłącza (domyślnie wyłączone, gdy system ma włączone „ogranicz ruch”).
+- **Historia:** wiersz pod filtrami odtwarza pakiety z dziennika odbioru przyspieszone (od ostatniej godziny do doby; szybkość ×60 do ×7200), z suwakiem czasu i pauzą. Pokazuje pory dnia, awarie i to, czy węzeł milknie o stałych porach. Przy bardzo dużej liczbie pakietów program odtwarza co któryś (informuje o tym).
 
 **Ograniczenia:** skrót trasy (1–2 B) bywa niejednoznaczny. Takiego repeatera program nie zgaduje, tylko przerywa łańcuch, więc część połączeń może brakować. To oszacowanie z tego, co słyszały Twoje radia, a nie pełny obraz sieci.
 
@@ -189,6 +188,10 @@ Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloud
 **Nie widać nowej funkcji po aktualizacji:** odśwież stronę klawiszami Ctrl+F5.
 
 ## Co nowego
+
+**1.0.59**
+
+- **Topologia jest teraz na mapie** (zakładka Mapa, warstwa „Sieć”): usunąłem osobny, nieczytelny graf. Okres od 1 do 24 godzin (z sensownym progiem pakietów dla każdego), tabela węzłów kluczowych pod mapą.
 
 **1.0.58**
 

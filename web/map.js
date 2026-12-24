@@ -14,7 +14,7 @@ const MAP = (() => {
   const dark = () => { const t = document.documentElement.dataset.theme || 'dark'; return t === 'dark' || (t === 'auto' && !!window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); };
   const saved = (() => { try { return JSON.parse(localStorage.getItem('mc_map') || '{}'); } catch (e) { return {}; } })();
   const S = Object.assign({lat: 52, lon: 19, z: 6}, saved.view || {});
-  const opt = Object.assign({types: {1: true, 2: true, 3: true, 4: true}, age: 0, src: '', fav: false, chat: false, q: '', bg: 'off', dim: dark(), cov: false, covdev: 'all', covper: 7, covmode: 'now', net: false, netper: 7, netmin: 5, netrep: true, netleaf: true, netsnr: -99, anim: !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)}, saved, {view: undefined});
+  const opt = Object.assign({types: {1: true, 2: true, 3: true, 4: true}, age: 0, src: '', fav: false, chat: false, q: '', bg: 'off', dim: dark(), cov: false, covdev: 'all', covper: 7, covmode: 'now', net: false, nethrs: 24, netmin: 5, netrep: true, netleaf: true, netsnr: -99, anim: !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)}, saved, {view: undefined});
   if (!BG[opt.bg]) opt.bg = 'off';
   let cv, g, W = 0, H = 0, dpr = 1, items = [], hover = null, sel = null, route = null, raf = 0, ready = false, hadView = !!saved.view, dragged = false;
   const tiles = new Map();
@@ -84,11 +84,14 @@ const MAP = (() => {
 
   // ---------------------------------------------------------------- sieć: kto kogo słyszy (graf z dziennika odbioru na tle mapy)
   const net = {raw: null, nodes: new Map(), edges: [], shown: new Set(), info: null};
+  const NET_MIN = {1: 1, 3: 1, 6: 2, 12: 2, 24: 3};  // domyślny próg pakietów na połączenie dla okresu w godzinach
   const netOn = () => opt.net && net.raw;
   async function loadNet() {
     if (!opt.net) return;
-    net.raw = await api('topology', {days: +opt.netper || 7, min_n: +opt.netmin || 3});
-    netBuild(); net.fade = performance.now(); netUi(); redraw();
+    const get = () => api('topology', {days: (+opt.nethrs || 24) / 24, min_n: +opt.netmin || 3});
+    net.raw = await get(); netBuild();
+    if (net.edges.length < 3 && opt.netmin > 1) { opt.netmin = 1; net.raw = await get(); netBuild(); save(); }  // mało ruchu (np. jedno radio, krótki okres): obniżamy próg zamiast pokazywać pustą mapę
+    net.fade = performance.now(); netUi(); redraw();
   }
   function netBuild() {
     const d = net.raw; if (!d) return;
@@ -100,7 +103,7 @@ const MAP = (() => {
       nodes.set(n.key, Object.assign({}, n, pos));
     });
     let edges = d.edges.filter(e => nodes.has(e.a) && nodes.has(e.b) && (e.snr == null || e.snr >= opt.netsnr));
-    if (opt.netleaf) for (let pass = 0; pass < 3; pass++) {  // ukrywamy węzły z jednym połączeniem: zostaje szkielet
+    if (opt.netleaf) for (let pass = 0; pass < 1; pass++) {  // ukrywamy węzły z jednym połączeniem (jednorazowo, bez kaskady): zostaje szkielet
       const deg = new Map(); edges.forEach(e => { deg.set(e.a, (deg.get(e.a) || 0) + 1); deg.set(e.b, (deg.get(e.b) || 0) + 1); });
       const keep = k => k === 'me' || (deg.get(k) || 0) >= 2 || (sel && sel.key === k);
       const next = edges.filter(e => keep(e.a) && keep(e.b)); if (next.length === edges.length) break; edges = next;
@@ -111,10 +114,19 @@ const MAP = (() => {
     net.info = {nodes: net.nodes.size, edges: edges.length, nopos: [...nopos].filter(k => d.nodes.find(n => n.key === k && (n.type === 2 || n.type === 3))).length, paths: d.paths};
   }
   function netUi() {
-    $('#mnetbox').hidden = !opt.net; $('#mrpbox').hidden = !opt.net; $('#manim').checked = !!opt.anim;
-    $('#mnetper').value = String(opt.netper); $('#mnetmin').value = String(opt.netmin); $('#mnetrep').checked = !!opt.netrep; $('#mnetleaf').checked = !!opt.netleaf; $('#mnetsnr').value = String(opt.netsnr);
-    const i = net.info;
+    $('#mnetbox').hidden = !opt.net; $('#mnethint').hidden = !opt.net; $('#mrpbox').hidden = !opt.net; $('#manim').checked = !!opt.anim;
+    $('#mnetper').value = String(opt.nethrs); $('#mnetmin').value = String(opt.netmin); $('#mnetrep').checked = !!opt.netrep; $('#mnetleaf').checked = !!opt.netleaf; $('#mnetsnr').value = String(opt.netsnr);
+    keyTable(); const i = net.info;
     $('#mnetinfo').textContent = !i ? '' : [t('węzłów: {n}', {n: i.nodes}), t('połączeń: {n}', {n: i.edges}), i.nopos ? t('repeaterów bez pozycji: {n}', {n: i.nopos}) : '', t('tras w dzienniku: {n}', {n: i.paths})].filter(Boolean).join(' · ');
+  }
+  function keyTable() {  // repeatery, bez których odpadają od nas inne węzły, i te, przez które idzie najwięcej tras
+    const card = $('#mkeycard'), box = $('#mkey'); card.hidden = !opt.net || !net.raw; box.innerHTML = ''; if (card.hidden) return;
+    const top = net.raw.nodes.filter(n => n.type === 2 || n.type === 3).sort((a, b) => b.cut - a.cut || b.through - a.through).slice(0, 12);
+    if (!top.length) { box.append(el('p', {className: 'mute', textContent: t('Za mało danych. Zmniejsz próg pakietów albo wydłuż okres.')})); return; }
+    const tb = el('table'); tb.append(el('tr', {}, ...[t('Repeater'), t('Tras przez niego'), t('Połączeń'), t('Bez niego odpada od Ciebie')].map(x => el('th', {textContent: x}))));
+    top.forEach(n => { const r = el('tr', {style: 'cursor:pointer'}, el('td', {textContent: n.name}), el('td', {textContent: n.through}), el('td', {textContent: n.deg}), el('td', {textContent: n.cut ? n.cut + ' ' + t('węzłów') : '-', style: n.cut >= 3 ? 'color:var(--bad);font-weight:bold' : ''}));
+      r.onclick = () => { const o = items.find(i => i.key === n.key); if (o) select(o, true); }; tb.append(r); });
+    box.append(tb, el('p', {className: 'mute', textContent: t('„Bez niego odpada”: ilu znanych węzłów przestałoby być osiągalnych od Twoich radiów, gdyby ten repeater zamilkł (według połączeń z tego okresu). To oszacowanie z dziennika odbioru, nie pewnik.')}));
   }
   function neighbours(key) {
     return net.edges.filter(e => e.a === key || e.b === key).map(e => ({e, o: e.a === key ? e.b : e.a})).map(x => ({...x, n: x.o === 'me' ? net.me : net.nodes.get(x.o)})).filter(x => x.n).sort((a, b) => b.e.n - a.e.n);
@@ -492,7 +504,7 @@ const MAP = (() => {
     const netGo = () => loadNet().catch(e => toast(e.message, true));
     $('#mcov').onchange = e => { opt.cov = e.target.checked; if (opt.cov) opt.net = false; save(); syncUi(); netUi(); covUi(); if (opt.cov) covGo(); else redraw(); };
     $('#mnet').onchange = e => { opt.net = e.target.checked; if (opt.net) opt.cov = false; save(); syncUi(); covUi(); if (opt.net) netGo(); else { netUi(); redraw(); } };
-    $('#mnetper').onchange = e => { opt.netper = +e.target.value; save(); netGo(); };
+    $('#mnetper').onchange = e => { opt.nethrs = +e.target.value; opt.netmin = NET_MIN[opt.nethrs] || 3; save(); netUi(); netGo(); };  // krótszy okres = mniej pakietów, więc niższy próg
     $('#mnetmin').onchange = e => { opt.netmin = +e.target.value; save(); netGo(); };
     $('#mnetsnr').onchange = e => { opt.netsnr = +e.target.value; save(); netBuild(); netUi(); redraw(); };
     $('#mnetrep').onchange = e => { opt.netrep = e.target.checked; save(); netBuild(); netUi(); redraw(); };
@@ -546,8 +558,5 @@ const MAP = (() => {
     if (pts.length < 2) toast(t('Nie da się narysować trasy: znam za mało pozycji. Brakuje: {list}. Węzły bez współrzędnych lub jeszcze nieznane w bazie nie mają punktu na mapie (baza uzupełnia się z odbieranych anonsów).', {list: missing.join(', ')}), true);
     else if (missing.length) toast(t('Narysowano część trasy; nie znam pozycji: {list}', {list: missing.join(', ')}));
   }
-  function showNet() {  // z zakładki Topologia: otwiera mapę z włączoną warstwą sieci
-    opt.net = true; opt.cov = false; opt.bg = opt.bg === 'off' ? 'osm' : opt.bg; save(); showTab('map');
-  }
-  return {open, redraw, resize, showNet, clearSel: () => select(null, false), pulse: chain => { if (!rp.playing) pulseChain(chain); }};
+  return {open, redraw, resize, clearSel: () => select(null, false), pulse: chain => { if (!rp.playing) pulseChain(chain); }};
 })();

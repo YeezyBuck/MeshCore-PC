@@ -121,15 +121,14 @@ This tab reads and operates repeaters over the radio (the repeater does not have
 
 ## Network topology
 
-The **Topology** tab shows **who hears whom**: a graph of nodes (repeaters, rooms and others) joined wherever a packet is seen to have gone from one to the other. It is built from the receive log (consecutive repeaters on a packet's route, the last of them and your radios, an advert's sender and the first repeater) and from the neighbour lists of repeaters you poll.
+**Topology** shows **who hears whom**: nodes (repeaters, rooms and others) joined wherever a packet is seen to have gone from one to the other. It is a layer on the **Map** tab: tick **Network (who hears whom)**. It is built from the receive log (consecutive repeaters on a packet's route, the last of them and your radios, an advert's sender and the first repeater) and from the neighbour lists of repeaters you poll. Everything is drawn over the map (offline or OpenStreetMap), so nodes stand where they really are.
 
-- **On the map (clearer):** on the **Map** tab turn on **Network (who hears whom)**, or click **Show on map** here. The same links are then drawn over the map (offline or OpenStreetMap), with filters: period, minimum packets per link, minimum SNR, **repeaters and rooms only** and **backbone only** (hides nodes with a single link). Clicking a node on the map dims the rest, lists its neighbours in the panel below the map and labels only them. Zooming in reveals the names.
-- **Period** and **minimum packets per link** filter out one-off, accidental links. **Layout:** by position (like the map; nodes without a position sit at the bottom) or force-directed (placed by their connections).
-- A **circle** is a repeater (its size grows with the number of routes that went through it), a **square** is a room, a **diamond** another node, a **star** is you. Line width is the number of packets, colour is the SNR where known (green good, yellow fair, red poor, grey: no measurement).
-- **Clicking a node** dims the rest and shows its links. The mouse wheel zooms, dragging pans.
-- **Animations (on the map):** when a radio receives a packet, a bright pulse runs along its route (sender, consecutive repeaters, you) and the node it reached glows briefly. You see which repeaters are active right now. A pulse is drawn only where the next nodes are known; an unrecognised hash breaks the route. The **animations** switch turns them off (off by default when the system has “reduce motion” on).
-- **History:** the row under the filters replays the packets from the receive log sped up (from the last hour up to a day; speed ×60 to ×7200; longer periods are too coarse to see anything in), with a time slider and pause. It shows times of day, outages and whether a node goes quiet at regular times. With a very large number of packets the program plays every n-th one (and says so).
-- **Key nodes:** for every repeater the program counts how many known nodes would stop being reachable from your radios if it went silent. A red outline means many (your own repeater usually wins, as most traffic goes through it).
+- **Period** is 1 to 24 hours: a shorter one shows the state “right now”, a longer one the traffic of the whole day. Changing the period sets a sensible threshold of **packets per link** (1 for an hour, 3 for a day) that you can change; when there is little traffic the program lowers it to 1 by itself. It filters out accidental, one-off links. Also: a minimum **SNR**, **repeaters and rooms only** and **backbone only** (hides nodes with a single link).
+- A node's size grows with the number of routes that went through it. Line width is the number of packets, colour is the SNR where known (green good, yellow fair, red poor, grey: no measurement).
+- **Clicking a node** dims the rest, lists its neighbours in the panel below the map and labels only them. Zooming in reveals the names.
+- **Key nodes:** the table below the map shows, for every repeater, how many known nodes would stop being reachable from your radios if it went silent. A red outline on the map means many (your own repeater usually wins, as most traffic goes through it).
+- **Animations:** when a radio receives a packet, a bright pulse runs along its route (sender, consecutive repeaters, you) and the node it reached glows briefly. You see which repeaters are active right now. A pulse is drawn only where the next nodes are known; an unrecognised hash breaks the route. The **animations** switch turns them off (off by default when the system has “reduce motion” on).
+- **History:** the row under the filters replays the packets from the receive log sped up (from the last hour up to a day; speed ×60 to ×7200), with a time slider and pause. It shows times of day, outages and whether a node goes quiet at regular times. With a very large number of packets the program plays every n-th one (and says so).
 
 **Limits:** a route hash (1–2 B) is sometimes ambiguous. The program does not guess such a repeater but breaks the chain, so some links may be missing. This is an estimate from what your radios heard, not the complete network.
 
@@ -189,6 +188,10 @@ Optional access to the program from a phone or another computer through a Cloudf
 **A new feature is not visible after an update:** refresh the page with Ctrl+F5.
 
 ## What's new
+
+**1.0.59**
+
+- **Topology is now on the map** (Map tab, “Network” layer): the separate, hard-to-read graph is gone. A period from 1 to 24 hours (with a sensible packet threshold for each), a key-nodes table below the map.
 
 **1.0.58**
 

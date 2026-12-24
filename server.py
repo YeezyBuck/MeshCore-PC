@@ -2716,7 +2716,7 @@ async def op_topology(body):
     """Kto kogo slyszy: krawedzie z tras pakietow w dzienniku odbioru (kolejni repeatery na trasie, ostatni z nich i my, nadawca anonsu
     i pierwszy repeater) oraz z list sasiadow odpytywanych repeaterow. Skrot trasy bez jednoznacznego repeatera przerywa lancuch
     (nie zgadujemy). Dla kazdego repeatera liczymy tez, ile wezlow odpadloby od nas, gdyby go zabraklo."""
-    days = max(0.1, min(float(body.get("days") or 7), 365))
+    days = max(0.02, min(float(body.get("days") or 7), 365))
     min_n = max(1, int(body.get("min_n") or 2))
     t0 = now() - days * 86400
     ref, own, res = CFG.get("home"), own_identities(), hop_resolver()

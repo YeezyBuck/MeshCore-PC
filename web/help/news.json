@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.0.59",
+  "pl": [
+   "**Topologia jest teraz na mapie** (zakładka Mapa, warstwa „Sieć”): usunąłem osobny, nieczytelny graf. Okres od 1 do 24 godzin (z sensownym progiem pakietów dla każdego), tabela węzłów kluczowych pod mapą."
+  ],
+  "en": [
+   "**Topology is now on the map** (Map tab, “Network” layer): the separate, hard-to-read graph is gone. A period from 1 to 24 hours (with a sensible packet threshold for each), a key-nodes table below the map."
+  ]
+ },
+ {
   "version": "1.0.58",
   "pl": [
    "**Windows aktualizuje się sam:** co godzinę sprawdza GitHub, a gdy jest nowsza wersja, pobiera ją, instaluje i restartuje program (nie w trakcie wysyłania wiadomości). Przełącznik **Instaluj aktualizacje automatycznie** w zakładce Aktualizacje."
