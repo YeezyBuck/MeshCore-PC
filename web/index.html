@@ -49,8 +49,6 @@ mark{background:#d2992255;color:inherit;border-radius:2px;padding:0 1px}
 .flash{animation:flash 2.6s}@keyframes flash{0%,70%{outline:2px solid var(--acc)}100%{outline:2px solid transparent}}
 #sres{max-height:45vh;overflow:auto}
 .heat{border-collapse:collapse;font-size:11px}.heat td,.heat th{padding:2px 3px;text-align:center;min-width:26px;color:#fff}.heat th{color:var(--mute);font-weight:normal}.heat td.e{background:var(--line)}
-#tsvg{width:100%;height:68vh;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:grab;touch-action:none}
-#tsvg text{fill:var(--ink);font-size:10px;pointer-events:none}.tkey tr{cursor:pointer}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:10px 0}
 .tile{border:1px solid var(--line);border-left:4px solid var(--line);border-radius:8px;padding:8px 10px;cursor:help}
 .tile b{display:block;font-size:20px}.tile span{color:var(--mute);font-size:12px}
@@ -265,13 +263,14 @@ canvas{width:100%;height:170px;display:block}
       <button class="b s" id="mcovign" hidden></button>
     </div>
     <div class="row" id="mnetbox" hidden>
-      <label>okres <select id="mnetper"><option value="1">24 godziny</option><option value="7">7 dni</option><option value="30">30 dni</option></select></label>
+      <label>okres <select id="mnetper"><option value="1">1 godzina</option><option value="3">3 godziny</option><option value="6">6 godzin</option><option value="12">12 godzin</option><option value="24">24 godziny</option></select></label>
       <label>min. pakietów na połączenie <select id="mnetmin"><option>1</option><option>2</option><option>3</option><option>5</option><option>10</option><option>30</option></select></label>
       <label>SNR <select id="mnetsnr"><option value="-99">dowolny</option><option value="-5">od −5 dB</option><option value="0">od 0 dB</option><option value="5">od 5 dB</option></select></label>
       <label title="Ukrywa companiony i inne węzły; zostają repeatery i pokoje"><input type="checkbox" id="mnetrep"> tylko repeatery i pokoje</label>
       <label title="Ukrywa węzły z jednym połączeniem, zostaje szkielet sieci"><input type="checkbox" id="mnetleaf"> tylko szkielet</label>
       <span class="mute" id="mnetinfo"></span>
     </div>
+    <div class="mute" id="mnethint" hidden>Wielkość węzła rośnie z liczbą tras, które przez niego szły. Grubość linii to liczba pakietów, kolor to SNR (zielony dobry, żółty średni, czerwony słaby). Czerwona obwódka: bez tego repeatera odpadają od Ciebie inne węzły. Kliknięcie węzła pokazuje jego połączenia i sąsiadów.</div>
     <div class="row" id="mrpbox" hidden>
       <label title="Impulsy wzdłuż drogi odbieranych pakietów (na żywo) i płynne przejścia. Szanuje ustawienie systemu „ogranicz ruch”"><input type="checkbox" id="manim"> animacje</label>
       <span class="mute">Historia:</span>
@@ -308,6 +307,7 @@ canvas{width:100%;height:170px;display:block}
     <div class="mute" id="mbgnote"></div>
   </div>
   <div class="card" id="mpanel" hidden></div>
+  <div class="card" id="mkeycard" hidden><h3>Węzły kluczowe <button class="b s hq" onclick="openHelp('topology')" title="Pomoc: topologia sieci">?</button></h3><div id="mkey"></div></div>
 </section>
 
 <!-- URZĄDZENIA -->
@@ -447,24 +447,6 @@ canvas{width:100%;height:170px;display:block}
   </div>
 </section>
 
-<!-- TOPOLOGIA -->
-<section class="tab" id="t-topo">
-  <div class="card">
-    <h3>Kto kogo słyszy <button class="b s hq" onclick="openHelp('topology')" title="Pomoc: topologia">?</button> <span class="mute" id="tinfo" style="font-weight:normal"></span></h3>
-    <div class="row">
-      <label>okres <select id="tdays"><option value="1">24 h</option><option value="7" selected>7 dni</option><option value="30">30 dni</option></select></label>
-      <label>min. pakietów na połączenie <select id="tmin"><option>1</option><option>2</option><option selected>3</option><option>5</option><option>10</option><option>30</option></select></label>
-      <label>układ <select id="tlay"><option value="geo">wg pozycji</option><option value="force">siłowy</option></select></label>
-      <label><input type="checkbox" id="tnames" checked> nazwy</label>
-      <button class="b" id="tgo">Odśwież</button>
-    </div>
-    <div class="row"><button class="b" id="tmap" title="Te same połączenia na tle mapy, z filtrami (czytelniej przy dużej sieci)">Pokaż na mapie</button></div>
-    <svg id="tsvg" viewBox="0 0 1000 640" role="img" aria-label="Graf połączeń między węzłami"></svg>
-    <div class="mute">Kółko = repeater, kwadrat = pokój, romb = inny węzeł, gwiazda = Ty. Grubość linii to liczba pakietów, kolor to SNR (zielony dobry, żółty średni, czerwony słaby, szary: brak pomiaru). Czerwona obwódka: węzeł, bez którego odpadają od Ciebie inne. Kółkiem myszy przybliżasz, przeciągnięciem przesuwasz, kliknięcie węzła pokazuje jego połączenia.</div>
-    <div id="tsel" style="margin-top:8px"></div>
-  </div>
-  <div class="card"><h3>Węzły kluczowe</h3><div id="tkey"></div></div>
-</section>
 
 <!-- TRASY I PING -->
 <section class="tab" id="t-net">
@@ -612,7 +594,7 @@ canvas{width:100%;height:170px;display:block}
 const $ = s => document.querySelector(s);
 const state = {devices: [], sel: null, tab: 'msg', chan: 0, dm: null, chans: ['Public'], home: null, hops: [], cfg: null, contacts: []};
 const REMOTE_VIEW = location.protocol === 'https:';  // lokalnie jest http://127.0.0.1, przez tunel https
-const TABS = [['msg','Wiadomości'],['con','Kontakty'],['map','Mapa'],['dev','Urządzenia'],['rpt','Repeatery'],['net','Trasy i ping'],['topo','Topologia'],['test','Testy'],['log','Dziennik odbioru'],['rem','Dostęp zdalny'],['upd','Aktualizacje'],['help','Pomoc']]
+const TABS = [['msg','Wiadomości'],['con','Kontakty'],['map','Mapa'],['dev','Urządzenia'],['rpt','Repeatery'],['net','Trasy i ping'],['test','Testy'],['log','Dziennik odbioru'],['rem','Dostęp zdalny'],['upd','Aktualizacje'],['help','Pomoc']]
   .filter(t => !(REMOTE_VIEW && (t[0] === 'rem' || t[0] === 'upd')));
 const STATES = {connected: 'połączone', connecting: 'łączenie', disconnected: 'rozłączone', error: 'błąd'};
 const stateName = s => STATES[s] ? t(STATES[s]) : s;
@@ -651,7 +633,7 @@ function showTab(id) {
   if (id !== 'msg') state.newSince = null;  // wyjście z wiadomości: to, co było nowe, przestaje być wyróżnione
   state.tab = id; renderNav();
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 't-'+id));
-  const f = {msg: loadMsgs, con: loadContacts, map: () => MAP.open(), dev: loadDevTab, rpt: loadRptTab, net: loadNetTab, topo: loadTopo, test: loadTestTab, log: loadLog, rem: loadRemote, upd: loadUpdTab, help: loadHelpTab}[id];
+  const f = {msg: loadMsgs, con: loadContacts, map: () => MAP.open(), dev: loadDevTab, rpt: loadRptTab, net: loadNetTab, test: loadTestTab, log: loadLog, rem: loadRemote, upd: loadUpdTab, help: loadHelpTab}[id];
   if (f) f().catch(e => { if (state.devices.length) toast(e.message, true); });  // bez urządzeń nie ma czego zgłaszać
 }
 function renderDevs() {
@@ -1628,91 +1610,6 @@ async function loadHeat() {
   sum.textContent = parts.join(' · ') + '. ' + (met === 'noise' ? t('Kolor: zielony = cicho, czerwony = głośno.') : t('Kolor: zielony = mało błędów, czerwony = dużo.'));
 }
 
-// ---------- topologia sieci (kto kogo słyszy)
-const SVGNS = 'http://www.w3.org/2000/svg';
-const sv = (tag, attrs = {}, ...kids) => { const e = document.createElementNS(SVGNS, tag); Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); kids.forEach(k => e.append(k)); return e; };
-const TOPO = {data: null, sel: null, view: null};
-async function loadTopo() {
-  $('#tinfo').textContent = t('liczę…');
-  const r = await api('topology', {days: +$('#tdays').value, min_n: +$('#tmin').value});
-  TOPO.data = r; TOPO.sel = null; drawTopo(); keyTable();
-  $('#tinfo').textContent = t('{n} węzłów, {e} połączeń, {p} tras w dzienniku', {n: r.nodes.length, e: r.edges.length, p: r.paths});
-}
-function layoutTopo(nodes, edges, mode) {
-  const W = 1000, H = 640, P = 40, pos = {}, geo = nodes.filter(n => n.lat != null);
-  if (mode === 'geo' && geo.length > 1) {
-    const lat0 = geo.reduce((a, n) => a + n.lat, 0) / geo.length, k = Math.cos(lat0 * Math.PI / 180);
-    const q = (a, f) => { const b = [...a].sort((u, v) => u - v); return b[Math.min(b.length - 1, Math.max(0, Math.round(f * (b.length - 1))))]; };  // pojedyncze odległe węzły nie rozciągają układu
-    const xs = geo.map(n => n.lon * k), ys = geo.map(n => -n.lat), x0 = q(xs, .04), y0 = q(ys, .04), sc = Math.min((W - 2 * P) / ((q(xs, .96) - x0) || 1), (H - 2 * P - 40) / ((q(ys, .96) - y0) || 1));
-    const cl = (v, hi) => Math.max(8, Math.min(hi - 8, v));
-    geo.forEach(n => { pos[n.key] = [cl(P + (n.lon * k - x0) * sc, W), cl(P + (-n.lat - y0) * sc, H - 40)]; });
-    const rest = nodes.filter(n => n.lat == null); rest.forEach((n, i) => { pos[n.key] = [P + (i + .5) * (W - 2 * P) / rest.length, H - 20]; });
-    return pos;
-  }
-  const ids = nodes.map(n => n.key), idx = Object.fromEntries(ids.map((k, i) => [k, i])), N = ids.length;
-  const x = ids.map((_, i) => W / 2 + 250 * Math.cos(2 * Math.PI * i / N)), y = ids.map((_, i) => H / 2 + 250 * Math.sin(2 * Math.PI * i / N));
-  const kk = Math.sqrt(W * H / Math.max(N, 1)) * 0.7, links = edges.map(e => [idx[e.a], idx[e.b]]);
-  for (let it = 0; it < 220; it++) {
-    const dx = new Array(N).fill(0), dy = new Array(N).fill(0), tmp = 1 - it / 220;
-    for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) { let ex = x[i] - x[j], ey = y[i] - y[j], d = Math.hypot(ex, ey) || .01, f = kk * kk / d / d; dx[i] += ex * f; dy[i] += ey * f; dx[j] -= ex * f; dy[j] -= ey * f; }
-    links.forEach(([a, b]) => { const ex = x[a] - x[b], ey = y[a] - y[b], d = Math.hypot(ex, ey) || .01, f = d / kk; dx[a] -= ex * f; dy[a] -= ey * f; dx[b] += ex * f; dy[b] += ey * f; });
-    for (let i = 0; i < N; i++) { const d = Math.hypot(dx[i], dy[i]) || .01, m = Math.min(d, 30 * tmp + 1); x[i] = Math.max(P, Math.min(W - P, x[i] + dx[i] / d * m)); y[i] = Math.max(P, Math.min(H - P, y[i] + dy[i] / d * m)); }
-  }
-  ids.forEach((k, i) => { pos[k] = [x[i], y[i]]; }); return pos;
-}
-function drawTopo() {
-  const d = TOPO.data, svg = $('#tsvg'); svg.innerHTML = ''; if (!d) return;
-  const pos = layoutTopo(d.nodes, d.edges, $('#tlay').value), byKey = Object.fromEntries(d.nodes.map(n => [n.key, n]));
-  const gE = sv('g'), gN = sv('g'), gT = sv('g'), L = sv('g'); L.append(gE, gN, gT); svg.append(L);
-  const snrCol = s => s == null ? '#8d96a8' : s >= 5 ? '#3fb950' : s >= -5 ? '#d29922' : '#f85149';
-  const edgeEls = d.edges.map(e => { const a = pos[e.a], b = pos[e.b]; if (!a || !b) return null;
-    const ln = sv('line', {x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: snrCol(e.snr), 'stroke-width': (0.6 + 1.5 * Math.log10(e.n)).toFixed(2), 'stroke-opacity': .55});
-    ln.append(sv('title', {}, document.createTextNode(`${(byKey[e.a] || {}).name} ↔ ${(byKey[e.b] || {}).name}: ${t('{n} pakietów', {n: e.n})}${e.snr != null ? ', SNR ' + e.snr + ' dB' : ''}`)));
-    gE.append(ln); return [e, ln]; }).filter(Boolean);
-  const maxT = Math.max(1, ...d.nodes.map(n => n.through)), nodeEls = {};
-  d.nodes.forEach(n => { const p = pos[n.key]; if (!p) return;
-    const r = n.key === 'me' ? 9 : n.type === 2 || n.type === 3 ? 4 + 8 * Math.sqrt(n.through / maxT) : 3.5, col = n.key === 'me' ? '#58a6ff' : n.type === 2 ? '#3fb950' : n.type === 3 ? '#a371f7' : '#8d96a8';
-    const stroke = n.cut >= 3 ? '#f85149' : n.cut >= 1 ? '#d29922' : '#0b0e14';
-    let g;
-    if (n.key === 'me') g = sv('polygon', {points: Array.from({length: 10}, (_, i) => { const a = Math.PI * i / 5 - Math.PI / 2, rr = i % 2 ? r * .45 : r; return (p[0] + rr * Math.cos(a)).toFixed(1) + ',' + (p[1] + rr * Math.sin(a)).toFixed(1); }).join(' ')});
-    else if (n.type === 3) g = sv('rect', {x: p[0] - r, y: p[1] - r, width: 2 * r, height: 2 * r});
-    else if (n.type === 2) g = sv('circle', {cx: p[0], cy: p[1], r});
-    else g = sv('polygon', {points: `${p[0]},${p[1] - r} ${p[0] + r},${p[1]} ${p[0]},${p[1] + r} ${p[0] - r},${p[1]}`});
-    g.setAttribute('fill', col); g.setAttribute('stroke', stroke); g.setAttribute('stroke-width', n.cut ? 2.2 : 1); g.style.cursor = 'pointer';
-    g.append(sv('title', {}, document.createTextNode(`${n.name}${n.type === 2 ? ' (rpt)' : ''}\n${t('połączeń: {n}', {n: n.deg})}${n.through ? ', ' + t('przez niego tras: {n}', {n: n.through}) : ''}${n.cut ? '\n' + t('bez niego odpada od Ciebie: {n}', {n: n.cut}) : ''}`)));
-    g.onclick = ev => { ev.stopPropagation(); selTopo(n.key); }; gN.append(g); nodeEls[n.key] = g;
-    if ($('#tnames').checked && (n.key === 'me' || n.through >= maxT * 0.04 || n.cut >= 2)) { const tx = sv('text', {x: p[0] + r + 2, y: p[1] + 3}); tx.textContent = n.name.slice(0, 22); gT.append(tx); }
-  });
-  TOPO.els = {edgeEls, nodeEls}; svg.onclick = () => selTopo(null);
-  const vb = TOPO.view || [0, 0, 1000, 640]; svg.setAttribute('viewBox', vb.join(' '));
-  svg.onwheel = ev => { ev.preventDefault(); const rc = svg.getBoundingClientRect(), v = svg.viewBox.baseVal, f = ev.deltaY < 0 ? .85 : 1.18, mx = v.x + (ev.clientX - rc.left) / rc.width * v.width, my = v.y + (ev.clientY - rc.top) / rc.height * v.height;
-    const w = Math.min(4000, Math.max(60, v.width * f)), h = w * v.height / v.width; TOPO.view = [mx - (mx - v.x) * w / v.width, my - (my - v.y) * h / v.height, w, h]; svg.setAttribute('viewBox', TOPO.view.join(' ')); };
-  let drag = null; svg.onpointerdown = ev => { const b = svg.viewBox.baseVal; drag = {x: ev.clientX, y: ev.clientY, v: [b.x, b.y, b.width, b.height]}; };
-  svg.onpointermove = ev => { if (!drag) return; const rc = svg.getBoundingClientRect(); TOPO.view = [drag.v[0] - (ev.clientX - drag.x) / rc.width * drag.v[2], drag.v[1] - (ev.clientY - drag.y) / rc.height * drag.v[3], drag.v[2], drag.v[3]]; svg.setAttribute('viewBox', TOPO.view.join(' ')); };
-  svg.onpointerup = svg.onpointerleave = () => { drag = null; };
-  selTopo(null);
-}
-function selTopo(key) {
-  const d = TOPO.data, els = TOPO.els, box = $('#tsel'); if (!d || !els) return; TOPO.sel = key; box.innerHTML = '';
-  const near = new Set(key ? [key] : []);
-  els.edgeEls.forEach(([e, ln]) => { const on = !key || e.a === key || e.b === key; ln.setAttribute('stroke-opacity', on ? (key ? .95 : .55) : .06); if (key && on) { near.add(e.a); near.add(e.b); } });
-  Object.entries(els.nodeEls).forEach(([k, g]) => g.setAttribute('opacity', !key || near.has(k) ? 1 : .15));
-  if (!key) return;
-  const n = d.nodes.find(x => x.key === key), nb = d.edges.filter(e => e.a === key || e.b === key).map(e => ({e, o: d.nodes.find(x => x.key === (e.a === key ? e.b : e.a))})).sort((a, b) => b.e.n - a.e.n);
-  box.append(el('b', {textContent: n.name}), el('span', {className: 'mute', textContent: ' · ' + t('połączeń: {n}', {n: n.deg}) + (n.cut ? ' · ' + t('bez niego odpada od Ciebie: {n}', {n: n.cut}) : '')}));
-  const tb = el('table'); tb.append(el('tr', {}, el('th', {textContent: t('Węzeł')}), el('th', {textContent: t('Pakiety')}), el('th', {textContent: 'SNR'})));
-  nb.slice(0, 25).forEach(({e, o}) => tb.append(el('tr', {}, el('td', {textContent: o ? o.name : '?'}), el('td', {textContent: e.n}), el('td', {textContent: e.snr != null ? e.snr + ' dB' : '-'}))));
-  box.append(tb);
-}
-function keyTable() {
-  const d = TOPO.data, box = $('#tkey'); box.innerHTML = ''; if (!d) return;
-  const top = d.nodes.filter(n => n.type === 2 || n.type === 3).sort((a, b) => b.cut - a.cut || b.through - a.through).slice(0, 15);
-  if (!top.length) { box.append(el('p', {className: 'mute', textContent: t('Za mało danych. Zmniejsz próg pakietów albo wydłuż okres.')})); return; }
-  const tb = el('table', {className: 'tkey'}); tb.append(el('tr', {}, ...[t('Repeater'), t('Tras przez niego'), t('Połączeń'), t('Bez niego odpada od Ciebie')].map(x => el('th', {textContent: x}))));
-  top.forEach(n => { const r = el('tr', {}, el('td', {textContent: n.name}), el('td', {textContent: n.through}), el('td', {textContent: n.deg}), el('td', {textContent: n.cut ? n.cut + ' ' + t('węzłów') : '-', style: n.cut >= 3 ? 'color:var(--bad);font-weight:bold' : ''})); r.onclick = () => { selTopo(n.key); $('#tsvg').scrollIntoView({block: 'nearest'}); }; tb.append(r); });
-  box.append(tb, el('p', {className: 'mute', textContent: t('„Bez niego odpada”: ilu znanych węzłów przestałoby być osiągalnych od Twoich radiów, gdyby ten repeater zamilkł (według połączeń z tego okresu). To oszacowanie z dziennika odbioru, nie pewnik.')}));
-}
-
 // ---------- trasy i ping
 // wyszukiwanie: fraza w dowolnym miejscu nazwy lub klucza; wielkość liter i polskie znaki nie mają znaczenia
 const fold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
@@ -2078,8 +1975,6 @@ async function init() {
   $('#rhours').onchange = loadCharts;
   ['#hsrc', '#hdays', '#hmet'].forEach(id => { $(id).onchange = () => loadHeat().catch(e => toast(e.message, true)); });
   B('#sgo', searchMsgs); ['#sq', '#ssender'].forEach(id => { $(id).onkeydown = ev => { if (ev.key === 'Enter') searchMsgs().catch(e => toast(e.message, true)); }; });
-  B('#tgo', loadTopo); $('#tmap').onclick = () => MAP.showNet(); ['#tdays', '#tmin'].forEach(id => { $(id).onchange = () => loadTopo().catch(e => toast(e.message, true)); });
-  $('#tlay').onchange = () => { TOPO.view = null; drawTopo(); keyTable(); }; $('#tnames').onchange = drawTopo;
   B('#nping', doPing); B('#ndisc', doDisc); B('#ndet', doDetails);
   B('#nreset', async () => { await api('contact_reset_path', {device: curDev().id, key: netKey()}); toast(t('Trasa zresetowana (następna wiadomość pójdzie flood)')); });
   $('#nfind').oninput = () => fillTarget(); $('#hopfind').oninput = fillHops;

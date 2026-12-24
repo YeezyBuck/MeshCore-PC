@@ -72,8 +72,6 @@ for (const lang of ['en', 'pl']) {
   await js(`document.querySelector('#mfit').click()`); await sleep(800);
   await shot(`${lang}-network-map`, {full: true, maxH: 1250});
   await js(`localStorage.removeItem('mc_map')`);
-  await js(`window.scrollTo(0,0); showTab('topo')`); await wait(`document.querySelectorAll('#tsvg circle').length>5`); await sleep(800);
-  await shot(`${lang}-topology`, {full: true, maxH: 900});
   await js(`state.chan=1;state.dm=null;showTab('msg')`); await sleep(1200);
   await js(`$('#sq').value='radio'; searchMsgs()`); await wait(`document.querySelectorAll('#sres .sr').length>0`); await sleep(500);
   await shot(`${lang}-search`, {full: true, maxH: 900});
