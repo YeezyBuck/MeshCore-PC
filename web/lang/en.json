@@ -877,5 +877,6 @@
  "automatyczna aktualizacja do {sha} nie powiodła się, czekam na nowszą wersję": "the automatic update to {sha} failed, waiting for a newer version",
  "1 godzina": "1 hour",
  "3 godziny": "3 hours",
- "Wielkość węzła rośnie z liczbą tras, które przez niego szły. Grubość linii to liczba pakietów, kolor to SNR (zielony dobry, żółty średni, czerwony słaby). Czerwona obwódka: bez tego repeatera odpadają od Ciebie inne węzły. Kliknięcie węzła pokazuje jego połączenia i sąsiadów.": "A node's size grows with the number of routes that went through it. Line width is the number of packets, colour is SNR (green good, yellow fair, red poor). Red outline: without this repeater other nodes drop off from you. Clicking a node shows its links and neighbours."
+ "Wielkość węzła rośnie z liczbą tras, które przez niego szły. Grubość linii to liczba pakietów, kolor to SNR (zielony dobry, żółty średni, czerwony słaby). Czerwona obwódka: bez tego repeatera odpadają od Ciebie inne węzły. Kliknięcie węzła pokazuje jego połączenia i sąsiadów.": "A node's size grows with the number of routes that went through it. Line width is the number of packets, colour is SNR (green good, yellow fair, red poor). Red outline: without this repeater other nodes drop off from you. Clicking a node shows its links and neighbours.",
+ "Topologia": "Topology"
 }

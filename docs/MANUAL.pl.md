@@ -121,7 +121,7 @@ Zakładka służy do odczytu i obsługi repeaterów przez radio (repeater nie mu
 
 ## Topologia sieci
 
-**Topologia** pokazuje, **kto kogo słyszy**: węzły (repeatery, pokoje i inne) połączone tam, gdzie widać, że pakiet przeszedł z jednego do drugiego. To warstwa na zakładce **Mapa**: zaznacz **Sieć (kto kogo słyszy)**. Powstaje z dziennika odbioru (kolejni repeatery na trasie pakietu, ostatni z nich i Twoje radia, nadawca anonsu i pierwszy repeater) oraz z list sąsiadów odpytywanych repeaterów. Wszystko jest na tle mapy (offline albo OpenStreetMap), więc węzły stoją tam, gdzie są naprawdę.
+**Topologia** pokazuje, **kto kogo słyszy**: węzły (repeatery, pokoje i inne) połączone tam, gdzie widać, że pakiet przeszedł z jednego do drugiego. Otwórz zakładkę **Topologia**: to ta sama mapa z włączoną warstwą **Sieć (kto kogo słyszy)** (warstwę można też zaznaczyć na zakładce **Mapa**). Powstaje z dziennika odbioru (kolejni repeatery na trasie pakietu, ostatni z nich i Twoje radia, nadawca anonsu i pierwszy repeater) oraz z list sąsiadów odpytywanych repeaterów. Wszystko jest na tle mapy (offline albo OpenStreetMap), więc węzły stoją tam, gdzie są naprawdę.
 
 - **Okres** to od 1 do 24 godzin: krótszy pokazuje stan „tu i teraz”, dłuższy ruch z całej doby. Zmiana okresu ustawia sensowny próg **pakietów na połączenie** (przy godzinie 1, przy dobie 3), który możesz zmienić; gdy ruchu jest mało, program obniża go sam do 1. Odsiewa on przypadkowe, jednorazowe połączenia. Dodatkowo: minimalny **SNR**, **tylko repeatery i pokoje** oraz **tylko szkielet** (ukrywa węzły z jednym połączeniem).
 - Wielkość węzła rośnie z liczbą tras, które przez niego szły. Grubość linii to liczba pakietów, kolor to SNR tam, gdzie go znamy (zielony dobry, żółty średni, czerwony słaby, szary: brak pomiaru).
@@ -188,6 +188,10 @@ Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloud
 **Nie widać nowej funkcji po aktualizacji:** odśwież stronę klawiszami Ctrl+F5.
 
 ## Co nowego
+
+**1.0.60**
+
+- Zakładka **Topologia** wróciła do menu jako skrót: otwiera mapę z włączoną warstwą sieci (**Mapa** z menu pokazuje samą mapę).
 
 **1.0.59**
 

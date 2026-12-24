@@ -502,8 +502,8 @@ const MAP = (() => {
     $('#mdim').onchange = e => { opt.dim = e.target.checked; save(); redraw(); };
     const covGo = () => loadCov().catch(e => toast(e.message, true));
     const netGo = () => loadNet().catch(e => toast(e.message, true));
-    $('#mcov').onchange = e => { opt.cov = e.target.checked; if (opt.cov) opt.net = false; save(); syncUi(); netUi(); covUi(); if (opt.cov) covGo(); else redraw(); };
-    $('#mnet').onchange = e => { opt.net = e.target.checked; if (opt.net) opt.cov = false; save(); syncUi(); covUi(); if (opt.net) netGo(); else { netUi(); redraw(); } };
+    $('#mcov').onchange = e => { opt.cov = e.target.checked; if (opt.cov) opt.net = false; save(); syncUi(); netUi(); covUi(); renderNav(); if (opt.cov) covGo(); else redraw(); };
+    $('#mnet').onchange = e => { opt.net = e.target.checked; if (opt.net) opt.cov = false; save(); syncUi(); covUi(); renderNav(); if (opt.net) netGo(); else { netUi(); redraw(); } };
     $('#mnetper').onchange = e => { opt.nethrs = +e.target.value; opt.netmin = NET_MIN[opt.nethrs] || 3; save(); netUi(); netGo(); };  // krótszy okres = mniej pakietów, więc niższy próg
     $('#mnetmin').onchange = e => { opt.netmin = +e.target.value; save(); netGo(); };
     $('#mnetsnr').onchange = e => { opt.netsnr = +e.target.value; save(); netBuild(); netUi(); redraw(); };
@@ -558,5 +558,6 @@ const MAP = (() => {
     if (pts.length < 2) toast(t('Nie da się narysować trasy: znam za mało pozycji. Brakuje: {list}. Węzły bez współrzędnych lub jeszcze nieznane w bazie nie mają punktu na mapie (baza uzupełnia się z odbieranych anonsów).', {list: missing.join(', ')}), true);
     else if (missing.length) toast(t('Narysowano część trasy; nie znam pozycji: {list}', {list: missing.join(', ')}));
   }
-  return {open, redraw, resize, clearSel: () => select(null, false), pulse: chain => { if (!rp.playing) pulseChain(chain); }};
+  const useNet = on => { opt.net = !!on; if (on) opt.cov = false; save(); };
+  return {open, redraw, resize, useNet, netActive: () => !!opt.net, clearSel: () => select(null, false), pulse: chain => { if (!rp.playing) pulseChain(chain); }};
 })();

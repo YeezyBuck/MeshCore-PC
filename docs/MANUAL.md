@@ -121,7 +121,7 @@ This tab reads and operates repeaters over the radio (the repeater does not have
 
 ## Network topology
 
-**Topology** shows **who hears whom**: nodes (repeaters, rooms and others) joined wherever a packet is seen to have gone from one to the other. It is a layer on the **Map** tab: tick **Network (who hears whom)**. It is built from the receive log (consecutive repeaters on a packet's route, the last of them and your radios, an advert's sender and the first repeater) and from the neighbour lists of repeaters you poll. Everything is drawn over the map (offline or OpenStreetMap), so nodes stand where they really are.
+**Topology** shows **who hears whom**: nodes (repeaters, rooms and others) joined wherever a packet is seen to have gone from one to the other. Open the **Topology** tab: it is the same map with the **Network (who hears whom)** layer on (you can also tick the layer on the **Map** tab). It is built from the receive log (consecutive repeaters on a packet's route, the last of them and your radios, an advert's sender and the first repeater) and from the neighbour lists of repeaters you poll. Everything is drawn over the map (offline or OpenStreetMap), so nodes stand where they really are.
 
 - **Period** is 1 to 24 hours: a shorter one shows the state “right now”, a longer one the traffic of the whole day. Changing the period sets a sensible threshold of **packets per link** (1 for an hour, 3 for a day) that you can change; when there is little traffic the program lowers it to 1 by itself. It filters out accidental, one-off links. Also: a minimum **SNR**, **repeaters and rooms only** and **backbone only** (hides nodes with a single link).
 - A node's size grows with the number of routes that went through it. Line width is the number of packets, colour is the SNR where known (green good, yellow fair, red poor, grey: no measurement).
@@ -188,6 +188,10 @@ Optional access to the program from a phone or another computer through a Cloudf
 **A new feature is not visible after an update:** refresh the page with Ctrl+F5.
 
 ## What's new
+
+**1.0.60**
+
+- The **Topology** tab is back in the menu as a shortcut: it opens the map with the network layer on (**Map** from the menu shows the plain map).
 
 **1.0.59**
 
