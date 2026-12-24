@@ -127,6 +127,8 @@ The **Topology** tab shows **who hears whom**: a graph of nodes (repeaters, room
 - **Period** and **minimum packets per link** filter out one-off, accidental links. **Layout:** by position (like the map; nodes without a position sit at the bottom) or force-directed (placed by their connections).
 - A **circle** is a repeater (its size grows with the number of routes that went through it), a **square** is a room, a **diamond** another node, a **star** is you. Line width is the number of packets, colour is the SNR where known (green good, yellow fair, red poor, grey: no measurement).
 - **Clicking a node** dims the rest and shows its links. The mouse wheel zooms, dragging pans.
+- **Animations (on the map):** when a radio receives a packet, a bright pulse runs along its route (sender, consecutive repeaters, you) and the node it reached glows briefly. You see which repeaters are active right now. A pulse is drawn only where the next nodes are known; an unrecognised hash breaks the route. The **animations** switch turns them off (off by default when the system has “reduce motion” on).
+- **History:** the row under the filters replays the packets from the receive log sped up (last hour, 6 hours, a day or a week; speed ×60 to ×7200), with a time slider and pause. It shows times of day, outages and whether a node goes quiet at regular times. With a very large number of packets the program plays every n-th one (and says so).
 - **Key nodes:** for every repeater the program counts how many known nodes would stop being reachable from your radios if it went silent. A red outline means many (your own repeater usually wins, as most traffic goes through it).
 
 **Limits:** a route hash (1–2 B) is sometimes ambiguous. The program does not guess such a repeater but breaks the chain, so some links may be missing. This is an estimate from what your radios heard, not the complete network.
@@ -144,7 +146,13 @@ The channel must be called **#bot** (its slot in the radio does not matter).
 
 ## Updates
 
-The **Updates** tab compares the program files with the GitHub repository (by checksums, no git needed) and, after you confirm, installs the new version: it backs up the previous one, keeps your data and rolls back on error. Windows only, never remotely. A Linux server updates itself (see [Linux server](#linux-server)).
+The **Updates** tab shows the **installation type** at the top, because each one updates differently:
+- **Windows, installed with `install.bat`:** the program compares its files with the GitHub repository (by checksums, no git needed) and, after you confirm, installs the new version: it backs up the previous one, keeps your data and rolls back on error. Never remotely.
+- **Linux server (`--auto-update`):** it updates itself. A timer pulls the `main` branch every 5 minutes, restarts the service and checks that it came up; if not, it goes back to the previous version and does not retry the bad one. The tab shows whether the timer is active and whether a version was rejected. See [Linux server](#linux-server).
+- **A git clone (also on Windows, e.g. a working copy):** update with `git pull` and a restart. The install button is disabled.
+- **An unpacked ZIP without the installer:** download a new ZIP and run the installer (Windows: `install.bat`, Linux: `./install.sh`).
+
+When the files on disk are newer than the running program (after `git pull` or an update), the tab notices and asks for a **restart**: the version number in the header changes only after it.
 
 The version number (1.0.N) grows with every change. After an update the program shows a **What's new** window, and the full list is at the end of this help.
 
@@ -181,6 +189,12 @@ Optional access to the program from a phone or another computer through a Cloudf
 **A new feature is not visible after an update:** refresh the page with Ctrl+F5.
 
 ## What's new
+
+**1.0.56**
+
+- **Animations on the network map:** pulses travel along the links when a radio receives a packet (live), nodes a packet reached glow briefly, and the layer and selection fade in smoothly. An **animations** switch (off by default when the system says “reduce motion”).
+- **History replay:** packets from the last hour, 6 hours, day or week played back sped up (×60 to ×7200), with a time slider and pause.
+- The **Updates** tab tells the installation types apart (Windows installer, Linux server, git clone, ZIP), shows the state of the server's automatic updates and asks for a restart when the files on disk are newer than the running program.
 
 **1.0.55**
 

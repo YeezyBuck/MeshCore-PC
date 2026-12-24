@@ -220,6 +220,8 @@ Choose the **Source**:
 - **Okres** i **minimum pakietów na połączenie** odsiewają przypadkowe, jednorazowe połączenia. **Układ:** wg pozycji (jak na mapie; węzły bez pozycji leżą na dole) albo siłowy (rozmieszcza według powiązań).
 - **Kółko** to repeater (rozmiar rośnie z liczbą tras, które przez niego szły), **kwadrat** to pokój, **romb** inny węzeł, **gwiazda** to Ty. Grubość linii to liczba pakietów, kolor to SNR tam, gdzie go znamy (zielony dobry, żółty średni, czerwony słaby, szary: brak pomiaru).
 - **Kliknięcie węzła** wygasza resztę i pokazuje jego połączenia. Kółko myszy przybliża, przeciąganie przesuwa.
+- **Animacje (na mapie):** gdy radio odbiera pakiet, po jego drodze (nadawca, kolejne repeatery, Ty) przebiega jasny impuls, a węzeł, do którego dotarł, chwilę świeci. Widać, które repeatery są teraz aktywne. Impuls rysujemy tylko tam, gdzie znamy kolejne węzły; nierozpoznany skrót przerywa drogę. Przełącznik **animacje** je wyłącza (domyślnie wyłączone, gdy system ma włączone „ogranicz ruch”).
+- **Historia:** wiersz pod filtrami odtwarza pakiety z dziennika odbioru przyspieszone (ostatnia godzina, 6 godzin, doba albo tydzień; szybkość ×60 do ×7200), z suwakiem czasu i pauzą. Pokazuje pory dnia, awarie i to, czy węzeł milknie o stałych porach. Przy bardzo dużej liczbie pakietów program odtwarza co którykolwiek (informuje o tym).
 - **Węzły kluczowe:** dla każdego repeatera program liczy, ilu znanych węzłów przestałoby być osiągalnych od Twoich radiów, gdyby on zamilkł. Czerwona obwódka oznacza, że takich jest dużo (własny repeater zwykle wygrywa, bo przez niego idzie większość ruchu).
 
 **Ograniczenia:** skrót trasy (1–2 B) bywa niejednoznaczny. Takiego repeatera program nie zgaduje, tylko przerywa łańcuch, więc część połączeń może brakować. To oszacowanie z tego, co słyszały Twoje radia, a nie pełny obraz sieci.""",
@@ -229,6 +231,8 @@ Choose the **Source**:
 - **Period** and **minimum packets per link** filter out one-off, accidental links. **Layout:** by position (like the map; nodes without a position sit at the bottom) or force-directed (placed by their connections).
 - A **circle** is a repeater (its size grows with the number of routes that went through it), a **square** is a room, a **diamond** another node, a **star** is you. Line width is the number of packets, colour is the SNR where known (green good, yellow fair, red poor, grey: no measurement).
 - **Clicking a node** dims the rest and shows its links. The mouse wheel zooms, dragging pans.
+- **Animations (on the map):** when a radio receives a packet, a bright pulse runs along its route (sender, consecutive repeaters, you) and the node it reached glows briefly. You see which repeaters are active right now. A pulse is drawn only where the next nodes are known; an unrecognised hash breaks the route. The **animations** switch turns them off (off by default when the system has “reduce motion” on).
+- **History:** the row under the filters replays the packets from the receive log sped up (last hour, 6 hours, a day or a week; speed ×60 to ×7200), with a time slider and pause. It shows times of day, outages and whether a node goes quiet at regular times. With a very large number of packets the program plays every n-th one (and says so).
 - **Key nodes:** for every repeater the program counts how many known nodes would stop being reachable from your radios if it went silent. A red outline means many (your own repeater usually wins, as most traffic goes through it).
 
 **Limits:** a route hash (1–2 B) is sometimes ambiguous. The program does not guess such a repeater but breaks the chain, so some links may be missing. This is an estimate from what your radios heard, not the complete network."""),
@@ -254,10 +258,22 @@ The channel must be called **#bot** (its slot in the radio does not matter).""")
 
  ("updates",
   "Aktualizacje", "Updates",
-  """Zakładka **Aktualizacje** porównuje pliki programu z repozytorium na GitHubie (po sumach kontrolnych, bez git) i po potwierdzeniu instaluje nową wersję: robi kopię poprzedniej, zachowuje Twoje dane i cofa zmiany przy błędzie. Tylko Windows, nigdy zdalnie. Na serwerze z Linuksem aktualizuje się samo (zob. [[server|Serwer z Linuksem]]).
+  """Zakładka **Aktualizacje** pokazuje na górze **rodzaj instalacji**, bo każdy aktualizuje się inaczej:
+- **Windows, instalacja z `install.bat`:** program porównuje pliki z repozytorium na GitHubie (po sumach kontrolnych, bez git) i po potwierdzeniu instaluje nową wersję: robi kopię poprzedniej, zachowuje Twoje dane i cofa zmiany przy błędzie. Nigdy zdalnie.
+- **Serwer z Linuksem (`--auto-update`):** aktualizuje się sam. Timer co 5 minut pobiera gałąź `main`, restartuje usługę i sprawdza, czy wstała; gdy nie, wraca do poprzedniej wersji i nie ponawia felernej. Zakładka pokazuje, czy timer jest aktywny i czy któraś wersja została odrzucona. Zob. [[server|Serwer z Linuksem]].
+- **Klon gita (też na Windowsie, np. wersja robocza):** aktualizujesz poleceniem `git pull` i restartem. Przycisk instalacji jest wyłączony.
+- **Rozpakowany ZIP bez instalatora:** pobierz nowy ZIP i uruchom instalator (Windows: `install.bat`, Linux: `./install.sh`).
+
+Gdy pliki na dysku są nowsze niż działający program (po `git pull` albo aktualizacji), zakładka to zauważa i prosi o **restart**: numer wersji w nagłówku zmienia się dopiero po nim.
 
 Numer wersji (1.0.N) rośnie z każdą zmianą. Po aktualizacji program pokazuje okienko **Co nowego**, a pełna lista jest na końcu tej pomocy.""",
-  """The **Updates** tab compares the program files with the GitHub repository (by checksums, no git needed) and, after you confirm, installs the new version: it backs up the previous one, keeps your data and rolls back on error. Windows only, never remotely. A Linux server updates itself (see [[server|Linux server]]).
+  """The **Updates** tab shows the **installation type** at the top, because each one updates differently:
+- **Windows, installed with `install.bat`:** the program compares its files with the GitHub repository (by checksums, no git needed) and, after you confirm, installs the new version: it backs up the previous one, keeps your data and rolls back on error. Never remotely.
+- **Linux server (`--auto-update`):** it updates itself. A timer pulls the `main` branch every 5 minutes, restarts the service and checks that it came up; if not, it goes back to the previous version and does not retry the bad one. The tab shows whether the timer is active and whether a version was rejected. See [[server|Linux server]].
+- **A git clone (also on Windows, e.g. a working copy):** update with `git pull` and a restart. The install button is disabled.
+- **An unpacked ZIP without the installer:** download a new ZIP and run the installer (Windows: `install.bat`, Linux: `./install.sh`).
+
+When the files on disk are newer than the running program (after `git pull` or an update), the tab notices and asks for a **restart**: the version number in the header changes only after it.
 
 The version number (1.0.N) grows with every change. After an update the program shows a **What's new** window, and the full list is at the end of this help."""),
 
@@ -318,6 +334,8 @@ The version number (1.0.N) grows with every change. After an update the program 
 ]
 
 NEWS = [
+ ("1.0.56", ["**Animacje na mapie sieci:** impulsy biegną po łączach, gdy radio odbiera pakiet (na żywo), węzły, do których dotarł pakiet, chwilę świecą, a warstwa i zaznaczenie pojawiają się płynnie. Przełącznik **animacje** (domyślnie wyłączony przy ustawieniu systemu „ogranicz ruch”).", "**Odtwarzanie historii:** pakiety z ostatniej godziny, 6 godzin, doby albo tygodnia odtwarzane przyspieszone (×60 do ×7200), z suwakiem czasu i pauzą.", "Zakładka **Aktualizacje** rozróżnia rodzaj instalacji (Windows z instalatora, serwer z Linuksem, klon gita, ZIP), pokazuje stan automatycznych aktualizacji serwera i prosi o restart, gdy pliki na dysku są nowsze niż działający program."],
+            ["**Animations on the network map:** pulses travel along the links when a radio receives a packet (live), nodes a packet reached glow briefly, and the layer and selection fade in smoothly. An **animations** switch (off by default when the system says “reduce motion”).", "**History replay:** packets from the last hour, 6 hours, day or week played back sped up (×60 to ×7200), with a time slider and pause.", "The **Updates** tab tells the installation types apart (Windows installer, Linux server, git clone, ZIP), shows the state of the server's automatic updates and asks for a restart when the files on disk are newer than the running program."]),
  ("1.0.55", ["**Mapa: warstwa „Sieć (kto kogo słyszy)”**: połączenia między repeaterami na tle mapy z filtrami (okres, minimum pakietów, SNR, tylko repeatery, tylko szkielet); kliknięcie węzła pokazuje jego sąsiadów.", "Naprawione ukrywanie wierszy ustawień (np. zasięgu odbioru), które mimo wyłączenia pokazywały się na Mapie."],
             ["**Map: a “Network (who hears whom)” layer**: links between repeaters over the map with filters (period, minimum packets, SNR, repeaters only, backbone only); clicking a node shows its neighbours.", "Fixed hiding of settings rows (e.g. reception range) that stayed visible on the Map even when turned off."]),
  ("1.0.54", ["**Wyszukiwarka wiadomości** (cała historia, kilka słów, nadawca, daty; kliknięcie otwiera rozmowę w miejscu wiadomości).", "**Topologia**: graf „kto kogo słyszy” z dziennika odbioru, z oceną węzłów kluczowych.", "**Zakłócenia wg godziny i dnia tygodnia**: mapa cieplna szumu i błędów CRC w Repeaterach.", "Poprawka **trace ze skrótem 4 B** (poprawne flagi, dopuszczalne długości 1, 2, 4, 8 B)."],

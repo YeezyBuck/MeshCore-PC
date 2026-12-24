@@ -272,6 +272,15 @@ canvas{width:100%;height:170px;display:block}
       <label title="Ukrywa węzły z jednym połączeniem, zostaje szkielet sieci"><input type="checkbox" id="mnetleaf"> tylko szkielet</label>
       <span class="mute" id="mnetinfo"></span>
     </div>
+    <div class="row" id="mrpbox" hidden>
+      <label title="Impulsy wzdłuż drogi odbieranych pakietów (na żywo) i płynne przejścia. Szanuje ustawienie systemu „ogranicz ruch”"><input type="checkbox" id="manim"> animacje</label>
+      <span class="mute">Historia:</span>
+      <select id="mrper" aria-label="Okres historii"><option value="1">ostatnia godzina</option><option value="6">6 godzin</option><option value="24" selected>24 godziny</option><option value="168">7 dni</option></select>
+      <select id="mrspd" aria-label="Szybkość"><option value="60">×60</option><option value="300" selected>×300</option><option value="1800">×1800</option><option value="7200">×7200</option></select>
+      <button class="b s" id="mrplay" title="Odtwarza pakiety z dziennika odbioru przyspieszone: widać, którędy szedł ruch i które węzły były aktywne">▶ Odtwórz</button>
+      <input type="range" id="mrpos" min="0" max="1000" value="0" style="flex:1;min-width:160px" aria-label="Pozycja w historii">
+      <span class="mute" id="mrclock"></span>
+    </div>
     <div class="row">
       <label>Tło mapy <select id="mbg"><option value="off">brak (tryb offline)</option><option value="osm">OpenStreetMap</option><option value="topo">OpenTopoMap (teren)</option><option value="dark">CARTO (ciemna)</option></select></label>
       <label id="mdimrow"><input type="checkbox" id="mdim"> przyciemnij mapę</label>
@@ -572,6 +581,7 @@ canvas{width:100%;height:170px;display:block}
     <h3>Aktualizacje programu <button class="b s hq" onclick="openHelp('updates')" title="Pomoc: aktualizacje">?</button></h3>
     <div class="mute">Program porównuje swoje pliki z repozytorium na GitHub (sumy plików). Do GitHub trafia tylko zwykłe zapytanie o publiczne repozytorium, bez żadnych danych o Tobie ani o radiach. Instalacja robi kopię poprzedniej wersji, zachowuje dane i w razie błędu cofa zmiany.</div>
     <div class="row" style="margin-top:10px"><b id="uver"></b></div>
+    <div id="umode" style="margin-top:6px"></div>
     <div class="row"><button class="b" id="ucheck">Sprawdź aktualizacje</button><span class="mute" id="uinfo"></span></div>
     <div id="ures" style="margin-top:10px"></div>
     <div id="ulast" style="margin-top:10px"></div>
@@ -1921,6 +1931,7 @@ function connectWS() {
       if (s) { const nm = (state.devices.find(d => d.id === m.device) || {}).name || m.device; if (!s.textContent.includes(nm)) s.textContent += ' · ' + t('słyszał też: {list}', {list: nm + ' (' + (m.hops ?? '?') + ' hop, SNR ' + (m.snr ?? '?') + ')'}); } }
     else if (m.type === 'channels_synced') toast(t('Radio {dev}: wyrównano kanały. Dodane: {added} · usunięte: {removed}', {dev: (state.devices.find(d => d.id === m.device) || {}).name || m.device, added: m.added.join(', ') || '-', removed: m.removed.join(', ') || '-'}));
     else if (m.type === 'channels_imported') toast(t('Zaimportowano z radia {dev} nowe kanały: {list}', {dev: (state.devices.find(d => d.id === m.device) || {}).name || m.device, list: m.names.join(', ')}));
+    else if (m.type === 'rx_path') { if (state.tab === 'map' && typeof MAP !== 'undefined') MAP.pulse(m.chain); }
     else if (m.type === 'test') showTestLog(m); };
   ws.onclose = () => setTimeout(connectWS, 3000);
 }
@@ -1944,7 +1955,7 @@ function renderUpdResult(r) {
   if (r.can_apply) {
     const b = el('button', {className: 'b', id: 'uinst', textContent: t('Zainstaluj aktualizację'), style: 'margin-top:10px'});
     b.onclick = () => installUpdate(r, b); box.append(b);
-  } else box.append(el('div', {className: 'mute', style: 'margin-top:8px', textContent: r.git ? t('Ten folder to repozytorium git: zaktualizuj poleceniem git pull.') : t('Instalacja z programu działa tylko w Windows. Pobierz najnowszy ZIP z GitHub i uruchom instalator.')}));
+  } else box.append(el('div', {className: 'mute', style: 'margin-top:8px', textContent: updHow(state.updKind)}));
 }
 async function checkUpdates() {
   $('#uinfo').textContent = t('Sprawdzam…'); $('#ures').innerHTML = '';
@@ -1964,9 +1975,23 @@ async function installUpdate(r, btn, force) {
     throw new Error(t('Program nie wrócił w oczekiwanym czasie. Sprawdź plik update.log w folderze danych.'));
   });
 }
+// jak aktualizuje się ta instalacja: Windows (z programu), serwer z Linuksem (sam, z GitHuba), klon gita (git pull), rozpakowany ZIP
+const updHow = kind => ({
+  windows: t('Aktualizacja z programu: przycisk poniżej instaluje nową wersję instalatorem (z kopią poprzedniej).'),
+  'linux-server': t('Serwer z Linuksem aktualizuje się sam: timer pobiera nową wersję z GitHuba co 5 minut, restartuje usługę i w razie błędu wraca do poprzedniej. Nic nie trzeba klikać.'),
+  git: t('Ten folder to klon repozytorium git: zaktualizuj poleceniem git pull i zrestartuj program. Instalacja z programu jest tu wyłączona.'),
+  zip: t('To rozpakowany ZIP bez instalatora: pobierz nowy ZIP z GitHuba i uruchom instalator (Windows: install.bat, Linux: ./install.sh; serwer: sudo ./install.sh --server --auto-update).')})[kind] || '';
 async function loadUpdTab() {
-  const s = await api('update_status');
+  const s = await api('update_status'); state.updKind = s.kind;
   $('#uver').textContent = t('Zainstalowana wersja: {v}', {v: s.version});
+  const mode = $('#umode'); mode.innerHTML = '';
+  const kindName = {windows: t('Windows, instalacja z instalatora'), 'linux-server': t('Serwer z Linuksem (aktualizacja automatyczna)'), git: t('klon gita ({os})', {os: s.platform === 'win32' ? 'Windows' : s.platform}), zip: t('rozpakowany ZIP ({os})', {os: s.platform === 'win32' ? 'Windows' : s.platform})}[s.kind] || s.kind;
+  mode.append(el('div', {className: 'mute', textContent: t('Rodzaj instalacji: {k}', {k: kindName}) + (s.git_head ? ' · git ' + s.git_head : '')}), el('div', {className: 'mute', textContent: updHow(s.kind)}));
+  if (s.restart_needed) mode.append(el('div', {className: 'st bad', textContent: t('Na dysku są pliki w wersji {d}, a działa {v}: zrestartuj program, żeby ich użyć.', {d: s.disk_version, v: s.version})}));
+  if (s.auto) {
+    mode.append(el('div', {className: 'st ' + (s.auto.active && !s.auto.bad ? 'good' : 'bad'), textContent: (s.auto.active ? t('Automatyczne aktualizacje: włączone ({timer}).', {timer: s.auto.timer}) : t('Automatyczne aktualizacje: wyłączone ({timer}).', {timer: s.auto.timer})) + (s.auto.bad ? ' ' + t('Wersja {sha} nie uruchomiła się, serwer wrócił do poprzedniej i jej nie ponawia.', {sha: s.auto.bad}) : '')}));
+  }
+  $('#ucheck').textContent = s.kind === 'windows' ? t('Sprawdź aktualizacje') : t('Sprawdź, czy są nowsze pliki w repozytorium');
   const box = $('#ulast'); box.innerHTML = '';
   const r = s.result; if (!r) return;
   box.append(el('div', {className: 'st ' + (r.ok ? 'good' : 'bad'), textContent: r.ok ? t('Ostatnia aktualizacja: zainstalowano commit {sha}.', {sha: String(r.sha).slice(0, 7)}) : t('Ostatnia aktualizacja nie powiodła się (kod {code}); instalator cofnął zmiany. Szczegóły w update.log.', {code: r.exit})}));
