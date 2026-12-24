@@ -69,6 +69,8 @@ More: [[trouble|when something does not work]]."""),
 - **Ponów (flood)** wysyła ponownie z wymuszeniem floodu.
 - **Pokaż trasę na mapie** i link do analizatora pojawiają się, gdy któreś z radiów usłyszało pakiet.
 
+**Wyszukiwanie:** pole nad listą rozmów przeszukuje całą historię (wszystkie kanały i rozmowy). Wpisz jedno lub kilka słów (wszystkie muszą wystąpić, wielkość liter i polskie znaki nie mają znaczenia), a w razie potrzeby zawęź: kanały albo prywatne, nadawca, daty od-do. Kliknięcie wyniku otwiera tę rozmowę w miejscu wiadomości i ją podświetla. Najnowsze wyniki są na górze (do 100 naraz).
+
 **Nieprzeczytane:** licznik przy kanale albo rozmowie znika dopiero po jej otwarciu (program pamięta to po swojej stronie, więc odświeżenie strony go nie kasuje). Nowe wiadomości w otwartej rozmowie mają kolorową kreskę z lewej i linię **nowe wiadomości**. Kliknięcie w sam licznik albo **Oznacz wszystko jako przeczytane** oznacza rozmowy bez otwierania.
 
 **Wiadomości do Ciebie na kanałach:** wiadomość, w której ktoś zwraca się do Ciebie (np. odpowiedź bota z `@[nazwa]`, `@nazwa` albo samą nazwą), ma bursztynową kreskę i dopisek **↩ do Ciebie**. Odpowiedź bota **bez nazwy**, która przyszła do 45 s po Twojej wiadomości na tym samym kanale, jest oznaczona przerywaną kreską jako **prawdopodobnie do Ciebie**; jeśli w tym czasie pytał też ktoś inny, nie jest oznaczana. Przy kanale obok licznika jest znaczek **@N** z liczbą nieprzeczytanych wiadomości do Ciebie.""",
@@ -81,6 +83,8 @@ More: [[trouble|when something does not work]]."""),
 - A green **ACK** means the recipient confirmed reception. **No ACK** does not always mean it did not arrive, the acknowledgement itself may have been lost.
 - **Retry (flood)** sends it again, forcing a flood.
 - **Show route on map** and the analyzer link appear when one of the radios heard the packet.
+
+**Search:** the box above the conversation list searches the whole history (all channels and conversations). Type one or more words (all must appear; letter case and Polish diacritics do not matter) and narrow it if you like: channels or direct, sender, dates from-to. Clicking a result opens that conversation at the message and highlights it. Newest results come first (up to 100 at a time).
 
 **Unread:** the counter next to a channel or conversation disappears only when you open it (the program remembers this itself, so refreshing the page does not clear it). New messages in an open conversation have a coloured bar on the left and a **new messages** line. Clicking the counter itself or **Mark all as read** marks conversations without opening them.
 
@@ -191,6 +195,7 @@ Choose the **Source**:
 - **Błędy CRC** są dwa razy: z **24 h** (ogólny obraz i podstawa oceny) oraz z **1 h** (stan „tu i teraz”). Kafelek 1 h liczy tylko próbki z ostatniej godziny, więc szybko pokazuje chwilowe zakłócenia; potrzebuje kilku próbek, bez nich pokazuje „-”. Kolory: do 15% dobrze, powyżej 40% źle.
 - **Wykresy** mają przełącznik **wygładź** (średnia krocząca, linia przechodzi przez kropki z prawdziwych pomiarów), a przedziały bez danych są zacieniowane, żeby było widać, gdzie nic nie zebrano.
 - **Status:** napięcie, szum, odebrane i błędne pakiety, czas pracy. Wykresy szumu i błędów rosną z odpytywania.
+- **Zakłócenia wg godziny i dnia tygodnia** (na dole zakładki): mapa cieplna szumu tła albo błędów CRC z wybranego okresu (7–90 dni), źródłem jest repeater albo jedno z Twoich radiów. Wiersze to dni tygodnia, kolumny to godziny, kolor idzie od zielonego (cicho) do czerwonego (głośno), a pod spodem i z prawej są średnie. Podsumowanie wskazuje najlepszą i najgorszą porę oraz różnicę między dniami roboczymi a weekendem. Widać dzięki temu, czy zakłócenia mają stałe pory (np. wieczorem), czy są przypadkowe. Wymaga zebranych próbek (**zbieraj status co…**).
 - **Odpytuj co…** zapisuje status co jakiś czas (i raz na godzinę listę sąsiadów do statystyk zasięgu). Odpytuje **dowolne podłączone radio, które zna ten repeater** (najpierw wybrane); gdy jedno jest wyłączone albo odpada, program użyje innego i ponowi próbę po 3 minutach.
 - Nie loguj się na cudzym repeaterze bez zgody właściciela.""",
   """This tab reads and operates repeaters over the radio (the repeater does not have to be connected to the computer).
@@ -203,8 +208,28 @@ Choose the **Source**:
 - **CRC errors** appear twice: over **24 h** (the general picture, and the basis of the verdict) and over **1 h** (the "right now" state). The 1 h tile counts only samples from the last hour, so it quickly shows short disturbances; it needs a few samples and shows "-" without them. Colours: good up to 15%, poor above 40%.
 - The **charts** have a **smooth** switch (a moving average, the line passes through dots at the real measurements), and periods without data are shaded so you can see where nothing was collected.
 - **Status:** voltage, noise, received and erroneous packets, uptime. The noise and error charts grow with polling.
+- **Interference by hour and weekday** (at the bottom of the tab): a heat map of the noise floor or CRC errors over the chosen period (7–90 days), for a repeater or one of your radios. Rows are weekdays, columns are hours, colour runs from green (quiet) to red (loud), with averages below and on the right. The summary names the best and worst time and the weekday/weekend difference, so you can see whether interference has regular times (e.g. in the evening) or is random. It needs collected samples (**collect status every…**).
 - **Poll every…** records the status regularly (and once an hour the neighbour list for the range statistics). It polls **any connected radio that knows the repeater** (the selected one first); if that one is disabled or fails, the program uses another and retries after 3 minutes.
 - Do not log in to someone else's repeater without its owner's permission."""),
+
+ ("topology",
+  "Topologia sieci", "Network topology",
+  """Zakładka **Topologia** pokazuje, **kto kogo słyszy**: graf węzłów (repeaterów, pokoi i innych) połączonych tam, gdzie widać, że pakiet przeszedł z jednego do drugiego. Powstaje z dziennika odbioru (kolejni repeatery na trasie pakietu, ostatni z nich i Twoje radia, nadawca anonsu i pierwszy repeater) oraz z list sąsiadów odpytywanych repeaterów.
+
+- **Okres** i **minimum pakietów na połączenie** odsiewają przypadkowe, jednorazowe połączenia. **Układ:** wg pozycji (jak na mapie; węzły bez pozycji leżą na dole) albo siłowy (rozmieszcza według powiązań).
+- **Kółko** to repeater (rozmiar rośnie z liczbą tras, które przez niego szły), **kwadrat** to pokój, **romb** inny węzeł, **gwiazda** to Ty. Grubość linii to liczba pakietów, kolor to SNR tam, gdzie go znamy (zielony dobry, żółty średni, czerwony słaby, szary: brak pomiaru).
+- **Kliknięcie węzła** wygasza resztę i pokazuje jego połączenia. Kółko myszy przybliża, przeciąganie przesuwa.
+- **Węzły kluczowe:** dla każdego repeatera program liczy, ilu znanych węzłów przestałoby być osiągalnych od Twoich radiów, gdyby on zamilkł. Czerwona obwódka oznacza, że takich jest dużo (własny repeater zwykle wygrywa, bo przez niego idzie większość ruchu).
+
+**Ograniczenia:** skrót trasy (1–2 B) bywa niejednoznaczny. Takiego repeatera program nie zgaduje, tylko przerywa łańcuch, więc część połączeń może brakować. To oszacowanie z tego, co słyszały Twoje radia, a nie pełny obraz sieci.""",
+  """The **Topology** tab shows **who hears whom**: a graph of nodes (repeaters, rooms and others) joined wherever a packet is seen to have gone from one to the other. It is built from the receive log (consecutive repeaters on a packet's route, the last of them and your radios, an advert's sender and the first repeater) and from the neighbour lists of repeaters you poll.
+
+- **Period** and **minimum packets per link** filter out one-off, accidental links. **Layout:** by position (like the map; nodes without a position sit at the bottom) or force-directed (placed by their connections).
+- A **circle** is a repeater (its size grows with the number of routes that went through it), a **square** is a room, a **diamond** another node, a **star** is you. Line width is the number of packets, colour is the SNR where known (green good, yellow fair, red poor, grey: no measurement).
+- **Clicking a node** dims the rest and shows its links. The mouse wheel zooms, dragging pans.
+- **Key nodes:** for every repeater the program counts how many known nodes would stop being reachable from your radios if it went silent. A red outline means many (your own repeater usually wins, as most traffic goes through it).
+
+**Limits:** a route hash (1–2 B) is sometimes ambiguous. The program does not guess such a repeater but breaks the chain, so some links may be missing. This is an estimate from what your radios heard, not the complete network."""),
 
  ("tests",
   "Testy #bot", "#bot tests",
@@ -291,6 +316,8 @@ The version number (1.0.N) grows with every change. After an update the program 
 ]
 
 NEWS = [
+ ("1.0.54", ["**Wyszukiwarka wiadomości** (cała historia, kilka słów, nadawca, daty; kliknięcie otwiera rozmowę w miejscu wiadomości).", "**Topologia**: graf „kto kogo słyszy” z dziennika odbioru, z oceną węzłów kluczowych.", "**Zakłócenia wg godziny i dnia tygodnia**: mapa cieplna szumu i błędów CRC w Repeaterach.", "Poprawka **trace ze skrótem 4 B** (poprawne flagi, dopuszczalne długości 1, 2, 4, 8 B)."],
+            ["**Message search** (the whole history, several words, sender, dates; a click opens the conversation at the message).", "**Topology**: a “who hears whom” graph from the receive log, with a rating of key nodes.", "**Interference by hour and weekday**: a heat map of noise and CRC errors in Repeaters.", "Fix for **trace with a 4 B hash** (correct flags, lengths 1, 2, 4, 8 B allowed)."]),
  ("1.0.53", ["**Linux**: instalator `install.sh` (zwykły i serwerowy z usługą systemd i autoaktualizacją), `start.sh`, `uninstall.sh`; nowy rozdział pomocy o serwerze i instrukcja po angielsku."],
             ["**Linux**: the `install.sh` installer (plain, and server mode with a systemd service and auto-update), `start.sh`, `uninstall.sh`; a new help chapter about the server and an English guide."]),
  ("1.0.52", ["**Repeatery**: dodatkowy kafelek **Błędy CRC (1 h)** pokazuje stan „tu i teraz”, obok dotychczasowego z 24 godzin."],

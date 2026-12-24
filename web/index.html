@@ -44,6 +44,13 @@ label{display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap;max-width:10
 label>select{min-width:0}
 a.b{display:inline-block;color:var(--acc);text-decoration:none}
 .card{overflow-x:auto}
+.sr{padding:6px 8px;border-bottom:1px solid var(--line);cursor:pointer}.sr:hover{background:var(--acc2)}.sr small{display:block;color:var(--mute)}
+mark{background:#d2992255;color:inherit;border-radius:2px;padding:0 1px}
+.flash{animation:flash 2.6s}@keyframes flash{0%,70%{outline:2px solid var(--acc)}100%{outline:2px solid transparent}}
+#sres{max-height:45vh;overflow:auto}
+.heat{border-collapse:collapse;font-size:11px}.heat td,.heat th{padding:2px 3px;text-align:center;min-width:26px;color:#fff}.heat th{color:var(--mute);font-weight:normal}.heat td.e{background:var(--line)}
+#tsvg{width:100%;height:68vh;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:grab;touch-action:none}
+#tsvg text{fill:var(--ink);font-size:10px;pointer-events:none}.tkey tr{cursor:pointer}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:10px 0}
 .tile{border:1px solid var(--line);border-left:4px solid var(--line);border-radius:8px;padding:8px 10px;cursor:help}
 .tile b{display:block;font-size:20px}.tile span{color:var(--mute);font-size:12px}
@@ -163,6 +170,14 @@ canvas{width:100%;height:170px;display:block}
 
 <!-- WIADOMOŚCI -->
 <section class="tab" id="t-msg">
+  <div class="row" id="srow">
+    <input class="wide" id="sq" placeholder="Szukaj w wiadomościach (wszystkie kanały i rozmowy)" style="max-width:380px" autocomplete="off">
+    <select id="skind" aria-label="Zakres"><option value="">wszystko</option><option value="chan">kanały</option><option value="dm">prywatne</option></select>
+    <input id="ssender" placeholder="nadawca" style="width:120px" autocomplete="off">
+    <label class="mute">od <input type="date" id="sfrom"></label><label class="mute">do <input type="date" id="sto"></label>
+    <button class="b" id="sgo">Szukaj</button>
+  </div>
+  <div class="card" id="sres" hidden></div>
   <div class="chat">
     <div class="side" id="chlist"></div>
     <div class="grow">
@@ -401,6 +416,34 @@ canvas{width:100%;height:170px;display:block}
     <div class="mute" style="margin-top:8px">Poprawne pakiety na godzinę</div><canvas id="ch_rate"></canvas>
     <div id="charttip"></div>
   </div>
+  <div class="card">
+    <h3>Zakłócenia wg godziny i dnia tygodnia <button class="b s hq" onclick="openHelp('repeaters')" title="Pomoc: repeatery">?</button></h3>
+    <div class="row">
+      <label>źródło <select id="hsrc"></select></label>
+      <label>okres <select id="hdays"><option value="7">7 dni</option><option value="14">14 dni</option><option value="30" selected>30 dni</option><option value="90">90 dni</option></select></label>
+      <label>wskaźnik <select id="hmet"><option value="noise">szum tła [dBm]</option><option value="crc">błędy CRC [%]</option></select></label>
+    </div>
+    <div id="hmap"></div>
+    <div class="mute" id="hsum" style="margin-top:6px"></div>
+  </div>
+</section>
+
+<!-- TOPOLOGIA -->
+<section class="tab" id="t-topo">
+  <div class="card">
+    <h3>Kto kogo słyszy <button class="b s hq" onclick="openHelp('topology')" title="Pomoc: topologia">?</button> <span class="mute" id="tinfo" style="font-weight:normal"></span></h3>
+    <div class="row">
+      <label>okres <select id="tdays"><option value="1">24 h</option><option value="7" selected>7 dni</option><option value="30">30 dni</option></select></label>
+      <label>min. pakietów na połączenie <select id="tmin"><option>1</option><option>2</option><option selected>3</option><option>5</option><option>10</option><option>30</option></select></label>
+      <label>układ <select id="tlay"><option value="geo">wg pozycji</option><option value="force">siłowy</option></select></label>
+      <label><input type="checkbox" id="tnames" checked> nazwy</label>
+      <button class="b" id="tgo">Odśwież</button>
+    </div>
+    <svg id="tsvg" viewBox="0 0 1000 640" role="img" aria-label="Graf połączeń między węzłami"></svg>
+    <div class="mute">Kółko = repeater, kwadrat = pokój, romb = inny węzeł, gwiazda = Ty. Grubość linii to liczba pakietów, kolor to SNR (zielony dobry, żółty średni, czerwony słaby, szary: brak pomiaru). Czerwona obwódka: węzeł, bez którego odpadają od Ciebie inne. Kółkiem myszy przybliżasz, przeciągnięciem przesuwasz, kliknięcie węzła pokazuje jego połączenia.</div>
+    <div id="tsel" style="margin-top:8px"></div>
+  </div>
+  <div class="card"><h3>Węzły kluczowe</h3><div id="tkey"></div></div>
 </section>
 
 <!-- TRASY I PING -->
@@ -547,7 +590,7 @@ canvas{width:100%;height:170px;display:block}
 const $ = s => document.querySelector(s);
 const state = {devices: [], sel: null, tab: 'msg', chan: 0, dm: null, chans: ['Public'], home: null, hops: [], cfg: null, contacts: []};
 const REMOTE_VIEW = location.protocol === 'https:';  // lokalnie jest http://127.0.0.1, przez tunel https
-const TABS = [['msg','Wiadomości'],['con','Kontakty'],['map','Mapa'],['dev','Urządzenia'],['rpt','Repeatery'],['net','Trasy i ping'],['test','Testy'],['log','Dziennik odbioru'],['rem','Dostęp zdalny'],['upd','Aktualizacje'],['help','Pomoc']]
+const TABS = [['msg','Wiadomości'],['con','Kontakty'],['map','Mapa'],['dev','Urządzenia'],['rpt','Repeatery'],['net','Trasy i ping'],['topo','Topologia'],['test','Testy'],['log','Dziennik odbioru'],['rem','Dostęp zdalny'],['upd','Aktualizacje'],['help','Pomoc']]
   .filter(t => !(REMOTE_VIEW && (t[0] === 'rem' || t[0] === 'upd')));
 const STATES = {connected: 'połączone', connecting: 'łączenie', disconnected: 'rozłączone', error: 'błąd'};
 const stateName = s => STATES[s] ? t(STATES[s]) : s;
@@ -586,7 +629,7 @@ function showTab(id) {
   if (id !== 'msg') state.newSince = null;  // wyjście z wiadomości: to, co było nowe, przestaje być wyróżnione
   state.tab = id; renderNav();
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 't-'+id));
-  const f = {msg: loadMsgs, con: loadContacts, map: () => MAP.open(), dev: loadDevTab, rpt: loadRptTab, net: loadNetTab, test: loadTestTab, log: loadLog, rem: loadRemote, upd: loadUpdTab, help: loadHelpTab}[id];
+  const f = {msg: loadMsgs, con: loadContacts, map: () => MAP.open(), dev: loadDevTab, rpt: loadRptTab, net: loadNetTab, topo: loadTopo, test: loadTestTab, log: loadLog, rem: loadRemote, upd: loadUpdTab, help: loadHelpTab}[id];
   if (f) f().catch(e => { if (state.devices.length) toast(e.message, true); });  // bez urządzeń nie ma czego zgłaszać
 }
 function renderDevs() {
@@ -805,7 +848,8 @@ async function loadMsgs() {
   const peers = await dmPeers().catch(() => []);
   if (state.dm && !peers.find(p => p.peer === state.dm)) peers.unshift({peer: state.dm, name: state.dmName || state.dm});
   renderSide(peers);
-  const rows = await api('messages', state.dm === null ? {kind:'chan', chan: state.chan, device: state.sel} : {kind:'dm', peer: state.dm, device: state.sel});
+  const jump = state.jump; state.jump = null;  // skok do wiadomosci z wyszukiwarki: wczytujemy historie od niej
+  const rows = await api('messages', Object.assign(state.dm === null ? {kind:'chan', chan: state.chan, device: state.sel} : {kind:'dm', peer: state.dm, device: state.sel}, jump ? {from_id: jump} : {}));
   const box = $('#msgs'); box.innerHTML = '';
   if (state.dm !== null) { const nm = (peers.find(p => p.peer === state.dm) || {}).name || state.dmName || state.dm; box.append(el('div', {className: 'row'}, el('b', {textContent: '✉ ' + nm}), watchBtn(state.dm, nm, () => loadMsgs()))); }
   state.mctx = {lastOut: null, others: []};
@@ -816,7 +860,9 @@ async function loadMsgs() {
     if (m.direction === 'in' && m.ts > since && !firstNew) { firstNew = el('div', {className: 'newdiv', textContent: t('nowe wiadomości')}); box.append(firstNew); }
     const e = msgEl(m); if (m.direction === 'in' && m.ts > since) e.classList.add('new'); box.append(e);
   });
-  box.scrollTop = firstNew ? Math.max(0, firstNew.offsetTop - box.offsetTop - 30) : box.scrollHeight;
+  const hit = jump && document.getElementById('m' + jump);
+  if (hit) { box.scrollTop = Math.max(0, hit.offsetTop - box.offsetTop - 60); hit.classList.add('flash'); }
+  else box.scrollTop = firstNew ? Math.max(0, firstNew.offsetTop - box.offsetTop - 30) : box.scrollHeight;
 }
 // karta wraca na wierzch: otwarta rozmowa liczy się jako przeczytana, a licznik znika
 document.addEventListener('visibilitychange', () => {
@@ -1295,6 +1341,9 @@ const RL = {bat:'bateria [mV]', noise_floor:'szum [dBm]', last_rssi:'ostatni RSS
 const ago = s => s == null ? '' : s < 90 ? t('{n} s temu', {n: s}) : s < 5400 ? t('{n} min temu', {n: Math.round(s / 60)}) : s < 172800 ? t('{n} h temu', {n: (s / 3600).toFixed(1)}) : t('{n} dni temu', {n: (s / 86400).toFixed(1)});
 const rkey = () => $('#rsel').value;
 async function loadRptTab() {
+  try { await loadRptTab0(); } finally { fillHeatSrc(); loadHeat().catch(e => toast(e.message, true)); }  // zakłócenia nie zależą od listy repeaterów
+}
+async function loadRptTab0() {
   const d = curDev(); const list = await api('rpt_list', {device: d.id}); const sel = $('#rsel'), cur = sel.value; sel.innerHTML = '';
   list.forEach(r => { const o = el('option', {value: r.key, textContent: `${r.name} (${r.type === 3 ? 'room' : 'rpt'}${r.dist != null ? ', ' + r.dist.toFixed(1) + ' km' : ''})`});
     o.dataset.poll = r.poll_min; sel.append(o); });  // dataset jest tylko do odczytu, nie można go przypisać przez el()
@@ -1467,6 +1516,179 @@ async function loadCharts() {
   const diffs = id => { const a = per(id).filter(r => r.recv != null && r.errors != null), o = []; let b = a[0]; for (let i = 1; i < a.length; i++) { const dr = a[i].recv - b.recv, de = a[i].errors - b.errors, dt = a[i].ts - b.ts; if (dr < 0 || de < 0) { b = a[i]; continue; } if (dt < 120) continue; o.push({ts: a[i].ts, dr, de, dt}); b = a[i]; } return o; };
   drawLine($('#ch_err'), lines(id => diffs(id).filter(x => x.dr + x.de > 0).map(x => [x.ts, 100 * x.de / (x.dr + x.de)])), {min: 0, bucket: size, unit: '%'});
   drawLine($('#ch_rate'), lines(id => diffs(id).map(x => [x.ts, x.dr * 3600 / x.dt])), {min: 0, bucket: size, digits: 0});
+}
+
+// ---------- wyszukiwarka wiadomości
+function hl(text, words) {  // tekst z podświetlonymi słowami (węzły tekstowe, bez innerHTML)
+  const out = document.createDocumentFragment(); text = String(text || '');
+  if (!words.length) { out.append(text); return out; }
+  const re = new RegExp('(' + words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'i');
+  text.split(re).forEach((p, i) => { if (p) out.append(i % 2 ? el('mark', {textContent: p}) : p); });
+  return out;
+}
+function snippet(text, words) {  // długą wiadomość skracamy do okolic pierwszego trafienia
+  text = String(text || '').replace(/\s+/g, ' ');
+  if (text.length <= 240) return text;
+  const at = Math.max(0, ...words.map(w => text.toLowerCase().indexOf(w.toLowerCase())).filter(i => i >= 0).slice(0, 1));
+  const a = Math.max(0, at - 80); return (a ? '… ' : '') + text.slice(a, a + 240) + (a + 240 < text.length ? ' …' : '');
+}
+async function searchMsgs() {
+  const words = $('#sq').value.trim().split(/\s+/).filter(Boolean), sender = $('#ssender').value.trim(), box = $('#sres');
+  if (!words.length && !sender) { box.hidden = true; return; }
+  const day = (id, end) => { const v = $(id).value; return v ? new Date(v + (end ? 'T23:59:59' : 'T00:00:00')).getTime() / 1000 : undefined; };
+  const r = await api('msg_search', {q: words.join(' '), sender, kind: $('#skind').value, from_ts: day('#sfrom'), to_ts: day('#sto', true)});
+  box.hidden = false; box.innerHTML = '';
+  const close = el('button', {className: 'b s', textContent: t('Zamknij wyniki'), style: 'margin-left:10px'}); close.onclick = () => { box.hidden = true; };
+  box.append(el('div', {className: 'row'}, el('b', {textContent: t('Znaleziono: {n}', {n: r.total})}),
+    r.total > r.rows.length ? el('span', {className: 'mute', textContent: t('(pokazuję {m} najnowszych)', {m: r.rows.length})}) : '', close));
+  if (!r.rows.length) box.append(el('p', {className: 'mute', textContent: t('Nic nie znaleziono.')}));
+  r.rows.forEach(m => {
+    const where = m.kind === 'dm' ? '✉ ' + (m.peer_name || m.peer) : chanLabel(m.chan_name || t('kanał {n}', {n: m.chan}));
+    const who = m.direction === 'out' ? t('Ja') : (m.sender || '');
+    const row = el('div', {className: 'sr', title: t('Otwórz rozmowę w tym miejscu')}, el('small', {textContent: [new Date(m.ts * 1000).toLocaleString(I18N.locale()), where, who].filter(Boolean).join(' · ')}), hl(snippet(m.text, words), words));
+    row.onclick = () => openResult(m); box.append(row);
+  });
+}
+function openResult(m) {
+  if (m.kind === 'dm') { state.dm = m.peer; state.dmName = m.peer_name; }
+  else {
+    let i = chanIds().indexOf(m.chan_key);
+    if (i < 0 && m.chan_key) { const dv = state.devices.find(x => (x.chan_ids || []).includes(m.chan_key)); if (dv) { selectDevice(dv.id); renderDevs(); i = chanIds().indexOf(m.chan_key); } }
+    state.chan = i >= 0 ? i : m.chan; state.dm = null;
+  }
+  state.newSince = null; state.jump = m.id; $('#sres').hidden = true;
+  loadMsgs().catch(e => toast(e.message, true));
+}
+
+// ---------- zakłócenia wg godziny i dnia tygodnia
+function fillHeatSrc(reset) {
+  const sel = $('#hsrc'), cur = reset ? '' : sel.value; sel.innerHTML = '';
+  const rk = rkey(); if (rk) { const o = $('#rsel').selectedOptions[0]; sel.append(el('option', {value: 'rpt:' + rk.slice(0, 8), textContent: o ? o.textContent : rk})); }
+  state.devices.forEach(d => sel.append(el('option', {value: d.id, textContent: d.name + ' ' + t('(radio)')})));
+  if (cur && [...sel.options].some(o => o.value === cur)) sel.value = cur;
+}
+const WD = () => [t('pn'), t('wt'), t('śr'), t('cz'), t('pt'), t('sb'), t('nd')];
+async function loadHeat() {
+  const src = $('#hsrc').value, box = $('#hmap'), sum = $('#hsum'), met = $('#hmet').value, days = +$('#hdays').value;
+  if (!src) { box.innerHTML = ''; sum.textContent = ''; return; }
+  const rows = (await api('samples', {hours: days * 24, device: src})).rows;
+  const cells = Array.from({length: 7}, () => Array.from({length: 24}, () => ({n: 0, v: 0, a: 0, b: 0})));
+  const at = ts => { const d = new Date(ts * 1000); return cells[(d.getDay() + 6) % 7][d.getHours()]; };
+  if (met === 'noise') rows.forEach(r => { if (r.noise != null) { const c = at(r.ts); c.n++; c.v += r.noise; } });
+  else { let prev = null; rows.forEach(r => { if (r.recv == null || r.errors == null) return;
+    if (prev && r.ts - prev.ts >= 120 && r.ts - prev.ts <= 7200) { const dr = r.recv - prev.recv, de = r.errors - prev.errors; if (dr >= 0 && de >= 0 && dr + de > 0) { const c = at(r.ts); c.n++; c.a += de; c.b += dr + de; } }
+    prev = r; }); }
+  const val = c => !c.n ? null : met === 'noise' ? c.v / c.n : 100 * c.a / c.b;
+  const unit = met === 'noise' ? ' dBm' : ' %', fmt = v => v == null ? '-' : v.toFixed(met === 'noise' ? 0 : 1) + unit;
+  const all = cells.flat().map(val).filter(v => v != null);
+  box.innerHTML = '';
+  if (!all.length) { box.append(el('p', {className: 'mute', textContent: t('Brak próbek w tym okresie. Włącz zbieranie statusu (zbieraj status co…).')})); sum.textContent = ''; return; }
+  const lo = met === 'noise' ? Math.min(...all) : 0, hi = met === 'noise' ? Math.max(...all) : Math.max(60, ...all);
+  const col = v => `hsl(${Math.round(120 * (1 - Math.max(0, Math.min(1, (v - lo) / ((hi - lo) || 1)))))},55%,32%)`;
+  const hourAvg = h => { let n = 0, v = 0, a = 0, b = 0; cells.forEach(r => { const c = r[h]; n += c.n; v += c.v; a += c.a; b += c.b; }); return val({n, v, a, b}); };
+  const tb = el('table', {className: 'heat'}), head = el('tr', {}, el('th')); for (let h = 0; h < 24; h++) head.append(el('th', {textContent: h})); head.append(el('th', {textContent: t('śr.')})); tb.append(head);
+  const names = WD();
+  cells.forEach((r, di) => {
+    const tr_ = el('tr', {}, el('th', {textContent: names[di]}));
+    r.forEach((c, h) => { const v = val(c), td = el('td', {textContent: v == null ? '' : Math.round(v), className: v == null ? 'e' : '', title: `${names[di]} ${h}:00-${h}:59 · ${fmt(v)} · ${t('próbek: {n}', {n: c.n})}`}); if (v != null) td.style.background = col(v); tr_.append(td); });
+    const row = {n: 0, v: 0, a: 0, b: 0}; r.forEach(c => { row.n += c.n; row.v += c.v; row.a += c.a; row.b += c.b; });
+    const rv = val(row); tr_.append(el('td', {textContent: rv == null ? '' : Math.round(rv), style: rv == null ? '' : 'background:' + col(rv) + ';font-weight:bold', title: fmt(rv)})); tb.append(tr_);
+  });
+  const foot = el('tr', {}, el('th', {textContent: t('śr.')}));
+  for (let h = 0; h < 24; h++) { const v = hourAvg(h); foot.append(el('td', {textContent: v == null ? '' : Math.round(v), className: v == null ? 'e' : '', style: v == null ? '' : 'background:' + col(v) + ';font-weight:bold', title: t('godz. {h}:00: {v}', {h, v: fmt(v)})})); }
+  tb.append(foot); box.append(tb);
+  const hv = Array.from({length: 24}, (_, h) => [h, hourAvg(h)]).filter(x => x[1] != null).sort((a, b) => a[1] - b[1]);
+  const wk = cells.slice(0, 5).flat(), we = cells.slice(5).flat(), avg = cs => val(cs.reduce((o, c) => ({n: o.n + c.n, v: o.v + c.v, a: o.a + c.a, b: o.b + c.b}), {n: 0, v: 0, a: 0, b: 0}));
+  const cells_ = cells.flatMap((r, di) => r.map((c, h) => [di, h, val(c), c.n])).filter(x => x[2] != null && x[3] >= 3).sort((a, b) => a[2] - b[2]);
+  const parts = [t('Najlepsza pora (średnio): {h}:00 ({v})', {h: hv[0][0], v: fmt(hv[0][1])}), t('najgorsza: {h}:00 ({v})', {h: hv[hv.length - 1][0], v: fmt(hv[hv.length - 1][1])})];
+  const aw = avg(wk), ae = avg(we); if (aw != null && ae != null) parts.push(t('dni robocze {a}, weekend {b}', {a: fmt(aw), b: fmt(ae)}));
+  if (cells_.length) parts.push(t('najgorsza konkretna godzina: {d} {h}:00 ({v})', {d: names[cells_[cells_.length - 1][0]], h: cells_[cells_.length - 1][1], v: fmt(cells_[cells_.length - 1][2])}));
+  sum.textContent = parts.join(' · ') + '. ' + (met === 'noise' ? t('Kolor: zielony = cicho, czerwony = głośno.') : t('Kolor: zielony = mało błędów, czerwony = dużo.'));
+}
+
+// ---------- topologia sieci (kto kogo słyszy)
+const SVGNS = 'http://www.w3.org/2000/svg';
+const sv = (tag, attrs = {}, ...kids) => { const e = document.createElementNS(SVGNS, tag); Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); kids.forEach(k => e.append(k)); return e; };
+const TOPO = {data: null, sel: null, view: null};
+async function loadTopo() {
+  $('#tinfo').textContent = t('liczę…');
+  const r = await api('topology', {days: +$('#tdays').value, min_n: +$('#tmin').value});
+  TOPO.data = r; TOPO.sel = null; drawTopo(); keyTable();
+  $('#tinfo').textContent = t('{n} węzłów, {e} połączeń, {p} tras w dzienniku', {n: r.nodes.length, e: r.edges.length, p: r.paths});
+}
+function layoutTopo(nodes, edges, mode) {
+  const W = 1000, H = 640, P = 40, pos = {}, geo = nodes.filter(n => n.lat != null);
+  if (mode === 'geo' && geo.length > 1) {
+    const lat0 = geo.reduce((a, n) => a + n.lat, 0) / geo.length, k = Math.cos(lat0 * Math.PI / 180);
+    const q = (a, f) => { const b = [...a].sort((u, v) => u - v); return b[Math.min(b.length - 1, Math.max(0, Math.round(f * (b.length - 1))))]; };  // pojedyncze odległe węzły nie rozciągają układu
+    const xs = geo.map(n => n.lon * k), ys = geo.map(n => -n.lat), x0 = q(xs, .04), y0 = q(ys, .04), sc = Math.min((W - 2 * P) / ((q(xs, .96) - x0) || 1), (H - 2 * P - 40) / ((q(ys, .96) - y0) || 1));
+    const cl = (v, hi) => Math.max(8, Math.min(hi - 8, v));
+    geo.forEach(n => { pos[n.key] = [cl(P + (n.lon * k - x0) * sc, W), cl(P + (-n.lat - y0) * sc, H - 40)]; });
+    const rest = nodes.filter(n => n.lat == null); rest.forEach((n, i) => { pos[n.key] = [P + (i + .5) * (W - 2 * P) / rest.length, H - 20]; });
+    return pos;
+  }
+  const ids = nodes.map(n => n.key), idx = Object.fromEntries(ids.map((k, i) => [k, i])), N = ids.length;
+  const x = ids.map((_, i) => W / 2 + 250 * Math.cos(2 * Math.PI * i / N)), y = ids.map((_, i) => H / 2 + 250 * Math.sin(2 * Math.PI * i / N));
+  const kk = Math.sqrt(W * H / Math.max(N, 1)) * 0.7, links = edges.map(e => [idx[e.a], idx[e.b]]);
+  for (let it = 0; it < 220; it++) {
+    const dx = new Array(N).fill(0), dy = new Array(N).fill(0), tmp = 1 - it / 220;
+    for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) { let ex = x[i] - x[j], ey = y[i] - y[j], d = Math.hypot(ex, ey) || .01, f = kk * kk / d / d; dx[i] += ex * f; dy[i] += ey * f; dx[j] -= ex * f; dy[j] -= ey * f; }
+    links.forEach(([a, b]) => { const ex = x[a] - x[b], ey = y[a] - y[b], d = Math.hypot(ex, ey) || .01, f = d / kk; dx[a] -= ex * f; dy[a] -= ey * f; dx[b] += ex * f; dy[b] += ey * f; });
+    for (let i = 0; i < N; i++) { const d = Math.hypot(dx[i], dy[i]) || .01, m = Math.min(d, 30 * tmp + 1); x[i] = Math.max(P, Math.min(W - P, x[i] + dx[i] / d * m)); y[i] = Math.max(P, Math.min(H - P, y[i] + dy[i] / d * m)); }
+  }
+  ids.forEach((k, i) => { pos[k] = [x[i], y[i]]; }); return pos;
+}
+function drawTopo() {
+  const d = TOPO.data, svg = $('#tsvg'); svg.innerHTML = ''; if (!d) return;
+  const pos = layoutTopo(d.nodes, d.edges, $('#tlay').value), byKey = Object.fromEntries(d.nodes.map(n => [n.key, n]));
+  const gE = sv('g'), gN = sv('g'), gT = sv('g'), L = sv('g'); L.append(gE, gN, gT); svg.append(L);
+  const snrCol = s => s == null ? '#8d96a8' : s >= 5 ? '#3fb950' : s >= -5 ? '#d29922' : '#f85149';
+  const edgeEls = d.edges.map(e => { const a = pos[e.a], b = pos[e.b]; if (!a || !b) return null;
+    const ln = sv('line', {x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: snrCol(e.snr), 'stroke-width': (0.6 + 1.5 * Math.log10(e.n)).toFixed(2), 'stroke-opacity': .55});
+    ln.append(sv('title', {}, document.createTextNode(`${(byKey[e.a] || {}).name} ↔ ${(byKey[e.b] || {}).name}: ${t('{n} pakietów', {n: e.n})}${e.snr != null ? ', SNR ' + e.snr + ' dB' : ''}`)));
+    gE.append(ln); return [e, ln]; }).filter(Boolean);
+  const maxT = Math.max(1, ...d.nodes.map(n => n.through)), nodeEls = {};
+  d.nodes.forEach(n => { const p = pos[n.key]; if (!p) return;
+    const r = n.key === 'me' ? 9 : n.type === 2 || n.type === 3 ? 4 + 8 * Math.sqrt(n.through / maxT) : 3.5, col = n.key === 'me' ? '#58a6ff' : n.type === 2 ? '#3fb950' : n.type === 3 ? '#a371f7' : '#8d96a8';
+    const stroke = n.cut >= 3 ? '#f85149' : n.cut >= 1 ? '#d29922' : '#0b0e14';
+    let g;
+    if (n.key === 'me') g = sv('polygon', {points: Array.from({length: 10}, (_, i) => { const a = Math.PI * i / 5 - Math.PI / 2, rr = i % 2 ? r * .45 : r; return (p[0] + rr * Math.cos(a)).toFixed(1) + ',' + (p[1] + rr * Math.sin(a)).toFixed(1); }).join(' ')});
+    else if (n.type === 3) g = sv('rect', {x: p[0] - r, y: p[1] - r, width: 2 * r, height: 2 * r});
+    else if (n.type === 2) g = sv('circle', {cx: p[0], cy: p[1], r});
+    else g = sv('polygon', {points: `${p[0]},${p[1] - r} ${p[0] + r},${p[1]} ${p[0]},${p[1] + r} ${p[0] - r},${p[1]}`});
+    g.setAttribute('fill', col); g.setAttribute('stroke', stroke); g.setAttribute('stroke-width', n.cut ? 2.2 : 1); g.style.cursor = 'pointer';
+    g.append(sv('title', {}, document.createTextNode(`${n.name}${n.type === 2 ? ' (rpt)' : ''}\n${t('połączeń: {n}', {n: n.deg})}${n.through ? ', ' + t('przez niego tras: {n}', {n: n.through}) : ''}${n.cut ? '\n' + t('bez niego odpada od Ciebie: {n}', {n: n.cut}) : ''}`)));
+    g.onclick = ev => { ev.stopPropagation(); selTopo(n.key); }; gN.append(g); nodeEls[n.key] = g;
+    if ($('#tnames').checked && (n.key === 'me' || n.through >= maxT * 0.04 || n.cut >= 2)) { const tx = sv('text', {x: p[0] + r + 2, y: p[1] + 3}); tx.textContent = n.name.slice(0, 22); gT.append(tx); }
+  });
+  TOPO.els = {edgeEls, nodeEls}; svg.onclick = () => selTopo(null);
+  const vb = TOPO.view || [0, 0, 1000, 640]; svg.setAttribute('viewBox', vb.join(' '));
+  svg.onwheel = ev => { ev.preventDefault(); const rc = svg.getBoundingClientRect(), v = svg.viewBox.baseVal, f = ev.deltaY < 0 ? .85 : 1.18, mx = v.x + (ev.clientX - rc.left) / rc.width * v.width, my = v.y + (ev.clientY - rc.top) / rc.height * v.height;
+    const w = Math.min(4000, Math.max(60, v.width * f)), h = w * v.height / v.width; TOPO.view = [mx - (mx - v.x) * w / v.width, my - (my - v.y) * h / v.height, w, h]; svg.setAttribute('viewBox', TOPO.view.join(' ')); };
+  let drag = null; svg.onpointerdown = ev => { const b = svg.viewBox.baseVal; drag = {x: ev.clientX, y: ev.clientY, v: [b.x, b.y, b.width, b.height]}; };
+  svg.onpointermove = ev => { if (!drag) return; const rc = svg.getBoundingClientRect(); TOPO.view = [drag.v[0] - (ev.clientX - drag.x) / rc.width * drag.v[2], drag.v[1] - (ev.clientY - drag.y) / rc.height * drag.v[3], drag.v[2], drag.v[3]]; svg.setAttribute('viewBox', TOPO.view.join(' ')); };
+  svg.onpointerup = svg.onpointerleave = () => { drag = null; };
+  selTopo(null);
+}
+function selTopo(key) {
+  const d = TOPO.data, els = TOPO.els, box = $('#tsel'); if (!d || !els) return; TOPO.sel = key; box.innerHTML = '';
+  const near = new Set(key ? [key] : []);
+  els.edgeEls.forEach(([e, ln]) => { const on = !key || e.a === key || e.b === key; ln.setAttribute('stroke-opacity', on ? (key ? .95 : .55) : .06); if (key && on) { near.add(e.a); near.add(e.b); } });
+  Object.entries(els.nodeEls).forEach(([k, g]) => g.setAttribute('opacity', !key || near.has(k) ? 1 : .15));
+  if (!key) return;
+  const n = d.nodes.find(x => x.key === key), nb = d.edges.filter(e => e.a === key || e.b === key).map(e => ({e, o: d.nodes.find(x => x.key === (e.a === key ? e.b : e.a))})).sort((a, b) => b.e.n - a.e.n);
+  box.append(el('b', {textContent: n.name}), el('span', {className: 'mute', textContent: ' · ' + t('połączeń: {n}', {n: n.deg}) + (n.cut ? ' · ' + t('bez niego odpada od Ciebie: {n}', {n: n.cut}) : '')}));
+  const tb = el('table'); tb.append(el('tr', {}, el('th', {textContent: t('Węzeł')}), el('th', {textContent: t('Pakiety')}), el('th', {textContent: 'SNR'})));
+  nb.slice(0, 25).forEach(({e, o}) => tb.append(el('tr', {}, el('td', {textContent: o ? o.name : '?'}), el('td', {textContent: e.n}), el('td', {textContent: e.snr != null ? e.snr + ' dB' : '-'}))));
+  box.append(tb);
+}
+function keyTable() {
+  const d = TOPO.data, box = $('#tkey'); box.innerHTML = ''; if (!d) return;
+  const top = d.nodes.filter(n => n.type === 2 || n.type === 3).sort((a, b) => b.cut - a.cut || b.through - a.through).slice(0, 15);
+  if (!top.length) { box.append(el('p', {className: 'mute', textContent: t('Za mało danych. Zmniejsz próg pakietów albo wydłuż okres.')})); return; }
+  const tb = el('table', {className: 'tkey'}); tb.append(el('tr', {}, ...[t('Repeater'), t('Tras przez niego'), t('Połączeń'), t('Bez niego odpada od Ciebie')].map(x => el('th', {textContent: x}))));
+  top.forEach(n => { const r = el('tr', {}, el('td', {textContent: n.name}), el('td', {textContent: n.through}), el('td', {textContent: n.deg}), el('td', {textContent: n.cut ? n.cut + ' ' + t('węzłów') : '-', style: n.cut >= 3 ? 'color:var(--bad);font-weight:bold' : ''})); r.onclick = () => { selTopo(n.key); $('#tsvg').scrollIntoView({block: 'nearest'}); }; tb.append(r); });
+  box.append(tb, el('p', {className: 'mute', textContent: t('„Bez niego odpada”: ilu znanych węzłów przestałoby być osiągalnych od Twoich radiów, gdyby ten repeater zamilkł (według połączeń z tego okresu). To oszacowanie z dziennika odbioru, nie pewnik.')}));
 }
 
 // ---------- trasy i ping
@@ -1806,11 +2028,15 @@ async function init() {
   B('#chadd', async () => { const r = await api('channel_add', {device: state.sel, name: $('#chaddname').value, key: $('#chaddkey').value}); toast(t('Dodano kanał {name} (miejsce {slot})', {name: r.name, slot: r.slot})); $('#chaddname').value = ''; $('#chaddkey').value = ''; loadSettings(); });
   B('#chcopy', async () => { const r = await api('channels_copy', {from: state.sel, to: $('#chcopyto').value}); toast(t('Skopiowano kanałów: {n}', {n: r.copied})); });
   B('#bk_make', async () => { const r = await api('backup_create', {device: curDev().id, include_key: $('#bk_key').checked}); toast(t('Zapisano {file}\nkontakty {contacts}, kanały {channels}', r) + (r.has_key ? t(', z kluczem') : '')); loadBackups(); });
-  $('#rsel').onchange = () => { onRptSel(); loadCharts(); }; B('#rlist', loadRptTab); B('#rstat', rptStatus); B('#rneigh', rptNeigh); B('#rcfg', rptCfg);
+  $('#rsel').onchange = () => { onRptSel(); loadCharts(); fillHeatSrc(true); loadHeat().catch(e => toast(e.message, true)); }; B('#rlist', loadRptTab); B('#rstat', rptStatus); B('#rneigh', rptNeigh); B('#rcfg', rptCfg);
   $('#rpoll').onchange = () => api('rpt_poll_set', {device: curDev().id, key: rkey(), every_min: +$('#rpoll').value}).then(() => toast(t('Zapisano'))).catch(e => toast(e.message, true));
   B('#rlogin', async () => { await api('rpt_login', {device: curDev().id, key: rkey(), password: $('#rpwd').value}); $('#rpwd').value = ''; toast(t('Zalogowano na repeaterze')); });
   B('#rsend', async () => { const r = await api('rpt_cmd', {device: curDev().id, key: rkey(), cmd: $('#rcmd').value}); out(el('pre', {textContent: r.reply == null ? t('Polecenie wysłane (brak odpowiedzi tekstowej).') : r.reply})); });
   $('#rhours').onchange = loadCharts;
+  ['#hsrc', '#hdays', '#hmet'].forEach(id => { $(id).onchange = () => loadHeat().catch(e => toast(e.message, true)); });
+  B('#sgo', searchMsgs); ['#sq', '#ssender'].forEach(id => { $(id).onkeydown = ev => { if (ev.key === 'Enter') searchMsgs().catch(e => toast(e.message, true)); }; });
+  B('#tgo', loadTopo); ['#tdays', '#tmin'].forEach(id => { $(id).onchange = () => loadTopo().catch(e => toast(e.message, true)); });
+  $('#tlay').onchange = () => { TOPO.view = null; drawTopo(); keyTable(); }; $('#tnames').onchange = drawTopo;
   B('#nping', doPing); B('#ndisc', doDisc); B('#ndet', doDetails);
   B('#nreset', async () => { await api('contact_reset_path', {device: curDev().id, key: netKey()}); toast(t('Trasa zresetowana (następna wiadomość pójdzie flood)')); });
   $('#nfind').oninput = () => fillTarget(); $('#hopfind').oninput = fillHops;
