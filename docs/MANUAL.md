@@ -128,7 +128,7 @@ The **Topology** tab shows **who hears whom**: a graph of nodes (repeaters, room
 - A **circle** is a repeater (its size grows with the number of routes that went through it), a **square** is a room, a **diamond** another node, a **star** is you. Line width is the number of packets, colour is the SNR where known (green good, yellow fair, red poor, grey: no measurement).
 - **Clicking a node** dims the rest and shows its links. The mouse wheel zooms, dragging pans.
 - **Animations (on the map):** when a radio receives a packet, a bright pulse runs along its route (sender, consecutive repeaters, you) and the node it reached glows briefly. You see which repeaters are active right now. A pulse is drawn only where the next nodes are known; an unrecognised hash breaks the route. The **animations** switch turns them off (off by default when the system has “reduce motion” on).
-- **History:** the row under the filters replays the packets from the receive log sped up (last hour, 6 hours, a day or a week; speed ×60 to ×7200), with a time slider and pause. It shows times of day, outages and whether a node goes quiet at regular times. With a very large number of packets the program plays every n-th one (and says so).
+- **History:** the row under the filters replays the packets from the receive log sped up (from the last hour up to a day; speed ×60 to ×7200; longer periods are too coarse to see anything in), with a time slider and pause. It shows times of day, outages and whether a node goes quiet at regular times. With a very large number of packets the program plays every n-th one (and says so).
 - **Key nodes:** for every repeater the program counts how many known nodes would stop being reachable from your radios if it went silent. A red outline means many (your own repeater usually wins, as most traffic goes through it).
 
 **Limits:** a route hash (1–2 B) is sometimes ambiguous. The program does not guess such a repeater but breaks the chain, so some links may be missing. This is an estimate from what your radios heard, not the complete network.
@@ -193,7 +193,7 @@ Optional access to the program from a phone or another computer through a Cloudf
 **1.0.56**
 
 - **Animations on the network map:** pulses travel along the links when a radio receives a packet (live), nodes a packet reached glow briefly, and the layer and selection fade in smoothly. An **animations** switch (off by default when the system says “reduce motion”).
-- **History replay:** packets from the last hour, 6 hours, day or week played back sped up (×60 to ×7200), with a time slider and pause.
+- **History replay:** packets from the last hour up to a day played back sped up (×60 to ×7200), with a time slider and pause.
 - The **Updates** tab tells the installation types apart (Windows installer, Linux server, git clone, ZIP), shows the state of the server's automatic updates and asks for a restart when the files on disk are newer than the running program.
 
 **1.0.55**

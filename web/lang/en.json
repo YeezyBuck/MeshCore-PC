@@ -880,5 +880,7 @@
  "Automatyczne aktualizacje: włączone ({timer}).": "Automatic updates: on ({timer}).",
  "Automatyczne aktualizacje: wyłączone ({timer}).": "Automatic updates: off ({timer}).",
  "Wersja {sha} nie uruchomiła się, serwer wrócił do poprzedniej i jej nie ponawia.": "Version {sha} did not start; the server went back to the previous one and will not retry it.",
- "Sprawdź, czy są nowsze pliki w repozytorium": "Check for newer files in the repository"
+ "Sprawdź, czy są nowsze pliki w repozytorium": "Check for newer files in the repository",
+ "2 godziny": "2 hours",
+ "12 godzin": "12 hours"
 }
