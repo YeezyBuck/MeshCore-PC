@@ -1,7 +1,27 @@
 # MeshCore PC na serwerze z Linuksem (np. maszyna wirtualna w Proxmoksie)
 
+[English version](LINUX.en.md)
+
 Program działa przez całą dobę na serwerze, łączy się z radiem po Bluetooth (BLE), a Ty otwierasz go
 w przeglądarce z dowolnego urządzenia w sieci lokalnej: `http://ADRES_SERWERA:8765`.
+
+## 0. Szybka instalacja (skrypt)
+
+Po pobraniu repozytorium (`git clone https://github.com/YeezyBuck/MeshCore-PC.git`) albo rozpakowaniu ZIP-a:
+
+```bash
+cd MeshCore-PC          # albo folder z ZIP-a
+./install.sh            # zwykła instalacja (jak install.bat w Windowsie); start: ./start.sh
+sudo ./install.sh --server --auto-update    # serwer: usługa w tle, start z systemem, hasło, aktualizacje z GitHuba
+./uninstall.sh          # odinstalowanie (dane w data/ zostają; --purge-data usuwa i je)
+```
+
+Skrypt doinstaluje brakujące pakiety (`apt`: python3, python3-venv, bluez, a z `--auto-update` także git i curl), utworzy
+środowisko `venv`, zainstaluje zależności i w trybie `--server` zapyta o hasło do panelu, założy usługę systemd `meshcore`
+i wypisze adres do wpisania w przeglądarce. Opcje: `--port N`, `--user NAZWA` (konto usługi), `--no-password`, `--yes`,
+`--service NAZWA`, `--repo URL`. Instalator zna tylko `apt` (Debian, Ubuntu i pochodne); na innych systemach doinstaluj
+pakiety ręcznie. Sparowanie radia z PIN-em robisz potem w panelu (Urządzenia → „Paruj (PIN)”).
+Sekcje 2–5a poniżej opisują to samo krok po kroku, ręcznie.
 
 ## 1. Maszyna wirtualna i Bluetooth
 
@@ -43,7 +63,7 @@ Sieć lokalną bez logowania można włączyć wyłącznie świadomie, zmienną 
 
 ## 4. Sparowanie radia (jednorazowo, z PIN-em)
 
-Przycisk „Paruj” działa tylko w Windowsie. Na Linuksie:
+Najprościej: zakładka Urządzenia → „Paruj (PIN)” (działa też na Linuksie). Ręcznie, gdyby to nie zadziałało:
 
 ```bash
 bluetoothctl
@@ -112,4 +132,5 @@ Adresy radiów w `data/config.json` w Windowsie to adresy MAC; na Linuksie bywaj
 ## 7. Dostęp spoza domu (opcjonalnie)
 
 Zostaje jak dotąd: zakładka „Dostęp zdalny” (tunel Cloudflare, `cloudflared` w systemie). Tunel ma osobne,
-bezpieczniejsze reguły (zablokowane parowanie, przywracanie kopii itd.).
+bezpieczniejsze reguły (zablokowane parowanie, przywracanie kopii itd.). Przy tunelu z kontem (token) wpisz też nazwę hosta
+(taką jak w panelu Cloudflare), inaczej tunel się nie uruchomi. Program `cloudflared` może leżeć w `bin/` albo w systemie.

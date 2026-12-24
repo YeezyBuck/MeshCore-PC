@@ -1,5 +1,77 @@
 [
  {
+  "version": "1.0.53",
+  "pl": [
+   "**Linux**: instalator `install.sh` (zwykły i serwerowy z usługą systemd i autoaktualizacją), `start.sh`, `uninstall.sh`; nowy rozdział pomocy o serwerze i instrukcja po angielsku."
+  ],
+  "en": [
+   "**Linux**: the `install.sh` installer (plain, and server mode with a systemd service and auto-update), `start.sh`, `uninstall.sh`; a new help chapter about the server and an English guide."
+  ]
+ },
+ {
+  "version": "1.0.52",
+  "pl": [
+   "**Repeatery**: dodatkowy kafelek **Błędy CRC (1 h)** pokazuje stan „tu i teraz”, obok dotychczasowego z 24 godzin."
+  ],
+  "en": [
+   "**Repeaters**: an extra **CRC errors (1 h)** tile shows the “right now” state next to the existing 24 h one."
+  ]
+ },
+ {
+  "version": "1.0.51",
+  "pl": [
+   "**Parowanie z PIN-em na Linuksie** (BlueZ): przycisk **Paruj (PIN)** działa teraz także tam."
+  ],
+  "en": [
+   "**Pairing with a PIN on Linux** (BlueZ): the **Pair (PIN)** button now works there too."
+  ]
+ },
+ {
+  "version": "1.0.49",
+  "pl": [
+   "**Serwer w sieci lokalnej**: program może słuchać w sieci (zmienna `MESHCORE_HOST`), połączenia spoza komputera wymagają hasła (`--set-password`). Na Linuksie aktualizacje z GitHuba co 5 minut z automatycznym cofnięciem."
+  ],
+  "en": [
+   "**Server on the local network**: the program can listen on the network (`MESHCORE_HOST`), connections from other computers need a password (`--set-password`). On Linux, updates from GitHub every 5 minutes with an automatic rollback."
+  ]
+ },
+ {
+  "version": "1.0.48",
+  "pl": [
+   "**Wykresy repeatera**: przełącznik **wygładź**, kropki w miejscach prawdziwych pomiarów, zacieniowane przedziały bez danych, podpowiedź z najbliższą próbką."
+  ],
+  "en": [
+   "**Repeater charts**: a **smooth** switch, dots at the real measurements, shaded periods without data, a tooltip with the nearest sample."
+  ]
+ },
+ {
+  "version": "1.0.47",
+  "pl": [
+   "Status repeatera jest zbierany przez **dowolne podłączone radio, które go zna** (nie tylko skonfigurowane); wiek danych jest pokazywany dla repeatera, nie dla radia."
+  ],
+  "en": [
+   "The repeater status is collected through **any connected radio that knows it** (not only the configured one); the age of the data is shown per repeater, not per radio."
+  ]
+ },
+ {
+  "version": "1.0.46",
+  "pl": [
+   "**Wyłączenie radia** w trakcie łączenia przerywa łączenie (radio nie włącza się samo)."
+  ],
+  "en": [
+   "**Disabling a radio** while it is connecting cancels the connection (the radio no longer switches itself back on)."
+  ]
+ },
+ {
+  "version": "1.0.45",
+  "pl": [
+   "Wiadomość do kontaktu spoza radia: program pyta, czy dodać go do radia, i wysyła."
+  ],
+  "en": [
+   "A message to a contact that is not in the radio: the program asks whether to add it to the radio, and sends it."
+  ]
+ },
+ {
   "version": "1.0.44",
   "pl": [
    "**Trace** jako wizualizacja: łańcuch repeaterów z kolorowymi odcinkami i SNR w obie strony, najsłabszy odcinek, automatyczne ponawianie i domyślny powrót tą samą drogą.",

@@ -110,8 +110,10 @@ Zakładka służy do odczytu i obsługi repeaterów przez radio (repeater nie mu
 **Gość:** repeater nie odpowiada radiu, które się do niego nie zalogowało. Wybierz repeater, wpisz hasło gościa (jeśli nie jest ustawione, zostaw pole **puste**), kliknij **Zaloguj**, a potem **Status**.
 
 **Stan repeatera:** pod przyciskami widać kafelki (bateria, szum, błędy CRC, SNR, RSSI, czas pracy) z ostatnich zebranych próbek i jedno zdanie oceny, bez wysyłania czegokolwiek przez radio. Po najechaniu myszą na kafelek, wartość, sąsiada albo wykres widać dokładne liczby. W legendzie nad wykresami włączasz i wyłączasz poszczególne radia.
+- **Błędy CRC** są dwa razy: z **24 h** (ogólny obraz i podstawa oceny) oraz z **1 h** (stan „tu i teraz”). Kafelek 1 h liczy tylko próbki z ostatniej godziny, więc szybko pokazuje chwilowe zakłócenia; potrzebuje kilku próbek, bez nich pokazuje „-”. Kolory: do 15% dobrze, powyżej 40% źle.
+- **Wykresy** mają przełącznik **wygładź** (średnia krocząca, linia przechodzi przez kropki z prawdziwych pomiarów), a przedziały bez danych są zacieniowane, żeby było widać, gdzie nic nie zebrano.
 - **Status:** napięcie, szum, odebrane i błędne pakiety, czas pracy. Wykresy szumu i błędów rosną z odpytywania.
-- **Odpytuj co…** zapisuje status co jakiś czas (i raz na godzinę listę sąsiadów do statystyk zasięgu).
+- **Odpytuj co…** zapisuje status co jakiś czas (i raz na godzinę listę sąsiadów do statystyk zasięgu). Odpytuje **dowolne podłączone radio, które zna ten repeater** (najpierw wybrane); gdy jedno jest wyłączone albo odpada, program użyje innego i ponowi próbę po 3 minutach.
 - Nie loguj się na cudzym repeaterze bez zgody właściciela.
 
 ## Testy #bot
@@ -127,9 +129,19 @@ Kanał musi nazywać się **#bot** (miejsce w radiu nie ma znaczenia).
 
 ## Aktualizacje
 
-Zakładka **Aktualizacje** porównuje pliki programu z repozytorium na GitHubie (po sumach kontrolnych, bez git) i po potwierdzeniu instaluje nową wersję: robi kopię poprzedniej, zachowuje Twoje dane i cofa zmiany przy błędzie. Tylko Windows, nigdy zdalnie.
+Zakładka **Aktualizacje** porównuje pliki programu z repozytorium na GitHubie (po sumach kontrolnych, bez git) i po potwierdzeniu instaluje nową wersję: robi kopię poprzedniej, zachowuje Twoje dane i cofa zmiany przy błędzie. Tylko Windows, nigdy zdalnie. Na serwerze z Linuksem aktualizuje się samo (zob. [Serwer z Linuksem](#serwer-z-linuksem)).
 
 Numer wersji (1.0.N) rośnie z każdą zmianą. Po aktualizacji program pokazuje okienko **Co nowego**, a pełna lista jest na końcu tej pomocy.
+
+## Serwer z Linuksem
+
+Program może działać całą dobę na serwerze z Linuksem (np. maszyna wirtualna w Proxmoksie z adapterem Bluetooth) i być dostępny w przeglądarce z każdego urządzenia w sieci lokalnej: `http://ADRES_SERWERA:8765`.
+
+- **Instalacja:** `sudo ./install.sh --server` (zwykła instalacja bez roota: `./install.sh`, start `./start.sh`). Instalator doinstaluje pakiety, utworzy usługę systemd i zapyta o hasło. Z opcją `--auto-update` serwer sam pobiera nowe wersje z GitHuba (co 5 minut) i wraca do poprzedniej, gdy nowa nie wstanie. Odinstalowanie: `./uninstall.sh`.
+- **Hasło:** dostęp z sieci lokalnej wymaga logowania (min. 12 znaków; bez ustawionego hasła połączenia są odrzucane). Przeglądarka na samym serwerze nie pyta o hasło. Hasło zmienisz poleceniem `venv/bin/python server.py --set-password`.
+- **Parowanie radia z PIN-em** działa też na Linuksie: Urządzenia → Skanuj → PIN → Paruj.
+- Radio łączy się z jednym klientem naraz: gdy serwer trzyma radio, telefon go nie zobaczy. Dlatego każde radio dodaj tylko tam, gdzie ma działać (np. LilyGo wyłącznie na serwerze).
+- Szczegóły (Bluetooth w maszynie wirtualnej, kopiowanie danych z Windowsa): `docs/LINUX.md`.
 
 ## Dostęp zdalny
 
@@ -154,6 +166,38 @@ Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloud
 **Nie widać nowej funkcji po aktualizacji:** odśwież stronę klawiszami Ctrl+F5.
 
 ## Co nowego
+
+**1.0.53**
+
+- **Linux**: instalator `install.sh` (zwykły i serwerowy z usługą systemd i autoaktualizacją), `start.sh`, `uninstall.sh`; nowy rozdział pomocy o serwerze i instrukcja po angielsku.
+
+**1.0.52**
+
+- **Repeatery**: dodatkowy kafelek **Błędy CRC (1 h)** pokazuje stan „tu i teraz”, obok dotychczasowego z 24 godzin.
+
+**1.0.51**
+
+- **Parowanie z PIN-em na Linuksie** (BlueZ): przycisk **Paruj (PIN)** działa teraz także tam.
+
+**1.0.49**
+
+- **Serwer w sieci lokalnej**: program może słuchać w sieci (zmienna `MESHCORE_HOST`), połączenia spoza komputera wymagają hasła (`--set-password`). Na Linuksie aktualizacje z GitHuba co 5 minut z automatycznym cofnięciem.
+
+**1.0.48**
+
+- **Wykresy repeatera**: przełącznik **wygładź**, kropki w miejscach prawdziwych pomiarów, zacieniowane przedziały bez danych, podpowiedź z najbliższą próbką.
+
+**1.0.47**
+
+- Status repeatera jest zbierany przez **dowolne podłączone radio, które go zna** (nie tylko skonfigurowane); wiek danych jest pokazywany dla repeatera, nie dla radia.
+
+**1.0.46**
+
+- **Wyłączenie radia** w trakcie łączenia przerywa łączenie (radio nie włącza się samo).
+
+**1.0.45**
+
+- Wiadomość do kontaktu spoza radia: program pyta, czy dodać go do radia, i wysyła.
 
 **1.0.44**
 

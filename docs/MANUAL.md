@@ -110,8 +110,10 @@ This tab reads and operates repeaters over the radio (the repeater does not have
 **Guest:** a repeater does not answer a radio that has not logged in to it. Select the repeater, type the guest password (if none is set, leave the field **empty**), click **Log in**, then **Status**.
 
 **Repeater health:** below the buttons you see tiles (battery, noise, CRC errors, SNR, RSSI, uptime) from the latest collected samples and a one-line verdict, without sending anything over the radio. Hover a tile, value, neighbour or chart to see exact numbers. The legend above the charts shows or hides individual radios.
+- **CRC errors** appear twice: over **24 h** (the general picture, and the basis of the verdict) and over **1 h** (the "right now" state). The 1 h tile counts only samples from the last hour, so it quickly shows short disturbances; it needs a few samples and shows "-" without them. Colours: good up to 15%, poor above 40%.
+- The **charts** have a **smooth** switch (a moving average, the line passes through dots at the real measurements), and periods without data are shaded so you can see where nothing was collected.
 - **Status:** voltage, noise, received and erroneous packets, uptime. The noise and error charts grow with polling.
-- **Poll every…** records the status regularly (and once an hour the neighbour list for the range statistics).
+- **Poll every…** records the status regularly (and once an hour the neighbour list for the range statistics). It polls **any connected radio that knows the repeater** (the selected one first); if that one is disabled or fails, the program uses another and retries after 3 minutes.
 - Do not log in to someone else's repeater without its owner's permission.
 
 ## #bot tests
@@ -127,9 +129,19 @@ The channel must be called **#bot** (its slot in the radio does not matter).
 
 ## Updates
 
-The **Updates** tab compares the program files with the GitHub repository (by checksums, no git needed) and, after you confirm, installs the new version: it backs up the previous one, keeps your data and rolls back on error. Windows only, never remotely.
+The **Updates** tab compares the program files with the GitHub repository (by checksums, no git needed) and, after you confirm, installs the new version: it backs up the previous one, keeps your data and rolls back on error. Windows only, never remotely. A Linux server updates itself (see [Linux server](#linux-server)).
 
 The version number (1.0.N) grows with every change. After an update the program shows a **What's new** window, and the full list is at the end of this help.
+
+## Linux server
+
+The program can run around the clock on a Linux server (e.g. a Proxmox virtual machine with a Bluetooth adapter) and be reached in a browser from any device on the local network: `http://SERVER_ADDRESS:8765`.
+
+- **Install:** `sudo ./install.sh --server` (a plain install without root: `./install.sh`, start with `./start.sh`). The installer adds the missing packages, creates a systemd service and asks for a password. With `--auto-update` the server fetches new versions from GitHub by itself (every 5 minutes) and goes back to the previous one if the new one does not start. Uninstall: `./uninstall.sh`.
+- **Password:** access from the local network requires a login (at least 12 characters; with no password set, connections are refused). A browser on the server itself is not asked. Change the password with `venv/bin/python server.py --set-password`.
+- **Pairing the radio with a PIN** works on Linux too: Devices → Scan → PIN → Pair.
+- A radio talks to one client at a time: when the server holds it, your phone will not see it. So add each radio only where it should run (e.g. the LilyGo only on the server).
+- Details (Bluetooth in a virtual machine, copying data from Windows): `docs/LINUX.md`.
 
 ## Remote access
 
@@ -154,6 +166,38 @@ Optional access to the program from a phone or another computer through a Cloudf
 **A new feature is not visible after an update:** refresh the page with Ctrl+F5.
 
 ## What's new
+
+**1.0.53**
+
+- **Linux**: the `install.sh` installer (plain, and server mode with a systemd service and auto-update), `start.sh`, `uninstall.sh`; a new help chapter about the server and an English guide.
+
+**1.0.52**
+
+- **Repeaters**: an extra **CRC errors (1 h)** tile shows the “right now” state next to the existing 24 h one.
+
+**1.0.51**
+
+- **Pairing with a PIN on Linux** (BlueZ): the **Pair (PIN)** button now works there too.
+
+**1.0.49**
+
+- **Server on the local network**: the program can listen on the network (`MESHCORE_HOST`), connections from other computers need a password (`--set-password`). On Linux, updates from GitHub every 5 minutes with an automatic rollback.
+
+**1.0.48**
+
+- **Repeater charts**: a **smooth** switch, dots at the real measurements, shaded periods without data, a tooltip with the nearest sample.
+
+**1.0.47**
+
+- The repeater status is collected through **any connected radio that knows it** (not only the configured one); the age of the data is shown per repeater, not per radio.
+
+**1.0.46**
+
+- **Disabling a radio** while it is connecting cancels the connection (the radio no longer switches itself back on).
+
+**1.0.45**
+
+- A message to a contact that is not in the radio: the program asks whether to add it to the radio, and sends it.
 
 **1.0.44**
 
