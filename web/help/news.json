@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.0.60",
+  "pl": [
+   "Zakładka **Topologia** wróciła do menu jako skrót: otwiera mapę z włączoną warstwą sieci (**Mapa** z menu pokazuje samą mapę)."
+  ],
+  "en": [
+   "The **Topology** tab is back in the menu as a shortcut: it opens the map with the network layer on (**Map** from the menu shows the plain map)."
+  ]
+ },
+ {
   "version": "1.0.59",
   "pl": [
    "**Topologia jest teraz na mapie** (zakładka Mapa, warstwa „Sieć”): usunąłem osobny, nieczytelny graf. Okres od 1 do 24 godzin (z sensownym progiem pakietów dla każdego), tabela węzłów kluczowych pod mapą."

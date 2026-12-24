@@ -214,7 +214,7 @@ Choose the **Source**:
 
  ("topology",
   "Topologia sieci", "Network topology",
-  """**Topologia** pokazuje, **kto kogo słyszy**: węzły (repeatery, pokoje i inne) połączone tam, gdzie widać, że pakiet przeszedł z jednego do drugiego. To warstwa na zakładce **Mapa**: zaznacz **Sieć (kto kogo słyszy)**. Powstaje z dziennika odbioru (kolejni repeatery na trasie pakietu, ostatni z nich i Twoje radia, nadawca anonsu i pierwszy repeater) oraz z list sąsiadów odpytywanych repeaterów. Wszystko jest na tle mapy (offline albo OpenStreetMap), więc węzły stoją tam, gdzie są naprawdę.
+  """**Topologia** pokazuje, **kto kogo słyszy**: węzły (repeatery, pokoje i inne) połączone tam, gdzie widać, że pakiet przeszedł z jednego do drugiego. Otwórz zakładkę **Topologia**: to ta sama mapa z włączoną warstwą **Sieć (kto kogo słyszy)** (warstwę można też zaznaczyć na zakładce **Mapa**). Powstaje z dziennika odbioru (kolejni repeatery na trasie pakietu, ostatni z nich i Twoje radia, nadawca anonsu i pierwszy repeater) oraz z list sąsiadów odpytywanych repeaterów. Wszystko jest na tle mapy (offline albo OpenStreetMap), więc węzły stoją tam, gdzie są naprawdę.
 
 - **Okres** to od 1 do 24 godzin: krótszy pokazuje stan „tu i teraz”, dłuższy ruch z całej doby. Zmiana okresu ustawia sensowny próg **pakietów na połączenie** (przy godzinie 1, przy dobie 3), który możesz zmienić; gdy ruchu jest mało, program obniża go sam do 1. Odsiewa on przypadkowe, jednorazowe połączenia. Dodatkowo: minimalny **SNR**, **tylko repeatery i pokoje** oraz **tylko szkielet** (ukrywa węzły z jednym połączeniem).
 - Wielkość węzła rośnie z liczbą tras, które przez niego szły. Grubość linii to liczba pakietów, kolor to SNR tam, gdzie go znamy (zielony dobry, żółty średni, czerwony słaby, szary: brak pomiaru).
@@ -224,7 +224,7 @@ Choose the **Source**:
 - **Historia:** wiersz pod filtrami odtwarza pakiety z dziennika odbioru przyspieszone (od ostatniej godziny do doby; szybkość ×60 do ×7200), z suwakiem czasu i pauzą. Pokazuje pory dnia, awarie i to, czy węzeł milknie o stałych porach. Przy bardzo dużej liczbie pakietów program odtwarza co któryś (informuje o tym).
 
 **Ograniczenia:** skrót trasy (1–2 B) bywa niejednoznaczny. Takiego repeatera program nie zgaduje, tylko przerywa łańcuch, więc część połączeń może brakować. To oszacowanie z tego, co słyszały Twoje radia, a nie pełny obraz sieci.""",
-  """**Topology** shows **who hears whom**: nodes (repeaters, rooms and others) joined wherever a packet is seen to have gone from one to the other. It is a layer on the **Map** tab: tick **Network (who hears whom)**. It is built from the receive log (consecutive repeaters on a packet's route, the last of them and your radios, an advert's sender and the first repeater) and from the neighbour lists of repeaters you poll. Everything is drawn over the map (offline or OpenStreetMap), so nodes stand where they really are.
+  """**Topology** shows **who hears whom**: nodes (repeaters, rooms and others) joined wherever a packet is seen to have gone from one to the other. Open the **Topology** tab: it is the same map with the **Network (who hears whom)** layer on (you can also tick the layer on the **Map** tab). It is built from the receive log (consecutive repeaters on a packet's route, the last of them and your radios, an advert's sender and the first repeater) and from the neighbour lists of repeaters you poll. Everything is drawn over the map (offline or OpenStreetMap), so nodes stand where they really are.
 
 - **Period** is 1 to 24 hours: a shorter one shows the state “right now”, a longer one the traffic of the whole day. Changing the period sets a sensible threshold of **packets per link** (1 for an hour, 3 for a day) that you can change; when there is little traffic the program lowers it to 1 by itself. It filters out accidental, one-off links. Also: a minimum **SNR**, **repeaters and rooms only** and **backbone only** (hides nodes with a single link).
 - A node's size grows with the number of routes that went through it. Line width is the number of packets, colour is the SNR where known (green good, yellow fair, red poor, grey: no measurement).
@@ -332,6 +332,8 @@ The version number (1.0.N) grows with every change. After an update the program 
 ]
 
 NEWS = [
+ ("1.0.60", ["Zakładka **Topologia** wróciła do menu jako skrót: otwiera mapę z włączoną warstwą sieci (**Mapa** z menu pokazuje samą mapę)."],
+            ["The **Topology** tab is back in the menu as a shortcut: it opens the map with the network layer on (**Map** from the menu shows the plain map)."]),
  ("1.0.59", ["**Topologia jest teraz na mapie** (zakładka Mapa, warstwa „Sieć”): usunąłem osobny, nieczytelny graf. Okres od 1 do 24 godzin (z sensownym progiem pakietów dla każdego), tabela węzłów kluczowych pod mapą."],
             ["**Topology is now on the map** (Map tab, “Network” layer): the separate, hard-to-read graph is gone. A period from 1 to 24 hours (with a sensible packet threshold for each), a key-nodes table below the map."]),
  ("1.0.58", ["**Windows aktualizuje się sam:** co godzinę sprawdza GitHub, a gdy jest nowsza wersja, pobiera ją, instaluje i restartuje program (nie w trakcie wysyłania wiadomości). Przełącznik **Instaluj aktualizacje automatycznie** w zakładce Aktualizacje."],

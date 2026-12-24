@@ -594,7 +594,7 @@ canvas{width:100%;height:170px;display:block}
 const $ = s => document.querySelector(s);
 const state = {devices: [], sel: null, tab: 'msg', chan: 0, dm: null, chans: ['Public'], home: null, hops: [], cfg: null, contacts: []};
 const REMOTE_VIEW = location.protocol === 'https:';  // lokalnie jest http://127.0.0.1, przez tunel https
-const TABS = [['msg','Wiadomości'],['con','Kontakty'],['map','Mapa'],['dev','Urządzenia'],['rpt','Repeatery'],['net','Trasy i ping'],['test','Testy'],['log','Dziennik odbioru'],['rem','Dostęp zdalny'],['upd','Aktualizacje'],['help','Pomoc']]
+const TABS = [['msg','Wiadomości'],['con','Kontakty'],['map','Mapa'],['dev','Urządzenia'],['rpt','Repeatery'],['net','Trasy i ping'],['topo','Topologia'],['test','Testy'],['log','Dziennik odbioru'],['rem','Dostęp zdalny'],['upd','Aktualizacje'],['help','Pomoc']]
   .filter(t => !(REMOTE_VIEW && (t[0] === 'rem' || t[0] === 'upd')));
 const STATES = {connected: 'połączone', connecting: 'łączenie', disconnected: 'rozłączone', error: 'błąd'};
 const stateName = s => STATES[s] ? t(STATES[s]) : s;
@@ -626,9 +626,12 @@ const hopName = h => h.names && h.names.length ? h.names.join(' / ') : '?';
 function renderNav() {
   const nav = $('#nav'); nav.innerHTML = '';
   const total = Object.values(state.unread || {}).reduce((a, b) => a + b, 0);
-  TABS.forEach(([id, name]) => { const b = el('button', {textContent: t(name), className: state.tab === id ? 'on' : ''}); if (id === 'msg' && total) b.append(el('span', {className: 'ub', textContent: total})); b.onclick = () => showTab(id); nav.append(b); });
+  const netView = typeof MAP !== 'undefined' && MAP.netActive();
+  TABS.forEach(([id, name]) => { const b = el('button', {textContent: t(name), className: (id === 'topo' ? state.tab === 'map' && netView : id === 'map' ? state.tab === 'map' && !netView : state.tab === id) ? 'on' : ''}); if (id === 'msg' && total) b.append(el('span', {className: 'ub', textContent: total})); b.onclick = () => showTab(id, true); nav.append(b); });
 }
-function showTab(id) {
+function showTab(id, fromNav) {
+  if (id === 'topo') { MAP.useNet(true); id = 'map'; }
+  else if (id === 'map' && fromNav) MAP.useNet(false);  // „Mapa” z menu = sama mapa; „Topologia” = ta sama mapa z warstwą sieci  // Topologia to warstwa sieci na mapie: skrót włącza ją i otwiera mapę
   if (id !== 'help' && typeof HELP !== 'undefined') HELP.from = null;
   if (id !== 'msg') state.newSince = null;  // wyjście z wiadomości: to, co było nowe, przestaje być wyróżnione
   state.tab = id; renderNav();
