@@ -128,7 +128,7 @@ Zakładka **Topologia** pokazuje, **kto kogo słyszy**: graf węzłów (repeater
 - **Kółko** to repeater (rozmiar rośnie z liczbą tras, które przez niego szły), **kwadrat** to pokój, **romb** inny węzeł, **gwiazda** to Ty. Grubość linii to liczba pakietów, kolor to SNR tam, gdzie go znamy (zielony dobry, żółty średni, czerwony słaby, szary: brak pomiaru).
 - **Kliknięcie węzła** wygasza resztę i pokazuje jego połączenia. Kółko myszy przybliża, przeciąganie przesuwa.
 - **Animacje (na mapie):** gdy radio odbiera pakiet, po jego drodze (nadawca, kolejne repeatery, Ty) przebiega jasny impuls, a węzeł, do którego dotarł, chwilę świeci. Widać, które repeatery są teraz aktywne. Impuls rysujemy tylko tam, gdzie znamy kolejne węzły; nierozpoznany skrót przerywa drogę. Przełącznik **animacje** je wyłącza (domyślnie wyłączone, gdy system ma włączone „ogranicz ruch”).
-- **Historia:** wiersz pod filtrami odtwarza pakiety z dziennika odbioru przyspieszone (ostatnia godzina, 6 godzin, doba albo tydzień; szybkość ×60 do ×7200), z suwakiem czasu i pauzą. Pokazuje pory dnia, awarie i to, czy węzeł milknie o stałych porach. Przy bardzo dużej liczbie pakietów program odtwarza co którykolwiek (informuje o tym).
+- **Historia:** wiersz pod filtrami odtwarza pakiety z dziennika odbioru przyspieszone (od ostatniej godziny do doby; szybkość ×60 do ×7200; dłuższe okresy są zbyt ubogie w szczegóły, żeby coś na nich było widać), z suwakiem czasu i pauzą. Pokazuje pory dnia, awarie i to, czy węzeł milknie o stałych porach. Przy bardzo dużej liczbie pakietów program odtwarza co którykolwiek (informuje o tym).
 - **Węzły kluczowe:** dla każdego repeatera program liczy, ilu znanych węzłów przestałoby być osiągalnych od Twoich radiów, gdyby on zamilkł. Czerwona obwódka oznacza, że takich jest dużo (własny repeater zwykle wygrywa, bo przez niego idzie większość ruchu).
 
 **Ograniczenia:** skrót trasy (1–2 B) bywa niejednoznaczny. Takiego repeatera program nie zgaduje, tylko przerywa łańcuch, więc część połączeń może brakować. To oszacowanie z tego, co słyszały Twoje radia, a nie pełny obraz sieci.
@@ -193,7 +193,7 @@ Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloud
 **1.0.56**
 
 - **Animacje na mapie sieci:** impulsy biegną po łączach, gdy radio odbiera pakiet (na żywo), węzły, do których dotarł pakiet, chwilę świecą, a warstwa i zaznaczenie pojawiają się płynnie. Przełącznik **animacje** (domyślnie wyłączony przy ustawieniu systemu „ogranicz ruch”).
-- **Odtwarzanie historii:** pakiety z ostatniej godziny, 6 godzin, doby albo tygodnia odtwarzane przyspieszone (×60 do ×7200), z suwakiem czasu i pauzą.
+- **Odtwarzanie historii:** pakiety z ostatniej godziny do doby odtwarzane przyspieszone (×60 do ×7200), z suwakiem czasu i pauzą.
 - Zakładka **Aktualizacje** rozróżnia rodzaj instalacji (Windows z instalatora, serwer z Linuksem, klon gita, ZIP), pokazuje stan automatycznych aktualizacji serwera i prosi o restart, gdy pliki na dysku są nowsze niż działający program.
 
 **1.0.55**
