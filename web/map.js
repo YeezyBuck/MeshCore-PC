@@ -14,7 +14,7 @@ const MAP = (() => {
   const dark = () => { const t = document.documentElement.dataset.theme || 'dark'; return t === 'dark' || (t === 'auto' && !!window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); };
   const saved = (() => { try { return JSON.parse(localStorage.getItem('mc_map') || '{}'); } catch (e) { return {}; } })();
   const S = Object.assign({lat: 52, lon: 19, z: 6}, saved.view || {});
-  const opt = Object.assign({types: {1: true, 2: true, 3: true, 4: true}, age: 0, src: '', fav: false, chat: false, q: '', bg: 'off', dim: dark(), cov: false, covdev: 'all', covper: 7, covmode: 'now'}, saved, {view: undefined});
+  const opt = Object.assign({types: {1: true, 2: true, 3: true, 4: true}, age: 0, src: '', fav: false, chat: false, q: '', bg: 'off', dim: dark(), cov: false, covdev: 'all', covper: 7, covmode: 'now', net: false, netper: 7, netmin: 5, netrep: true, netleaf: true, netsnr: -99}, saved, {view: undefined});
   if (!BG[opt.bg]) opt.bg = 'off';
   let cv, g, W = 0, H = 0, dpr = 1, items = [], hover = null, sel = null, route = null, raf = 0, ready = false, hadView = !!saved.view, dragged = false;
   const tiles = new Map();
@@ -79,7 +79,89 @@ const MAP = (() => {
     g.fillText('SNR −10', lx, ly + 22); g.textAlign = 'right'; g.fillText('+12 dB', lx + 120, ly + 22); g.textAlign = 'left';
     g.fillText(t('grubość linii = liczba pakietów'), lx, ly - 6);
   }
+  const netTip = it => { const n = netOn() && net.nodes.get(it.key); return n ? ' · ' + t('przez niego tras: {n}', {n: n.through}) : ''; };
   const covTip = it => { const n = covOn() && cov.rows.get(it.key); return n ? ' · SNR ' + n.snr_best + ' dB · ' + t('pakiety: {n}', {n: n.n}) : ''; };
+
+  // ---------------------------------------------------------------- sieć: kto kogo słyszy (graf z dziennika odbioru na tle mapy)
+  const net = {raw: null, nodes: new Map(), edges: [], shown: new Set(), info: null};
+  const netOn = () => opt.net && net.raw;
+  async function loadNet() {
+    if (!opt.net) return;
+    net.raw = await api('topology', {days: +opt.netper || 7, min_n: +opt.netmin || 3});
+    netBuild(); netUi(); redraw();
+  }
+  function netBuild() {
+    const d = net.raw; if (!d) return;
+    const byKey = new Map(items.map(i => [i.key, i])), mePt = ownPoints()[0] || null, nodes = new Map(), nopos = new Set();
+    d.nodes.forEach(n => {
+      const it = byKey.get(n.key), pos = n.key === 'me' ? mePt : it ? {lat: it.lat, lon: it.lon} : (n.lat != null ? {lat: n.lat, lon: n.lon} : null);
+      if (n.key !== 'me' && opt.netrep && !(n.type === 2 || n.type === 3)) return;
+      if (!pos) { nopos.add(n.key); return; }
+      nodes.set(n.key, Object.assign({}, n, pos));
+    });
+    let edges = d.edges.filter(e => nodes.has(e.a) && nodes.has(e.b) && (e.snr == null || e.snr >= opt.netsnr));
+    if (opt.netleaf) for (let pass = 0; pass < 3; pass++) {  // ukrywamy węzły z jednym połączeniem: zostaje szkielet
+      const deg = new Map(); edges.forEach(e => { deg.set(e.a, (deg.get(e.a) || 0) + 1); deg.set(e.b, (deg.get(e.b) || 0) + 1); });
+      const keep = k => k === 'me' || (deg.get(k) || 0) >= 2 || (sel && sel.key === k);
+      const next = edges.filter(e => keep(e.a) && keep(e.b)); if (next.length === edges.length) break; edges = next;
+    }
+    const used = new Set(); edges.forEach(e => { used.add(e.a); used.add(e.b); });
+    net.nodes = new Map([...nodes].filter(([k]) => used.has(k) && k !== 'me')); net.edges = edges; net.me = nodes.get('me') || null;
+    net.shown = new Set(net.nodes.keys());
+    net.info = {nodes: net.nodes.size, edges: edges.length, nopos: [...nopos].filter(k => d.nodes.find(n => n.key === k && (n.type === 2 || n.type === 3))).length, paths: d.paths};
+  }
+  function netUi() {
+    $('#mnetbox').hidden = !opt.net;
+    $('#mnetper').value = String(opt.netper); $('#mnetmin').value = String(opt.netmin); $('#mnetrep').checked = !!opt.netrep; $('#mnetleaf').checked = !!opt.netleaf; $('#mnetsnr').value = String(opt.netsnr);
+    const i = net.info;
+    $('#mnetinfo').textContent = !i ? '' : [t('węzłów: {n}', {n: i.nodes}), t('połączeń: {n}', {n: i.edges}), i.nopos ? t('repeaterów bez pozycji: {n}', {n: i.nopos}) : '', t('tras w dzienniku: {n}', {n: i.paths})].filter(Boolean).join(' · ');
+  }
+  function neighbours(key) {
+    return net.edges.filter(e => e.a === key || e.b === key).map(e => ({e, o: e.a === key ? e.b : e.a})).map(x => ({...x, n: x.o === 'me' ? net.me : net.nodes.get(x.o)})).filter(x => x.n).sort((a, b) => b.e.n - a.e.n);
+  }
+  function drawNet(css, ink) {
+    if (!netOn()) return;
+    const sk = sel && net.shown.has(sel.key) ? sel.key : (sel && sel.key === 'me' ? 'me' : null), near = new Set(sk ? [sk] : []);
+    const P = k => { const n = k === 'me' ? net.me : net.nodes.get(k); return n ? toScreen(n.lat, n.lon) : null; };
+    const maxN = Math.max(1, ...net.edges.map(e => e.n)), snrC = v => v == null ? '#8d96a8' : snrColor(v);
+    [...net.edges].sort((a, b) => a.n - b.n).forEach(e => {
+      const a = P(e.a), b = P(e.b); if (!a || !b) return; const on = !sk || e.a === sk || e.b === sk; if (on && sk) { near.add(e.a); near.add(e.b); }
+      g.strokeStyle = snrC(e.snr); g.globalAlpha = on ? (sk ? .95 : .6) : .05; g.lineWidth = (on && sk ? 1.5 : 0.8) + 3 * Math.log1p(e.n) / Math.log1p(maxN);
+      g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+    });
+    g.globalAlpha = 1;
+    const maxT = Math.max(1, ...[...net.nodes.values()].map(n => n.through)), boxes = [], put = (txt, x, y) => {  // etykiety bez nakładania
+      g.font = '12px sans-serif'; const w = g.measureText(txt).width, r = [x, y - 10, x + w, y + 3];
+      if (boxes.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) return false; boxes.push(r); label(txt, x, y, css); return true; };
+    const nodes = [...net.nodes.values()].sort((a, b) => a.through - b.through);
+    nodes.forEach(n => {
+      const [x, y] = toScreen(n.lat, n.lon); n.sx = x; n.sy = y; if (x < -20 || x > W + 20 || y < -20 || y > H + 20) return;
+      const dim = sk && !near.has(n.key), r = n.type === 2 || n.type === 3 ? 4 + 7 * Math.sqrt(n.through / maxT) : 3.5;
+      g.globalAlpha = dim ? .12 : 1; g.fillStyle = COLOR[n.type] || COLOR[1]; g.strokeStyle = n.cut >= 3 ? '#f85149' : n.cut >= 1 ? '#d29922' : css.getPropertyValue('--panel') || '#000'; g.lineWidth = n.cut ? 2.4 : 1.5;
+      shape(n.type === 2 ? 0 : n.type, x, y, r); g.fill(); g.stroke(); g.globalAlpha = 1;
+    });
+    g.textAlign = 'left';
+    [...nodes].reverse().forEach(n => {  // najważniejsze etykiety pierwsze
+      if (n.sx == null || n.sx < -20 || n.sx > W + 20 || n.sy < -20 || n.sy > H + 20) return;
+      const want = n.key === (sel && sel.key) || n === hover || (sk && near.has(n.key)) || n.cut >= 3 || (S.z >= 9 && n.through >= 0.1 * maxT) || (S.z >= 11);
+      if (want && !(sk && !near.has(n.key))) put(n.name, n.sx + 9, n.sy + 4);
+    });
+    // legenda
+    const lx = W - 226, ly = H - 66, gr = g.createLinearGradient(lx, 0, lx + 120, 0); gr.addColorStop(0, snrColor(-10)); gr.addColorStop(.5, snrColor(1)); gr.addColorStop(1, snrColor(12));
+    g.fillStyle = css.getPropertyValue('--panel'); g.globalAlpha = .88; g.fillRect(lx - 8, ly - 20, 222, 76); g.globalAlpha = 1;
+    g.fillStyle = gr; g.fillRect(lx, ly, 120, 8); g.fillStyle = ink; g.font = '11px sans-serif'; g.textAlign = 'left';
+    g.fillText('SNR −10', lx, ly + 22); g.textAlign = 'right'; g.fillText('+12 dB', lx + 120, ly + 22); g.textAlign = 'left';
+    g.fillText(t('grubość linii = liczba pakietów'), lx, ly - 6);
+    g.strokeStyle = '#f85149'; g.lineWidth = 2.4; g.beginPath(); g.arc(lx + 6, ly + 40, 5, 0, 7); g.stroke(); g.fillStyle = ink; g.fillText(t('bez niego odpadają inne węzły'), lx + 16, ly + 44);
+  }
+  function netPanel(box, it) {
+    const nb = neighbours(it.key); if (!nb.length) return;
+    const nd = net.nodes.get(it.key); if (nd) box.append(el('div', {className: 'mute', textContent: [t('przez niego tras: {n}', {n: nd.through}), nd.cut ? t('bez niego odpada od Ciebie: {n}', {n: nd.cut}) : ''].filter(Boolean).join(' · '), style: 'margin-top:6px'}));
+    const tb = el('table', {style: 'margin-top:6px'}); tb.append(el('tr', {}, el('th', {textContent: t('Sąsiad')}), el('th', {textContent: t('Pakiety')}), el('th', {textContent: 'SNR'})));
+    nb.slice(0, 12).forEach(({e, n}) => { const r = el('tr', {style: 'cursor:pointer'}, el('td', {textContent: n.name}), el('td', {textContent: e.n}), el('td', {textContent: e.snr != null ? e.snr + ' dB' : '-'}));
+      r.onclick = () => { const o = items.find(i => i.key === n.key); if (o) select(o, true); }; tb.append(r); });
+    box.append(tb);
+  }
 
   const save = () => { try { localStorage.setItem('mc_map', JSON.stringify({...opt, view: S})); } catch (e) {} };
   const world = z => 256 * 2 ** z;
@@ -191,14 +273,15 @@ const MAP = (() => {
       const [x, y] = toScreen(it.lat, it.lon); it.sx = x; it.sy = y; it.on = x > -20 && x < W + 20 && y > -20 && y < H + 20;
       if (!it.on) return;
       if (covOn() && cov.rows.has(it.key)) { const n = cov.rows.get(it.key); it.sx = n.sx = x; it.sy = n.sy = y; return; }
-      const age = it.last_advert ? (now - it.last_advert) / 86400 : 99; g.globalAlpha = covOn() ? 0.15 : age < 1 ? 1 : age < 7 ? 0.8 : age < 30 ? 0.55 : 0.3;
+      if (netOn() && net.shown.has(it.key)) return;  // te rysuje warstwa sieci
+      const age = it.last_advert ? (now - it.last_advert) / 86400 : 99; g.globalAlpha = covOn() || netOn() ? 0.15 : age < 1 ? 1 : age < 7 ? 0.8 : age < 30 ? 0.55 : 0.3;
       g.fillStyle = g.strokeStyle = COLOR[it.type] || COLOR[1]; shape(it.type, x, y, it.type === 2 ? 5 : 4.5);
       if (it.in_radio) g.fill(); else { g.lineWidth = 1.6; g.stroke(); }  // pusty znacznik = tylko w bazie programu, nie ma go w radiu
       if (it.fav) { g.strokeStyle = ink; g.lineWidth = 1.5; g.stroke(); }
       g.globalAlpha = 1;
     });
-    vis.forEach(it => { if (it.on && !(covOn() && cov.rows.has(it.key) && it !== sel) && !(covOn() && it !== hover && it !== sel) && (S.z >= 10 || (it.fav && S.z >= 7) || it === hover || it === sel)) label(it.name, it.sx + 8, it.sy + 4, css); });
-    drawCoverage(css, ink);
+    vis.forEach(it => { if (it.on && !netOn() && !(covOn() && cov.rows.has(it.key) && it !== sel) && !(covOn() && it !== hover && it !== sel) && (S.z >= 10 || (it.fav && S.z >= 7) || it === hover || it === sel)) label(it.name, it.sx + 8, it.sy + 4, css); });
+    drawCoverage(css, ink); drawNet(css, ink);
     if (sel && sel.on && visible(sel)) { g.strokeStyle = '#ff7b72'; g.lineWidth = 2; g.beginPath(); g.arc(sel.sx, sel.sy, 11, 0, 7); g.stroke(); }
     // własne urządzenia
     ownPoints().forEach(p => { const [x, y] = toScreen(p.lat, p.lon); g.strokeStyle = '#f0883e'; g.fillStyle = '#f0883e'; g.lineWidth = 2;
@@ -215,7 +298,7 @@ const MAP = (() => {
   }
   function center(lat, lon, z) { S.lat = lat; S.lon = lon; if (z) S.z = Math.min(z, maxZ()); save(); redraw(); }
   function fit() {
-    const ref = own(), vis = items.filter(visible); let pts = vis.map(i => ({lat: i.lat, lon: i.lon}));
+    const ref = own(), vis = items.filter(visible); let pts = netOn() ? [...net.nodes.values()].map(n => ({lat: n.lat, lon: n.lon})) : vis.map(i => ({lat: i.lat, lon: i.lon}));
     if (ref) { const near = pts.filter(p => km(ref, p) <= 150); pts = (near.length >= 3 ? near : pts).concat([ref]); }
     if (!pts.length) return;
     const lats = pts.map(p => p.lat), lons = pts.map(p => p.lon), w = px(Math.max(...lons), 0) - px(Math.min(...lons), 0), h = py(Math.min(...lats), 0) - py(Math.max(...lats), 0);
@@ -228,7 +311,7 @@ const MAP = (() => {
   }
   function hit(x, y) {
     let best = null, bd = 12 * 12;
-    items.forEach(it => { if (!it.on || !visible(it)) return; const d = (it.sx - x) ** 2 + (it.sy - y) ** 2; if (d <= bd) { bd = d; best = it; } });
+    items.forEach(it => { if (!it.on || !visible(it) || (netOn() && !net.shown.has(it.key))) return; const d = (it.sx - x) ** 2 + (it.sy - y) ** 2; if (d <= bd) { bd = d; best = it; } });
     return best;
   }
 
@@ -289,15 +372,16 @@ const MAP = (() => {
     if (it.in_radio && it.type === 2) row.append(b('Dodaj do trace', async () => { state.hops.push(it.key); toast(t('Dodano {name}', {name: it.name})); }));
     row.append(linkEl(liteUrl(it.key), 'Litescope'), linkEl(`${PL_MAP}?lat=${it.lat.toFixed(5)}&lon=${it.lon.toFixed(5)}&zoom=14`, t('Mapa MeshCore Polska'), t('Otwiera zewnętrzną stronę mapa.meshcorepolska.org z tą pozycją')));
     box.append(row);
+    if (netOn()) netPanel(box, it);
   }
-  function select(it, pan) { sel = it; panel(it); if (it && pan) center(it.lat, it.lon, Math.max(S.z, 12)); redraw(); }
+  function select(it, pan) { sel = it; if (opt.net && net.raw) netBuild(); panel(it); if (it && pan) center(it.lat, it.lon, Math.max(S.z, 12)); redraw(); }
 
   // ---------------------------------------------------------------- zdarzenia
   // link do zewnętrznej mapy (bez pobierania jej danych): aktualny środek i przybliżenie
   const plLink = () => `${PL_MAP}?lat=${S.lat.toFixed(4)}&lon=${S.lon.toFixed(4)}&zoom=${Math.max(3, Math.min(18, Math.round(S.z)))}`;
   function syncUi() {
     [1, 2, 3, 4].forEach(k => { $('#mt' + k).checked = !!opt.types[k]; }); $('#mage').value = String(opt.age); $('#msrc').value = opt.src; $('#mfav').checked = opt.fav; $('#mchat').checked = opt.chat; $('#mfind').value = opt.q;
-    $('#mcov').checked = !!opt.cov; $('#mbg').value = opt.bg; $('#mdim').checked = opt.dim; $('#mdimrow').hidden = !(BG[opt.bg] && !BG[opt.bg].native); bgNote();
+    $('#mcov').checked = !!opt.cov; $('#mnet').checked = !!opt.net; $('#mbg').value = opt.bg; $('#mdim').checked = opt.dim; $('#mdimrow').hidden = !(BG[opt.bg] && !BG[opt.bg].native); bgNote();
   }
   function bgNote() {
     const bg = BG[opt.bg], a = $('#mattr'); a.innerHTML = ''; a.hidden = !bg;
@@ -320,7 +404,7 @@ const MAP = (() => {
       } else {
         const h = hit(e.offsetX, e.offsetY); if (h !== hover) { hover = h; redraw(); }
         tip.style.display = h ? 'block' : 'none'; cv.style.cursor = h ? 'pointer' : 'grab';
-        if (h) { tip.textContent = h.name + ' · ' + typeName(h.type) + (h.dist != null ? ' · ' + h.dist.toFixed(1) + ' km' : '') + covTip(h); tip.style.left = Math.min(e.offsetX + 12, W - tip.offsetWidth - 4) + 'px'; tip.style.top = Math.max(e.offsetY - 28, 2) + 'px'; }
+        if (h) { tip.textContent = h.name + ' · ' + typeName(h.type) + (h.dist != null ? ' · ' + h.dist.toFixed(1) + ' km' : '') + covTip(h) + netTip(h); tip.style.left = Math.min(e.offsetX + 12, W - tip.offsetWidth - 4) + 'px'; tip.style.top = Math.max(e.offsetY - 28, 2) + 'px'; }
       }
     });
     const up = e => { ptr.delete(e.pointerId); pinch = 0; cv.style.cursor = 'grab'; if (!ptr.size) { save(); if (!dragged) select(hit(e.offsetX, e.offsetY), false); } };
@@ -340,7 +424,14 @@ const MAP = (() => {
     $('#mbg').onchange = e => { opt.bg = e.target.value; if (S.z > maxZ()) S.z = maxZ(); syncUi(); save(); redraw(); };
     $('#mdim').onchange = e => { opt.dim = e.target.checked; save(); redraw(); };
     const covGo = () => loadCov().catch(e => toast(e.message, true));
-    $('#mcov').onchange = e => { opt.cov = e.target.checked; save(); covUi(); if (opt.cov) covGo(); else redraw(); };
+    const netGo = () => loadNet().catch(e => toast(e.message, true));
+    $('#mcov').onchange = e => { opt.cov = e.target.checked; if (opt.cov) opt.net = false; save(); syncUi(); netUi(); covUi(); if (opt.cov) covGo(); else redraw(); };
+    $('#mnet').onchange = e => { opt.net = e.target.checked; if (opt.net) opt.cov = false; save(); syncUi(); covUi(); if (opt.net) netGo(); else { netUi(); redraw(); } };
+    $('#mnetper').onchange = e => { opt.netper = +e.target.value; save(); netGo(); };
+    $('#mnetmin').onchange = e => { opt.netmin = +e.target.value; save(); netGo(); };
+    $('#mnetsnr').onchange = e => { opt.netsnr = +e.target.value; save(); netBuild(); netUi(); redraw(); };
+    $('#mnetrep').onchange = e => { opt.netrep = e.target.checked; save(); netBuild(); netUi(); redraw(); };
+    $('#mnetleaf').onchange = e => { opt.netleaf = e.target.checked; save(); netBuild(); netUi(); redraw(); };
     $('#mcovdev').onchange = e => { opt.covdev = e.target.value; save(); covGo(); };
     $('#mcovper').onchange = e => { opt.covper = +e.target.value; save(); covGo(); };
     [['mcovnow', 'now'], ['mcovbefore', 'before'], ['mcovdiff', 'diff']].forEach(([id, m]) => { $('#' + id).onclick = () => { opt.covmode = m; save(); covGo(); }; });
@@ -363,6 +454,7 @@ const MAP = (() => {
     const list = (await api('nodes', {device: curDev().id})).nodes, peers = (await api('dm_peers').catch(() => [])).map(p => p.peer);
     items = list.filter(c => c.lat || c.lon).map(c => ({...c, fl: fold(c.name) + ' ' + c.key.slice(0, 12), chat: peers.some(p => c.key.startsWith(p))}));
     if (opt.cov) await loadCov().catch(e => toast(e.message, true)); else covUi();
+    if (opt.net) await loadNet().catch(e => toast(e.message, true)); else netUi();
     if (!hadView) { fit(); hadView = true; }
     const want = state.mapSel && items.find(i => i.key === state.mapSel); state.mapSel = null;
     const mr = state.msgRoute; state.msgRoute = null;
@@ -384,5 +476,8 @@ const MAP = (() => {
     if (pts.length < 2) toast(t('Nie da się narysować trasy: znam za mało pozycji. Brakuje: {list}. Węzły bez współrzędnych lub jeszcze nieznane w bazie nie mają punktu na mapie (baza uzupełnia się z odbieranych anonsów).', {list: missing.join(', ')}), true);
     else if (missing.length) toast(t('Narysowano część trasy; nie znam pozycji: {list}', {list: missing.join(', ')}));
   }
-  return {open, redraw, resize};
+  function showNet() {  // z zakładki Topologia: otwiera mapę z włączoną warstwą sieci
+    opt.net = true; opt.cov = false; opt.bg = opt.bg === 'off' ? 'osm' : opt.bg; save(); showTab('map');
+  }
+  return {open, redraw, resize, showNet, clearSel: () => select(null, false)};
 })();

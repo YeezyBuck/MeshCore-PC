@@ -66,6 +66,12 @@ for (const lang of ['en', 'pl']) {
   await shot(`${lang}-repeaters`, {full: true, maxH: 1650});
   await js(`$('#hmet').value='noise'; document.querySelector('#hmap').closest('.card').scrollIntoView()`); await sleep(800);
   await shot(`${lang}-interference`, {height: 520});
+  await js(`window.scrollTo(0,0); localStorage.removeItem('mc_map'); showTab('map')`); await sleep(2000);
+  await js(`$('#mnet').checked=true; $('#mnet').onchange({target:$('#mnet')})`); await wait(`document.querySelector('#mnetinfo').innerText.length>5`); await sleep(500);
+  await js(`MAP.clearSel(); $('#mclr').click(); $('#mbg').value='off'; $('#mbg').onchange({target:$('#mbg')}); $('#mnetleaf').checked=false; $('#mnetleaf').onchange({target:$('#mnetleaf')}); $('#mnetrep').checked=false; $('#mnetrep').onchange({target:$('#mnetrep')})`); await sleep(500);
+  await js(`document.querySelector('#mfit').click()`); await sleep(800);
+  await shot(`${lang}-network-map`, {full: true, maxH: 1250});
+  await js(`localStorage.removeItem('mc_map')`);
   await js(`window.scrollTo(0,0); showTab('topo')`); await wait(`document.querySelectorAll('#tsvg circle').length>5`); await sleep(800);
   await shot(`${lang}-topology`, {full: true, maxH: 900});
   await js(`state.chan=1;state.dm=null;showTab('msg')`); await sleep(1200);

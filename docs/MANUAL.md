@@ -123,6 +123,7 @@ This tab reads and operates repeaters over the radio (the repeater does not have
 
 The **Topology** tab shows **who hears whom**: a graph of nodes (repeaters, rooms and others) joined wherever a packet is seen to have gone from one to the other. It is built from the receive log (consecutive repeaters on a packet's route, the last of them and your radios, an advert's sender and the first repeater) and from the neighbour lists of repeaters you poll.
 
+- **On the map (clearer):** on the **Map** tab turn on **Network (who hears whom)**, or click **Show on map** here. The same links are then drawn over the map (offline or OpenStreetMap), with filters: period, minimum packets per link, minimum SNR, **repeaters and rooms only** and **backbone only** (hides nodes with a single link). Clicking a node on the map dims the rest, lists its neighbours in the panel below the map and labels only them. Zooming in reveals the names.
 - **Period** and **minimum packets per link** filter out one-off, accidental links. **Layout:** by position (like the map; nodes without a position sit at the bottom) or force-directed (placed by their connections).
 - A **circle** is a repeater (its size grows with the number of routes that went through it), a **square** is a room, a **diamond** another node, a **star** is you. Line width is the number of packets, colour is the SNR where known (green good, yellow fair, red poor, grey: no measurement).
 - **Clicking a node** dims the rest and shows its links. The mouse wheel zooms, dragging pans.
@@ -180,6 +181,11 @@ Optional access to the program from a phone or another computer through a Cloudf
 **A new feature is not visible after an update:** refresh the page with Ctrl+F5.
 
 ## What's new
+
+**1.0.55**
+
+- **Map: a “Network (who hears whom)” layer**: links between repeaters over the map with filters (period, minimum packets, SNR, repeaters only, backbone only); clicking a node shows its neighbours.
+- Fixed hiding of settings rows (e.g. reception range) that stayed visible on the Map even when turned off.
 
 **1.0.54**
 

@@ -1,5 +1,16 @@
 [
  {
+  "version": "1.0.55",
+  "pl": [
+   "**Mapa: warstwa „Sieć (kto kogo słyszy)”**: połączenia między repeaterami na tle mapy z filtrami (okres, minimum pakietów, SNR, tylko repeatery, tylko szkielet); kliknięcie węzła pokazuje jego sąsiadów.",
+   "Naprawione ukrywanie wierszy ustawień (np. zasięgu odbioru), które mimo wyłączenia pokazywały się na Mapie."
+  ],
+  "en": [
+   "**Map: a “Network (who hears whom)” layer**: links between repeaters over the map with filters (period, minimum packets, SNR, repeaters only, backbone only); clicking a node shows its neighbours.",
+   "Fixed hiding of settings rows (e.g. reception range) that stayed visible on the Map even when turned off."
+  ]
+ },
+ {
   "version": "1.0.54",
   "pl": [
    "**Wyszukiwarka wiadomości** (cała historia, kilka słów, nadawca, daty; kliknięcie otwiera rozmowę w miejscu wiadomości).",

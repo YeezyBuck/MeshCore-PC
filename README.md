@@ -45,7 +45,7 @@ All screenshots show **made-up demo data** (`python tools/demo_server.py`), not 
   <img src="docs/screenshots/en-paths-ping.jpg" width="49%" alt="Ping and trace through chosen repeaters, with list search">
 </p>
 <p align="center">
-  <img src="docs/screenshots/en-topology.jpg" width="49%" alt="Topology: who hears whom, with the key repeaters outlined">
+  <img src="docs/screenshots/en-network-map.jpg" width="49%" alt="Network layer on the map: who hears whom, colour is SNR, width is packet count">
   <img src="docs/screenshots/en-interference.jpg" width="49%" alt="Interference heat map by hour and weekday">
 </p>
 <p align="center">

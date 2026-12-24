@@ -45,7 +45,7 @@ Wszystkie zrzuty pokazują **zmyślone dane demonstracyjne** (`python tools/demo
   <img src="docs/screenshots/pl-paths-ping.jpg" width="49%" alt="Ping i trace przez wybrane repeatery, z wyszukiwaniem na liście">
 </p>
 <p align="center">
-  <img src="docs/screenshots/pl-topology.jpg" width="49%" alt="Topologia: kto kogo słyszy, z zaznaczonymi kluczowymi repeaterami">
+  <img src="docs/screenshots/pl-network-map.jpg" width="49%" alt="Warstwa sieci na mapie: kto kogo słyszy, kolor to SNR, grubość to liczba pakietów">
   <img src="docs/screenshots/pl-interference.jpg" width="49%" alt="Mapa cieplna zakłóceń wg godziny i dnia tygodnia">
 </p>
 <p align="center">
