@@ -95,7 +95,7 @@ input.wide{flex:1;min-width:200px}
 .m.likely{border-left:3px dashed var(--warn);background:color-mix(in srgb,var(--warn) 6%,var(--in))}
 .ub.at{background:var(--warn);color:#10141b;margin-left:4px}
 #modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
-#modal[hidden]{display:none}
+[hidden]{display:none!important}
 .mbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;max-width:460px;width:100%;max-height:92vh;overflow:auto}
 a.b{text-decoration:none;display:inline-block}
 .mbox select,.mbox input{width:100%;margin:2px 0}
@@ -264,11 +264,21 @@ canvas{width:100%;height:170px;display:block}
       <span class="mute" id="mcovinfo"></span>
       <button class="b s" id="mcovign" hidden></button>
     </div>
+    <div class="row" id="mnetbox" hidden>
+      <label>okres <select id="mnetper"><option value="1">24 godziny</option><option value="7">7 dni</option><option value="30">30 dni</option></select></label>
+      <label>min. pakietów na połączenie <select id="mnetmin"><option>1</option><option>2</option><option>3</option><option>5</option><option>10</option><option>30</option></select></label>
+      <label>SNR <select id="mnetsnr"><option value="-99">dowolny</option><option value="-5">od −5 dB</option><option value="0">od 0 dB</option><option value="5">od 5 dB</option></select></label>
+      <label title="Ukrywa companiony i inne węzły; zostają repeatery i pokoje"><input type="checkbox" id="mnetrep"> tylko repeatery i pokoje</label>
+      <label title="Ukrywa węzły z jednym połączeniem, zostaje szkielet sieci"><input type="checkbox" id="mnetleaf"> tylko szkielet</label>
+      <span class="mute" id="mnetinfo"></span>
+    </div>
     <div class="row">
       <label>Tło mapy <select id="mbg"><option value="off">brak (tryb offline)</option><option value="osm">OpenStreetMap</option><option value="topo">OpenTopoMap (teren)</option><option value="dark">CARTO (ciemna)</option></select></label>
       <label id="mdimrow"><input type="checkbox" id="mdim"> przyciemnij mapę</label>
       <label title="Kogo słyszymy bezpośrednio i z jakim SNR: kolor punktu to najlepszy SNR, grubość linii to liczba pakietów"><input type="checkbox" id="mcov"> Zasięg odbioru</label>
       <button class="b s hq" onclick="openHelp('coverage')" title="Pomoc: zasięg odbioru">?</button>
+      <label title="Kto kogo słyszy: połączenia między repeaterami z dziennika odbioru, na tle mapy. Kolor linii to SNR, grubość to liczba pakietów"><input type="checkbox" id="mnet"> Sieć (kto kogo słyszy)</label>
+      <button class="b s hq" onclick="openHelp('topology')" title="Pomoc: topologia sieci">?</button>
       <button class="b" id="mfit">Dopasuj widok</button>
       <button class="b" id="mhome">Moja pozycja</button>
       <a class="b" id="mpl" href="https://mapa.meshcorepolska.org/" target="_blank" rel="noopener noreferrer" title="Otwiera zewnętrzną stronę mapa.meshcorepolska.org dla tego widoku">Otwórz w mapie MeshCore Polska</a>
@@ -439,6 +449,7 @@ canvas{width:100%;height:170px;display:block}
       <label><input type="checkbox" id="tnames" checked> nazwy</label>
       <button class="b" id="tgo">Odśwież</button>
     </div>
+    <div class="row"><button class="b" id="tmap" title="Te same połączenia na tle mapy, z filtrami (czytelniej przy dużej sieci)">Pokaż na mapie</button></div>
     <svg id="tsvg" viewBox="0 0 1000 640" role="img" aria-label="Graf połączeń między węzłami"></svg>
     <div class="mute">Kółko = repeater, kwadrat = pokój, romb = inny węzeł, gwiazda = Ty. Grubość linii to liczba pakietów, kolor to SNR (zielony dobry, żółty średni, czerwony słaby, szary: brak pomiaru). Czerwona obwódka: węzeł, bez którego odpadają od Ciebie inne. Kółkiem myszy przybliżasz, przeciągnięciem przesuwasz, kliknięcie węzła pokazuje jego połączenia.</div>
     <div id="tsel" style="margin-top:8px"></div>
@@ -2035,7 +2046,7 @@ async function init() {
   $('#rhours').onchange = loadCharts;
   ['#hsrc', '#hdays', '#hmet'].forEach(id => { $(id).onchange = () => loadHeat().catch(e => toast(e.message, true)); });
   B('#sgo', searchMsgs); ['#sq', '#ssender'].forEach(id => { $(id).onkeydown = ev => { if (ev.key === 'Enter') searchMsgs().catch(e => toast(e.message, true)); }; });
-  B('#tgo', loadTopo); ['#tdays', '#tmin'].forEach(id => { $(id).onchange = () => loadTopo().catch(e => toast(e.message, true)); });
+  B('#tgo', loadTopo); $('#tmap').onclick = () => MAP.showNet(); ['#tdays', '#tmin'].forEach(id => { $(id).onchange = () => loadTopo().catch(e => toast(e.message, true)); });
   $('#tlay').onchange = () => { TOPO.view = null; drawTopo(); keyTable(); }; $('#tnames').onchange = drawTopo;
   B('#nping', doPing); B('#ndisc', doDisc); B('#ndet', doDetails);
   B('#nreset', async () => { await api('contact_reset_path', {device: curDev().id, key: netKey()}); toast(t('Trasa zresetowana (następna wiadomość pójdzie flood)')); });

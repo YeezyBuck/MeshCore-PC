@@ -123,6 +123,7 @@ Zakładka służy do odczytu i obsługi repeaterów przez radio (repeater nie mu
 
 Zakładka **Topologia** pokazuje, **kto kogo słyszy**: graf węzłów (repeaterów, pokoi i innych) połączonych tam, gdzie widać, że pakiet przeszedł z jednego do drugiego. Powstaje z dziennika odbioru (kolejni repeatery na trasie pakietu, ostatni z nich i Twoje radia, nadawca anonsu i pierwszy repeater) oraz z list sąsiadów odpytywanych repeaterów.
 
+- **Na mapie (czytelniej):** na zakładce **Mapa** włącz **Sieć (kto kogo słyszy)** albo kliknij **Pokaż na mapie** tutaj. Te same połączenia są wtedy narysowane na tle mapy (offline albo OpenStreetMap), z filtrami: okres, minimum pakietów na połączenie, minimalny SNR, **tylko repeatery i pokoje** oraz **tylko szkielet** (ukrywa węzły z jednym połączeniem). Kliknięcie węzła na mapie wygasza resztę, pokazuje jego sąsiadów w panelu pod mapą i podpisuje tylko ich. Przybliżanie odsłania podpisy.
 - **Okres** i **minimum pakietów na połączenie** odsiewają przypadkowe, jednorazowe połączenia. **Układ:** wg pozycji (jak na mapie; węzły bez pozycji leżą na dole) albo siłowy (rozmieszcza według powiązań).
 - **Kółko** to repeater (rozmiar rośnie z liczbą tras, które przez niego szły), **kwadrat** to pokój, **romb** inny węzeł, **gwiazda** to Ty. Grubość linii to liczba pakietów, kolor to SNR tam, gdzie go znamy (zielony dobry, żółty średni, czerwony słaby, szary: brak pomiaru).
 - **Kliknięcie węzła** wygasza resztę i pokazuje jego połączenia. Kółko myszy przybliża, przeciąganie przesuwa.
@@ -180,6 +181,11 @@ Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloud
 **Nie widać nowej funkcji po aktualizacji:** odśwież stronę klawiszami Ctrl+F5.
 
 ## Co nowego
+
+**1.0.55**
+
+- **Mapa: warstwa „Sieć (kto kogo słyszy)”**: połączenia między repeaterami na tle mapy z filtrami (okres, minimum pakietów, SNR, tylko repeatery, tylko szkielet); kliknięcie węzła pokazuje jego sąsiadów.
+- Naprawione ukrywanie wierszy ustawień (np. zasięgu odbioru), które mimo wyłączenia pokazywały się na Mapie.
 
 **1.0.54**
 
