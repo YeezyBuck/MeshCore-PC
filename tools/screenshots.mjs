@@ -64,6 +64,14 @@ for (const lang of ['en', 'pl']) {
   await js(`showTab('rpt')`); await sleep(2000);
   await js(`document.querySelector('#rstat').click()`); await wait(`document.querySelector('#rout').innerText.length>20`); await sleep(500);
   await shot(`${lang}-repeaters`, {full: true, maxH: 1650});
+  await js(`$('#hmet').value='noise'; document.querySelector('#hmap').closest('.card').scrollIntoView()`); await sleep(800);
+  await shot(`${lang}-interference`, {height: 520});
+  await js(`window.scrollTo(0,0); showTab('topo')`); await wait(`document.querySelectorAll('#tsvg circle').length>5`); await sleep(800);
+  await shot(`${lang}-topology`, {full: true, maxH: 900});
+  await js(`state.chan=1;state.dm=null;showTab('msg')`); await sleep(1200);
+  await js(`$('#sq').value='radio'; searchMsgs()`); await wait(`document.querySelectorAll('#sres .sr').length>0`); await sleep(500);
+  await shot(`${lang}-search`, {full: true, maxH: 900});
+  await js(`document.querySelector('#sres').hidden=true`);
   await js(`showTab('net')`); await sleep(2000);
   await js(`(()=>{const f=document.querySelector('#nfind');f.value='hill';f.dispatchEvent(new InputEvent('input'));document.querySelector('#ncount').value='3';document.querySelector('#nping').click()})()`);
   await wait(`document.querySelector('#nout').innerText.length>20`);

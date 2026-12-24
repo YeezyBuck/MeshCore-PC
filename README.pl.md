@@ -23,7 +23,9 @@ Interfejs jest **po polsku i po angielsku** (wybór na górnym pasku).
 - **Brakujące pozycje uzupełniają się same:** kontakt bez pozycji program szuka w bazie węzłów, a w razie potrzeby w Litescope (wysyłany jest tylko publiczny klucz węzła) i dopisuje pozycję do radia (ulubione zostają tylko w programie). Dodanie kontaktu z linku z analizatora też uzupełnia nazwę, typ i pozycję. Wyłączysz to w karcie Kontakty albo kluczem `auto_position_lookup` w `config.json`
 - **Kontakty w radiu:** odczyt i zmiana ustawień auto-dodawania (nadpisywanie najstarszych, typy węzłów, limit hopów, tryb ręczny), porównanie urządzeń obok siebie oraz dziennik zdarzeń radia: zniknięcia kontaktów i kanałów, zapełnienie tabeli kontaktów, restarty radia i potwierdzenie, czy przywrócony kontakt faktycznie został zapisany
 - Konfiguracja urządzenia, kanały, zmienne GPS, kopie zapasowe i przywracanie
-- Repeatery: status, sąsiedzi, logowanie, komendy, kopia konfiguracji, wykresy szumu i błędów CRC
+- Repeatery: status, sąsiedzi, logowanie, komendy, kopia konfiguracji, wykresy szumu i błędów CRC (24 h i 1 h) oraz **mapa cieplna zakłóceń** wg godziny i dnia tygodnia
+- **Wyszukiwarka wiadomości** w całej historii (słowa, nadawca, daty; otwiera rozmowę w miejscu wiadomości)
+- **Topologia**: graf „kto kogo słyszy” z dziennika odbioru, z zaznaczonymi kluczowymi repeaterami
 - **Mapa** kontaktów słyszanych przez twoje radio: działa całkowicie offline (siatka, skala, okręgi odległości) albo z opcjonalnym tłem OpenStreetMap / OpenTopoMap / CARTO; filtry typu, czasu ostatniego odbioru i ulubionych; zapisane trasy i trasy wpisane ręcznie rysowane na mapie
 - **Zasięg odbioru** na mapie: kogo słyszą Twoje radia bezpośrednio, kolor wg najlepszego SNR, grubość linii wg liczby pakietów, z dziennika odbioru i listy sąsiadów repeatera; znacznik zmiany (np. nowa antena) pozwala porównać zasięg przed i po
 - Ping, wykrywanie trasy, trace przez wybrane repeatery, dziennik odbioru z linkami do analizatorów pakietów
@@ -41,6 +43,13 @@ Wszystkie zrzuty pokazują **zmyślone dane demonstracyjne** (`python tools/demo
 <p align="center">
   <img src="docs/screenshots/pl-repeaters.jpg" width="49%" alt="Status repeatera oraz wykresy szumu i błędów">
   <img src="docs/screenshots/pl-paths-ping.jpg" width="49%" alt="Ping i trace przez wybrane repeatery, z wyszukiwaniem na liście">
+</p>
+<p align="center">
+  <img src="docs/screenshots/pl-topology.jpg" width="49%" alt="Topologia: kto kogo słyszy, z zaznaczonymi kluczowymi repeaterami">
+  <img src="docs/screenshots/pl-interference.jpg" width="49%" alt="Mapa cieplna zakłóceń wg godziny i dnia tygodnia">
+</p>
+<p align="center">
+  <img src="docs/screenshots/pl-search.jpg" width="49%" alt="Wyszukiwarka wiadomości z podświetlonymi trafieniami">
 </p>
 <p align="center">
   <img src="docs/screenshots/pl-map-offline.jpg" width="49%" alt="Mapa w trybie offline: siatka, okręgi odległości i zapisana trasa z radia">

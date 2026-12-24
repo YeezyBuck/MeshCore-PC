@@ -43,6 +43,8 @@ More: [when something does not work](#when-something-does-not-work).
 - **Retry (flood)** sends it again, forcing a flood.
 - **Show route on map** and the analyzer link appear when one of the radios heard the packet.
 
+**Search:** the box above the conversation list searches the whole history (all channels and conversations). Type one or more words (all must appear; letter case and Polish diacritics do not matter) and narrow it if you like: channels or direct, sender, dates from-to. Clicking a result opens that conversation at the message and highlights it. Newest results come first (up to 100 at a time).
+
 **Unread:** the counter next to a channel or conversation disappears only when you open it (the program remembers this itself, so refreshing the page does not clear it). New messages in an open conversation have a coloured bar on the left and a **new messages** line. Clicking the counter itself or **Mark all as read** marks conversations without opening them.
 
 **Messages to you on channels:** a message that addresses you (e.g. a bot reply with `@[name]`, `@name` or just the name) gets an amber bar and the note **↩ to you**. A bot reply **without a name** that arrives within 45 s after your own message on the same channel is marked with a dashed bar as **probably for you**; if someone else asked in that time it is not marked. Next to the counter of a channel there is an **@N** marker with the number of unread messages addressed to you.
@@ -113,8 +115,20 @@ This tab reads and operates repeaters over the radio (the repeater does not have
 - **CRC errors** appear twice: over **24 h** (the general picture, and the basis of the verdict) and over **1 h** (the "right now" state). The 1 h tile counts only samples from the last hour, so it quickly shows short disturbances; it needs a few samples and shows "-" without them. Colours: good up to 15%, poor above 40%.
 - The **charts** have a **smooth** switch (a moving average, the line passes through dots at the real measurements), and periods without data are shaded so you can see where nothing was collected.
 - **Status:** voltage, noise, received and erroneous packets, uptime. The noise and error charts grow with polling.
+- **Interference by hour and weekday** (at the bottom of the tab): a heat map of the noise floor or CRC errors over the chosen period (7–90 days), for a repeater or one of your radios. Rows are weekdays, columns are hours, colour runs from green (quiet) to red (loud), with averages below and on the right. The summary names the best and worst time and the weekday/weekend difference, so you can see whether interference has regular times (e.g. in the evening) or is random. It needs collected samples (**collect status every…**).
 - **Poll every…** records the status regularly (and once an hour the neighbour list for the range statistics). It polls **any connected radio that knows the repeater** (the selected one first); if that one is disabled or fails, the program uses another and retries after 3 minutes.
 - Do not log in to someone else's repeater without its owner's permission.
+
+## Network topology
+
+The **Topology** tab shows **who hears whom**: a graph of nodes (repeaters, rooms and others) joined wherever a packet is seen to have gone from one to the other. It is built from the receive log (consecutive repeaters on a packet's route, the last of them and your radios, an advert's sender and the first repeater) and from the neighbour lists of repeaters you poll.
+
+- **Period** and **minimum packets per link** filter out one-off, accidental links. **Layout:** by position (like the map; nodes without a position sit at the bottom) or force-directed (placed by their connections).
+- A **circle** is a repeater (its size grows with the number of routes that went through it), a **square** is a room, a **diamond** another node, a **star** is you. Line width is the number of packets, colour is the SNR where known (green good, yellow fair, red poor, grey: no measurement).
+- **Clicking a node** dims the rest and shows its links. The mouse wheel zooms, dragging pans.
+- **Key nodes:** for every repeater the program counts how many known nodes would stop being reachable from your radios if it went silent. A red outline means many (your own repeater usually wins, as most traffic goes through it).
+
+**Limits:** a route hash (1–2 B) is sometimes ambiguous. The program does not guess such a repeater but breaks the chain, so some links may be missing. This is an estimate from what your radios heard, not the complete network.
 
 ## #bot tests
 
@@ -166,6 +180,13 @@ Optional access to the program from a phone or another computer through a Cloudf
 **A new feature is not visible after an update:** refresh the page with Ctrl+F5.
 
 ## What's new
+
+**1.0.54**
+
+- **Message search** (the whole history, several words, sender, dates; a click opens the conversation at the message).
+- **Topology**: a “who hears whom” graph from the receive log, with a rating of key nodes.
+- **Interference by hour and weekday**: a heat map of noise and CRC errors in Repeaters.
+- Fix for **trace with a 4 B hash** (correct flags, lengths 1, 2, 4, 8 B allowed).
 
 **1.0.53**
 

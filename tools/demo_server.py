@@ -204,6 +204,64 @@ def rpt_summary(b):
             "neighbours": {"ts": now - 3300, "list": [{"pubkey": key(n)[:8], "secs_ago": s, "snr": snr, "names": [n]} for n, snr, s in NEIGH]}}
 
 
+def demo_search(b):
+    """Wyszukiwanie w zmyslonych wiadomosciach (wszystkie slowa, bez rozrozniania wielkosci liter)."""
+    words = (b.get("q") or "").lower().split()
+    sender = (b.get("sender") or "").lower()
+    chans = ["Public", "#bot", "#test"]
+    rows = [dict(id=m["id"], ts=m["ts"], kind=m["kind"], chan=m["chan"], chan_key="k%s" % m["chan"], peer=m["peer"] or "", sender=m["sender"], text=m["text"],
+                 direction=m["direction"], chan_name=chans[m["chan"]] if m["kind"] == "chan" and m["chan"] < 3 else "", peer_name=m.get("peer_name"))
+            for m in MESSAGES if all(w in m["text"].lower() for w in words) and sender in (m["sender"] or "").lower()
+            and (not b.get("kind") or m["kind"] == b["kind"])]
+    rows.sort(key=lambda m: -m["ts"])
+    return {"total": len(rows), "rows": rows[:100]}
+
+
+def demo_topology(b):
+    """Zmyslony graf polaczen: nasz repeater z domem, repeatery z dwoma najblizszymi sasiadami, reszta do najblizszego repeatera."""
+    pts = [n for n in NODES if n.get("lat")]
+    reps = [n for n in pts if n["type"] in (2, 3)]
+    me = "me"
+    nodes = {me: {"key": me, "name": "Me (my radios)", "type": 0, "lat": HOME[0], "lon": HOME[1], "through": 0, "cut": 0, "deg": 0}}
+    for n in pts:
+        nodes[n["key"]] = {"key": n["key"], "name": n["name"], "type": n["type"], "lat": n["lat"], "lon": n["lon"], "through": 0, "cut": 0, "deg": 0}
+    edges = {}
+
+    def link(a, c, n, snr=None):
+        edges[tuple(sorted((a, c)))] = {"a": a, "b": c, "n": n, "snr": snr}
+
+    near = lambda n, pool, k: sorted((x for x in pool if x["key"] != n["key"]), key=lambda x: (x["lat"] - n["lat"]) ** 2 + (x["lon"] - n["lon"]) ** 2)[:k]
+    hill = BYNAME["Demo-Hill-RPT"]
+    link(me, hill["key"], 900, 9.5)
+    for r in reps:
+        for o in near(r, reps, 2):
+            link(r["key"], o["key"], R.randint(12, 400), round(R.uniform(-8, 10), 1))
+    for n in pts:
+        if n["type"] not in (2, 3):
+            link(n["key"], near(n, reps, 1)[0]["key"], R.randint(3, 60), round(R.uniform(-9, 9), 1))
+    adj = {}
+    for e in edges.values():
+        adj.setdefault(e["a"], set()).add(e["b"])
+        adj.setdefault(e["b"], set()).add(e["a"])
+
+    def reach(skip=None):
+        seen, todo = {me}, [me]
+        while todo:
+            for y in adj.get(todo.pop(), ()):
+                if y != skip and y not in seen:
+                    seen.add(y)
+                    todo.append(y)
+        return seen
+
+    base = reach()
+    for k, nd in nodes.items():
+        nd["deg"] = len(adj.get(k, ()))
+        if nd["type"] in (2, 3):
+            nd["through"] = sum(e["n"] for e in edges.values() if k in (e["a"], e["b"])) * 2
+            nd["cut"] = len(base) - len(reach(k)) - 1 if k in base else 0
+    return {"nodes": [v for k, v in nodes.items() if k in adj], "edges": list(edges.values()), "paths": 4210, "days": 7, "min_n": 3, "ref": {"lat": HOME[0], "lon": HOME[1]}}
+
+
 def demo_coverage(b):
     """Wymyslony zasieg odbioru: pierwsze wezly z pozycja, SNR i liczba pakietow malejace z odlegloscia."""
     rows = [n for n in NODES if n.get("lat") and n.get("dist") is not None][:9]
@@ -251,7 +309,9 @@ OPS = {
     "settings_get": settings, "backup_list": lambda b: [
         {"file": "heltec_v4_20261201_193000.json", "created": "2026-12-01 19:30:00", "device": "Heltec V4", "kind": "companion", "contacts": 24, "has_key": False, "size": 9000},
         {"file": "rpt_Demo-Hill-RPT_20261205_175237.json", "created": "2026-12-05 17:52:37", "device": "Demo-Hill-RPT", "kind": "repeater", "contacts": 0, "has_key": False, "size": 900}],
-    "samples": lambda b: {"rows": [s for s in SAMPLES if s["ts"] > NOW - float(b.get("hours", 24)) * 3600], "names": NAMES},
+    "samples": lambda b: {"rows": [s for s in SAMPLES if s["ts"] > NOW - float(b.get("hours", 24)) * 3600 and (not b.get("device") or s["device"] == b["device"])], "names": NAMES},
+    "msg_search": demo_search, "topology": demo_topology,
+    "unread": lambda b: {"counts": {}, "mentions": {}}, "conv_open": lambda b: {"since": NOW},
     "rxlog": lambda b: RXLOG[:int(b.get("limit", 300))],
     "rxlog_stats": lambda b: [{"device": "a", "n": 1210, "snr": 6.4, "rssi": -88.0}, {"device": "b", "n": 1105, "snr": 6.9, "rssi": -91.0}],
     "tests": lambda b: TESTS, "devices_scan": lambda b: [{"name": "MeshCore-DemoNode", "address": "AA:BB:CC:00:11:44", "rssi": -61, "known": False}],

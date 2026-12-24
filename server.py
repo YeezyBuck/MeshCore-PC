@@ -52,6 +52,7 @@ try:
     db = open_db(DB_PATH)
 except NewerData as e:
     raise SystemExit("Dane w " + DATA + " pochodza z nowszej wersji programu (" + str(e) + "). Zaktualizuj program.")
+db.create_function("ulower", 1, lambda x: x.lower() if isinstance(x, str) else x, deterministic=True)  # LIKE bez rozrozniania polskich liter
 
 
 def now():
@@ -1810,10 +1811,15 @@ async def op_messages(body):
         if me:
             cond.append("(me=? or me is null)")
             args.append(me)
+    limit = int(body.get("limit", 200))
+    if body.get("from_id"):  # skok z wyszukiwarki: historia od chwili tuz przed wskazana wiadomoscia
+        cond.append("ts >= (select ts from messages where id=?) - 600")
+        args.append(int(body["from_id"]))
+        limit = 5000
     if cond:
         q += " where " + " and ".join(cond)
     q += " order by ts desc limit ?"
-    args.append(int(body.get("limit", 200)))
+    args.append(limit)
     cols = ["id", "ts", "kind", "chan", "peer", "sender", "text", "hops", "snr", "direction", "devices",
             "status", "info", "via", "chan_key"]
     out = [dict(zip(cols, r)) for r in db.execute(q, args)][::-1]
@@ -1826,6 +1832,60 @@ async def op_messages(body):
             except Exception:
                 m["info"] = None
     return out
+
+
+def channel_names_by_id():
+    """Nazwy kanalow wg identyfikatora klucza (z wszystkich radiow), do wynikow wyszukiwania."""
+    out = {}
+    for dv in devices.values():
+        for n, i in zip(getattr(dv, "chan_names", None) or [], getattr(dv, "chan_ids", None) or []):
+            if n and i:
+                out.setdefault(i, n)
+    return out
+
+
+async def op_msg_search(body):
+    """Wyszukiwanie w historii wiadomosci: wszystkie slowa musza wystapic (bez rozrozniania wielkosci liter),
+    opcjonalnie rodzaj (kanal/prywatne), kanal, nadawca i daty. Tylko odczyt."""
+    words = (body.get("q") or "").lower().split()
+    sender = (body.get("sender") or "").strip().lower()
+    if not words and not sender:
+        raise ValueError(tr("wpisz szukany tekst albo nadawcę"))
+    if words and sum(len(w) for w in words) < 2:
+        raise ValueError(tr("szukany tekst jest za krótki (min. 2 znaki)"))
+    esc = lambda w: w.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    cond, args = [], []
+    for w in words:
+        cond.append("ulower(text) like ? escape '\\'")
+        args.append("%" + esc(w) + "%")
+    if sender:
+        cond.append("(ulower(sender) like ? escape '\\' or ulower(peer) like ? escape '\\')")
+        args += ["%" + esc(sender) + "%"] * 2
+    if body.get("kind") in ("chan", "dm"):
+        cond.append("kind=?")
+        args.append(body["kind"])
+    if body.get("chan_key"):
+        cond.append("chan_key=?")
+        args.append(str(body["chan_key"]))
+    if body.get("from_ts"):
+        cond.append("ts>=?")
+        args.append(float(body["from_ts"]))
+    if body.get("to_ts"):
+        cond.append("ts<=?")
+        args.append(float(body["to_ts"]))
+    where = " where " + " and ".join(cond)
+    total = db.execute("select count(*) from messages" + where, args).fetchone()[0]
+    limit = max(1, min(int(body.get("limit", 100)), 500))
+    cols = ["id", "ts", "kind", "chan", "chan_key", "peer", "sender", "text", "direction"]
+    rows = [dict(zip(cols, r)) for r in db.execute(
+        "select " + ",".join(cols) + " from messages" + where + " order by ts desc limit ?", args + [limit])]
+    names = channel_names_by_id()
+    for m in rows:
+        if m["kind"] == "dm":
+            m["peer_name"] = peer_name(m["peer"]) or (m["sender"] if m["direction"] == "in" else m["peer"])
+        else:
+            m["chan_name"] = names.get(m["chan_key"]) or ""
+    return {"total": total, "rows": rows}
 
 
 def peer_name(prefix):
@@ -2467,6 +2527,123 @@ async def op_coverage(body):
         elif sd in devices:
             sources.append({"id": sd, "name": devices[sd].name, "kind": "dev"})
     return {"nodes": out, "nopos": nopos, "ref": ref, "mark": CFG.get("coverage_mark"), "from": t0, "to": t1, "ignored": ignored, "sources": sources, "origin": origin}
+
+
+def parse_rx_info(info):
+    """Pola pakietu z dziennika odbioru; wiersze obciete do 600 znakow czytamy po polach."""
+    try:
+        return json.loads(info)
+    except (ValueError, TypeError):
+        j = {}
+        for k in ("route_typename", "payload_typename", "path", "adv_key"):
+            m = re.search(r'"%s": "([^"]*)"' % k, info or "")
+            if m:
+                j[k] = m.group(1)
+        for k in ("path_len", "path_hash_size"):
+            m = re.search(r'"%s": (\d+)' % k, info or "")
+            if m:
+                j[k] = int(m.group(1))
+        return j
+
+
+TOPO_MAX_KM = 150     # skrot trasy dopasowujemy do repeaterow nie dalej niz tyle od domu (floody niosa sie dalej niz bezposredni sasiad)
+
+
+async def op_topology(body):
+    """Kto kogo slyszy: krawedzie z tras pakietow w dzienniku odbioru (kolejni repeatery na trasie, ostatni z nich i my, nadawca anonsu
+    i pierwszy repeater) oraz z list sasiadow odpytywanych repeaterow. Skrot trasy bez jednoznacznego repeatera przerywa lancuch
+    (nie zgadujemy). Dla kazdego repeatera liczymy tez, ile wezlow odpadloby od nas, gdyby go zabraklo."""
+    days = max(0.1, min(float(body.get("days") or 7), 365))
+    min_n = max(1, int(body.get("min_n") or 2))
+    t0 = now() - days * 86400
+    ref, own = CFG.get("home"), own_identities()
+    cands = [k for k, la, lo in cov_candidates() if not ref or hav(ref["lat"], ref["lon"], la, lo)[0] <= TOPO_MAX_KM]
+    cache = {}
+
+    def res(h):
+        if h not in cache:
+            hits = [k for k in cands if k.startswith(h)]
+            cache[h] = hits[0] if len(hits) == 1 else None
+        return cache[h]
+
+    edges, through, paths = {}, {}, 0
+
+    def edge(a, b, snr=None, n=1, snr_sum=None):
+        if not a or not b or a == b:
+            return
+        e = edges.setdefault((min(a, b), max(a, b)), [0, 0.0, 0])
+        e[0] += n
+        if snr_sum is not None:
+            e[1] += snr_sum
+            e[2] += n
+        elif snr is not None:
+            e[1] += snr
+            e[2] += 1
+
+    i = 0
+    for ts, snr, info in db.execute("select ts, snr, info from rxlog where ts>?", (t0,)).fetchall():
+        i += 1
+        if i % 3000 == 0:
+            await asyncio.sleep(0)
+        j = parse_rx_info(info)
+        path = str(j.get("path") or "").lower()
+        adv = str(j.get("adv_key") or "").lower() if j.get("payload_typename") == "ADVERT" else ""
+        if adv and adv[:12] in own:
+            continue
+        if not path:
+            if adv and j.get("path_len") == 0:
+                edge(adv, "me", snr)  # zero-hop anons: slyszymy nadawce bezposrednio
+            continue
+        if j.get("route_typename") not in ("FLOOD", "TC_FLOOD"):
+            continue
+        hs = split_path(path, j.get("path_hash_size") or 1)
+        if not hs or not all(re.fullmatch(r"[0-9a-f]+", h) for h in hs):
+            continue
+        keys = [res(h) for h in hs]
+        paths += 1
+        for k in set(x for x in keys if x):
+            through[k] = through.get(k, 0) + 1
+        if adv:
+            edge(adv, keys[0])
+        for a, b in zip(keys, keys[1:]):
+            edge(a, b)
+        edge(keys[-1], "me", snr)
+    d0 = time.strftime("%Y-%m-%d", time.localtime(t0))
+    for dev, key, n, ssum in db.execute("select device, key, sum(n), sum(snr_sum) from coverage where day>=? and device like 'rpt:%' group by device, key", (d0,)).fetchall():
+        rk = db.execute("select key from nodes where key like ?", (dev[4:] + "%",)).fetchone()
+        if rk:
+            edge(key, rk[0], n=n, snr_sum=ssum)
+    edges = {k: v for k, v in edges.items() if v[0] >= min_n}
+    adj = {}
+    for (a, b) in edges:
+        adj.setdefault(a, set()).add(b)
+        adj.setdefault(b, set()).add(a)
+
+    def reach(skip=None):
+        seen, todo = {"me"}, ["me"]
+        while todo:
+            for y in adj.get(todo.pop(), ()):
+                if y != skip and y not in seen:
+                    seen.add(y)
+                    todo.append(y)
+        return seen
+
+    base = reach()
+    nodes = []
+    for k in adj:
+        if k == "me":
+            nodes.append({"key": "me", "name": tr("Ja (moje radia)"), "type": 0, "lat": (ref or {}).get("lat"), "lon": (ref or {}).get("lon"), "through": 0, "cut": 0, "deg": len(adj[k])})
+            continue
+        r = db.execute("select name, type, lat, lon from nodes where key=?", (k,)).fetchone()
+        name, typ, lat, lon = r if r else (None, None, None, None)
+        nd = {"key": k, "name": name or k[:8], "type": typ, "through": through.get(k, 0), "deg": len(adj[k]), "cut": 0}
+        if valid_pos(lat, lon):
+            nd.update(lat=lat, lon=lon)
+        if typ in (2, 3) and k in base:
+            nd["cut"] = len(base) - len(reach(k)) - 1  # ile wezlow (bez niego samego) przestaje byc osiagalnych od nas
+        nodes.append(nd)
+    return {"nodes": nodes, "paths": paths, "days": days, "min_n": min_n, "ref": ref,
+            "edges": [{"a": a, "b": b, "n": v[0], "snr": round(v[1] / v[2], 1) if v[2] else None} for (a, b), v in edges.items()]}
 
 
 async def op_coverage_exclude(body):
@@ -3264,10 +3441,12 @@ async def op_trace(body):
     d = dev_of(body)
     hops = body["hops"]  # lista kluczy kontaktow (repeaterow) w kolejnosci
     size = int(body.get("hash_bytes", 2))
+    if size not in (1, 2, 4, 8):
+        raise ValueError(tr("długość skrótu musi wynosić 1, 2, 4 albo 8 bajtów"))
     hashes = [d.contact(k)["public_key"][:size * 2] for k in hops]
     tag = int(time.time()) & 0xFFFFFFFF
     async with d.lock:
-        r = await d.mc.commands.send_trace(auth_code=0, tag=tag, flags=size - 1 if size > 1 else 0, path=",".join(hashes))
+        r = await d.mc.commands.send_trace(auth_code=0, tag=tag, flags={1: 0, 2: 1, 4: 2, 8: 3}[size], path=",".join(hashes))  # flagi: rozmiar skrotu = 1 << flagi
         if r.type == EventType.ERROR:
             raise ValueError(f"trace: {r.payload}")
         ev = await d.mc.wait_for_event(EventType.TRACE_DATA, timeout=40)
@@ -3285,8 +3464,11 @@ async def op_trace(body):
 # ---------------------------------------------------------------- API: wykresy, dziennik
 async def op_samples(body):
     since = now() - float(body.get("hours", 24)) * 3600
-    rows = db.execute("select ts,device,noise,rssi,snr,recv,errors,sent,bat from samples where ts>? order by ts",
-                      (since,)).fetchall()
+    q, args = "select ts,device,noise,rssi,snr,recv,errors,sent,bat from samples where ts>?", [since]
+    if body.get("device"):  # opcjonalnie jedno zrodlo (radio albo rpt:<klucz>), zeby nie wozic danych wszystkich
+        q += " and device=?"
+        args.append(str(body["device"]))
+    rows = db.execute(q + " order by ts", args).fetchall()
     names = {}
     for pk, c in all_contacts().items():
         names["rpt:" + pk[:8]] = c.get("adv_name")

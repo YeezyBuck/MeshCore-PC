@@ -1,5 +1,20 @@
 [
  {
+  "version": "1.0.54",
+  "pl": [
+   "**Wyszukiwarka wiadomości** (cała historia, kilka słów, nadawca, daty; kliknięcie otwiera rozmowę w miejscu wiadomości).",
+   "**Topologia**: graf „kto kogo słyszy” z dziennika odbioru, z oceną węzłów kluczowych.",
+   "**Zakłócenia wg godziny i dnia tygodnia**: mapa cieplna szumu i błędów CRC w Repeaterach.",
+   "Poprawka **trace ze skrótem 4 B** (poprawne flagi, dopuszczalne długości 1, 2, 4, 8 B)."
+  ],
+  "en": [
+   "**Message search** (the whole history, several words, sender, dates; a click opens the conversation at the message).",
+   "**Topology**: a “who hears whom” graph from the receive log, with a rating of key nodes.",
+   "**Interference by hour and weekday**: a heat map of noise and CRC errors in Repeaters.",
+   "Fix for **trace with a 4 B hash** (correct flags, lengths 1, 2, 4, 8 B allowed)."
+  ]
+ },
+ {
   "version": "1.0.53",
   "pl": [
    "**Linux**: instalator `install.sh` (zwykły i serwerowy z usługą systemd i autoaktualizacją), `start.sh`, `uninstall.sh`; nowy rozdział pomocy o serwerze i instrukcja po angielsku."

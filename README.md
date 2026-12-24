@@ -23,7 +23,9 @@ The interface is available in **English and Polish** (selector in the top bar).
 - **Missing positions are filled in automatically:** a contact without a position is looked up in the node database and, if needed, on Litescope (only the node's public key is sent), and the position is written to the radio (favourites are kept in the program only). Adding a contact from an analyzer link also completes its name, type and position. Can be switched off in the Contacts tab or with `auto_position_lookup` in `config.json`
 - **Contacts in the radio:** read and change the radio's auto-add settings (overwrite oldest, node types, hop limit, manual mode), compare your devices side by side, and keep a log of radio events: contacts or channels that disappeared, the contact table filling up, radio restarts, and whether a restored contact was really saved
 - Device configuration, channels, GPS variables, backup and restore
-- Repeaters: status, neighbours, login, commands, configuration copy, noise and CRC error charts
+- Repeaters: status, neighbours, login, commands, configuration copy, noise and CRC error charts (24 h and 1 h), and an **interference heat map** by hour and weekday
+- **Message search** across the whole history (words, sender, dates; opens the conversation at the message)
+- **Topology**: a “who hears whom” graph from the receive log, with the key repeaters marked
 - **Map** of the contacts your radio has heard: works fully offline (grid, scale, distance rings) or with an optional OpenStreetMap / OpenTopoMap / CARTO background; filters by type, last heard and favourites; stored paths and typed routes drawn on the map
 - **Reception range** on the map: who your radios hear directly, coloured by the best SNR with line width by packet count, from the receive log and the repeater's neighbour list; set a change marker (e.g. a new antenna) and compare before and after
 - Ping, path discovery, trace through chosen repeaters, receive log with links to packet analyzers
@@ -41,6 +43,13 @@ All screenshots show **made-up demo data** (`python tools/demo_server.py`), not 
 <p align="center">
   <img src="docs/screenshots/en-repeaters.jpg" width="49%" alt="Repeater status and noise / error charts">
   <img src="docs/screenshots/en-paths-ping.jpg" width="49%" alt="Ping and trace through chosen repeaters, with list search">
+</p>
+<p align="center">
+  <img src="docs/screenshots/en-topology.jpg" width="49%" alt="Topology: who hears whom, with the key repeaters outlined">
+  <img src="docs/screenshots/en-interference.jpg" width="49%" alt="Interference heat map by hour and weekday">
+</p>
+<p align="center">
+  <img src="docs/screenshots/en-search.jpg" width="49%" alt="Message search with highlighted matches">
 </p>
 <p align="center">
   <img src="docs/screenshots/en-map-offline.jpg" width="49%" alt="Map in offline mode: grid, distance rings and a stored path drawn from the radio">
