@@ -261,7 +261,8 @@ The channel must be called **#bot** (its slot in the radio does not matter).""")
 **Ustawienia (zakładka Bot):** radio, które odpowiada (np. LilyGo na serwerze: tylko jedno, żeby nie było podwójnych odpowiedzi), kanał, prefiks komend (domyślnie `!`), włączone komendy, repeater do komendy status i limity.
 
 **Komendy:**
-- `!ping`: odpowiada, jak odebrał pytanie (SNR, liczba skoków),
+- `!ping`: krótko, jak odebrał pytanie (liczba skoków, SNR), np. `🏓 @[Tal] pong! 3 hop | SNR 7.5 dB`,
+- `!path` (też `!patch` i `!trasa`): trasa przez przemienniki i odległość do pytającego, jeśli da się je ustalić, np. `📡 @[Tal] 3 hop: WAW-RAKOW > GROCHOW > Kabaty | SNR 7.5 dB | 📍 12.4 km`. Trasę podaje tylko wtedy, gdy pakiet jednoznacznie dopasowano w dzienniku odbioru (inaczej „trasa nieznana”), a odległość tylko gdy nadawca ma znaną pozycję; długie trasy są skracane,
 - `!status`: stan wskazanego repeatera z zebranych próbek (bateria, szum, błędy CRC z godziny, czas pracy, wiek danych); nic nie jest wysyłane do repeatera przez radio,
 - `!czas`: godzina (czas polski),
 - `!help`: lista włączonych komend.
@@ -280,7 +281,8 @@ Nieznane i wyłączone komendy są ignorowane bez odpowiedzi.
 **Settings (Bot tab):** the radio that replies (e.g. the LilyGo on the server: just one, so there are no double replies), the channel, the command prefix (default `!`), the enabled commands, the repeater for the status command and the limits.
 
 **Commands:**
-- `!ping`: says how it received the question (SNR, number of hops),
+- `!ping`: briefly how it received the question (number of hops, SNR), e.g. `🏓 @[Tal] pong! 3 hop | SNR 7.5 dB`,
+- `!path` (also `!patch` and `!trasa`): the route through the repeaters and the distance to the asker, when they can be worked out, e.g. `📡 @[Tal] 3 hop: WAW-RAKOW > GROCHOW > Kabaty | SNR 7.5 dB | 📍 12.4 km`. It gives the route only when the packet was matched unambiguously in the receive log (otherwise “route unknown”) and the distance only when the sender has a known position; long routes are shortened,
 - `!status`: the state of the chosen repeater from the collected samples (battery, noise, CRC errors over the last hour, uptime, age of the data); nothing is sent to the repeater over the radio,
 - `!czas`: the time (Polish time),
 - `!help`: lists the enabled commands.
@@ -373,6 +375,8 @@ The version number (1.0.N) grows with every change. After an update the program 
 ]
 
 NEWS = [
+ ("1.0.62", ["Bot: **`!ping`** jest krótki (skoki i SNR), a nowa komenda **`!path`** podaje trasę przez przemienniki i odległość do pytającego, gdy da się je ustalić."],
+            ["Bot: **`!ping`** is short (hops and SNR) and the new **`!path`** command gives the route through the repeaters and the distance to the asker when they can be worked out."]),
  ("1.0.61", ["**Bot na kanale** (zakładka Bot, domyślnie wyłączony): odpowiada na `!ping`, `!status`, `!czas`, `!help` na wybranym kanale wybranym radiem, z limitami i ochroną przed pętlą z innymi botami, z podglądem odpowiedzi i dziennikiem."],
             ["**Channel bot** (Bot tab, off by default): answers `!ping`, `!status`, `!czas`, `!help` on a chosen channel with a chosen radio, with limits and protection against loops with other bots, with a reply preview and a log."]),
  ("1.0.60", ["Zakładka **Topologia** wróciła do menu jako skrót: otwiera mapę z włączoną warstwą sieci (**Mapa** z menu pokazuje samą mapę)."],

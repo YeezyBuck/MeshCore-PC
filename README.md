@@ -24,7 +24,7 @@ The interface is available in **English and Polish** (selector in the top bar).
 - **Contacts in the radio:** read and change the radio's auto-add settings (overwrite oldest, node types, hop limit, manual mode), compare your devices side by side, and keep a log of radio events: contacts or channels that disappeared, the contact table filling up, radio restarts, and whether a restored contact was really saved
 - Device configuration, channels, GPS variables, backup and restore
 - Repeaters: status, neighbours, login, commands, configuration copy, noise and CRC error charts (24 h and 1 h), and an **interference heat map** by hour and weekday
-- Optional **channel bot** (off by default): `!ping`, `!status`, `!czas`, `!help` on a chosen channel, with rate limits and loop protection
+- Optional **channel bot** (off by default): `!ping`, `!path`, `!status`, `!czas`, `!help` on a chosen channel, with rate limits and loop protection
 - **Message search** across the whole history (words, sender, dates; opens the conversation at the message)
 - **Topology**: a “who hears whom” graph from the receive log, with the key repeaters marked; on the map it can be **animated** (live pulses along each received packet's route) and the receive log can be **replayed** sped up
 - **Map** of the contacts your radio has heard: works fully offline (grid, scale, distance rings) or with an optional OpenStreetMap / OpenTopoMap / CARTO background; filters by type, last heard and favourites; stored paths and typed routes drawn on the map

@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.0.62",
+  "pl": [
+   "Bot: **`!ping`** jest krótki (skoki i SNR), a nowa komenda **`!path`** podaje trasę przez przemienniki i odległość do pytającego, gdy da się je ustalić."
+  ],
+  "en": [
+   "Bot: **`!ping`** is short (hops and SNR) and the new **`!path`** command gives the route through the repeaters and the distance to the asker when they can be worked out."
+  ]
+ },
+ {
   "version": "1.0.61",
   "pl": [
    "**Bot na kanale** (zakładka Bot, domyślnie wyłączony): odpowiada na `!ping`, `!status`, `!czas`, `!help` na wybranym kanale wybranym radiem, z limitami i ochroną przed pętlą z innymi botami, z podglądem odpowiedzi i dziennikiem."

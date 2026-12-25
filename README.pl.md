@@ -24,7 +24,7 @@ Interfejs jest **po polsku i po angielsku** (wybór na górnym pasku).
 - **Kontakty w radiu:** odczyt i zmiana ustawień auto-dodawania (nadpisywanie najstarszych, typy węzłów, limit hopów, tryb ręczny), porównanie urządzeń obok siebie oraz dziennik zdarzeń radia: zniknięcia kontaktów i kanałów, zapełnienie tabeli kontaktów, restarty radia i potwierdzenie, czy przywrócony kontakt faktycznie został zapisany
 - Konfiguracja urządzenia, kanały, zmienne GPS, kopie zapasowe i przywracanie
 - Repeatery: status, sąsiedzi, logowanie, komendy, kopia konfiguracji, wykresy szumu i błędów CRC (24 h i 1 h) oraz **mapa cieplna zakłóceń** wg godziny i dnia tygodnia
-- Opcjonalny **bot na kanale** (domyślnie wyłączony): `!ping`, `!status`, `!czas`, `!help` na wybranym kanale, z limitami i ochroną przed pętlą
+- Opcjonalny **bot na kanale** (domyślnie wyłączony): `!ping`, `!path`, `!status`, `!czas`, `!help` na wybranym kanale, z limitami i ochroną przed pętlą
 - **Wyszukiwarka wiadomości** w całej historii (słowa, nadawca, daty; otwiera rozmowę w miejscu wiadomości)
 - **Topologia**: graf „kto kogo słyszy” z dziennika odbioru, z zaznaczonymi kluczowymi repeaterami; na mapie można go **animować** (impulsy na żywo wzdłuż drogi każdego odebranego pakietu) i **odtworzyć historię** dziennika przyspieszoną
 - **Mapa** kontaktów słyszanych przez twoje radio: działa całkowicie offline (siatka, skala, okręgi odległości) albo z opcjonalnym tłem OpenStreetMap / OpenTopoMap / CARTO; filtry typu, czasu ostatniego odbioru i ulubionych; zapisane trasy i trasy wpisane ręcznie rysowane na mapie
