@@ -2031,7 +2031,8 @@ async def op_send_chan(body):
 
 
 # ---------------------------------------------------------------- bot na kanale (opcjonalny, domyslnie wylaczony)
-BOT_CMDS = ("ping", "status", "czas", "help")
+BOT_CMDS = ("ping", "path", "status", "czas", "help")
+BOT_ALIAS = {"patch": "path", "trasa": "path"}  # literowka i polska nazwa
 BOT_LOG = collections.deque(maxlen=200)
 BOT_LAST = {"chan": 0.0, "user": {}}
 
@@ -2100,11 +2101,95 @@ def bot_status_text(c):
     return ", ".join(parts)
 
 
-def bot_answer(cmd, msg, c):
+def short_name(n, limit=14):
+    """Nazwa wezla do krotkiej odpowiedzi: bez emoji i dopisku RPT, przycieta."""
+    n = re.sub(r"[^\w\s.\-+*#&()/]", "", str(n or "?"), flags=re.U)  # emoji i symbole zajmuja po kilka bajtow
+    n = re.sub(r"[\s_\-]*RPT\b", "", n, flags=re.I).strip(" -_") or "?"
+    return n[:limit]
+
+
+def ping_text(sender, hops, snr):
+    """Odpowiedz na !ping: krotka. Kto, ile skokow, SNR."""
+    out = f"\U0001F3D3 @[{sender}] pong!"
+    out += " bezpośrednio" if hops == 0 else f" {hops} hop" if hops is not None else ""
+    return out + (f" | SNR {snr:g} dB" if snr is not None else "")
+
+
+def path_text(sender, hops, snr, names=None, km=None):
+    """Odpowiedz na !path: trasa przez przemienniki i odleglosc do nadawcy (gdy znamy). Dlugie nazwy i trasy skracamy, zeby calosc
+    miescila sie w wiadomosci kanalowej."""
+    bits = []
+    if snr is not None:
+        bits.append(f"SNR {snr:g} dB")
+    if km is not None:
+        bits.append(f"\U0001F4CD {km:.1f} km")
+    out = ""
+    for lim in (14, 11, 8, 6):
+        out = f"\U0001F4E1 @[{sender}]"
+        if hops == 0:
+            out += " bezpośrednio, bez przemienników"
+        elif names:
+            nm = [short_name(x, lim) for x in names]
+            if len(nm) > 4:
+                nm = nm[:2] + ["…"] + nm[-1:]
+            out += f" {hops} hop: " + " > ".join(nm)
+        elif hops is not None:
+            out += f" {hops} hop, trasa nieznana"
+        out += (" | " + " | ".join(bits)) if bits else ""
+        if len(out.encode("utf-8")) <= 128:
+            break
+    return out
+
+
+def chan_packet_route(msg):
+    """Repeatery na trasie przychodzacej wiadomosci kanalowej, z dziennika odbioru radia, ktore ja odebralo (typ GRP_TXT=5, ta sama liczba
+    hopow i SNR). Gdy nie ma jednego pewnego trafienia, zwraca None: wolimy nic nie pokazac niz zgadywac."""
+    try:
+        hops, snr, t = msg.get("hops"), msg.get("snr"), now()
+        if hops is None or not (0 < int(hops) < 64):
+            return None
+        res, cands = hop_resolver(), []
+        for did in str(msg.get("devices") or "").split(","):
+            d = devices.get(did)
+            for e in (getattr(d, "rx_recent", None) or []):
+                if t - e["ts"] > 180 or e.get("ptype") is None or int(e["ptype"]) != 5 or not e.get("hash8"):
+                    continue
+                if len(split_path(e["path"], e["psize"])) != int(hops):
+                    continue
+                if snr is not None and e.get("snr") is not None and abs(float(e["snr"]) - float(snr)) > 0.5:
+                    continue
+                cands.append(e)
+        if len({e["hash8"] for e in cands}) != 1:
+            return None
+        first = min(cands, key=lambda e: e["ts"])
+        names = []
+        for h in split_path(first["path"], first["psize"]):
+            k = res(h)
+            row = db.execute("select name from nodes where key=?", (k,)).fetchone() if k else None
+            names.append((row[0] if row and row[0] else None) or (resolve_hash(h) or ["?"])[0])
+        return names
+    except Exception:
+        return None
+
+
+def sender_km(sender, ref):
+    """Odleglosc w linii prostej od nas do nadawcy, gdy jego pozycja jest znana (jedna pasujaca nazwa w bazie wezlow)."""
+    if not ref or not sender:
+        return None
+    pos = {(r[0], r[1]) for r in db.execute("select lat, lon from nodes where name=?", (sender,)) if valid_pos(r[0], r[1])}
+    if len(pos) != 1:
+        return None
+    la, lo = next(iter(pos))
+    return hav(ref["lat"], ref["lon"], la, lo)[0]
+
+
+def bot_answer(cmd, msg, c, d=None):
     sender = msg.get("sender") or "?"
     if cmd == "ping":
-        snr = msg.get("snr")
-        return f"@[{sender}] pong: SNR {snr if snr is not None else '-'} dB, {msg.get('hops') if msg.get('hops') is not None else '?'} hop"
+        return ping_text(sender, msg.get("hops"), msg.get("snr"))
+    if cmd == "path":
+        ref = (d.home() if d else None) or CFG.get("home")
+        return path_text(sender, msg.get("hops"), msg.get("snr"), chan_packet_route(msg), sender_km(sender, ref))
     if cmd == "status":
         return bot_status_text(c)
     if cmd == "czas":
@@ -2146,6 +2231,7 @@ async def bot_on_message(msg):
         if sender in own:
             return
         cmd = text[len(c["prefix"]):].split(" ", 1)[0].lower()
+        cmd = BOT_ALIAS.get(cmd, cmd)
         if c["ignore_bots"] and "bot" in low:
             bot_log("skip", sender, cmd, "nadawca wygląda na bota")
             return
@@ -2163,12 +2249,12 @@ async def bot_on_message(msg):
             return
         BOT_LAST["chan"] = t
         BOT_LAST["user"][low] = t
-        reply = bot_answer(cmd, msg, c)
+        await asyncio.sleep(random.uniform(1.5, 3.5))  # krotka zwloka: nie wchodzimy w slowo innym botom (i wpis w dzienniku odbioru zdazy sie pojawic)
+        reply = bot_answer(cmd, msg, c, d)
         me = d.mc.self_info.get("name", "bot")
         reply = fit_bytes(reply, 160 - len(f"{me}: ".encode("utf-8")) - 2)
         if not reply:
             return
-        await asyncio.sleep(random.uniform(1.5, 3.5))  # krotka zwloka: nie wchodzimy w slowo innym botom
         t0 = now()
         async with d.lock:
             r = await d.mc.commands.send_chan_msg(idx, reply)
@@ -2234,6 +2320,8 @@ async def op_bot_preview(body):
     cmd = str(body.get("cmd") or "").lower()
     if cmd not in BOT_CMDS:
         raise ValueError(tr("nieznana komenda"))
+    if cmd == "path":  # przyklad z trasa i odlegloscia, zeby pokazac, jak wyglada pelna odpowiedz
+        return {"reply": path_text("Przykład", 3, 7.5, ["WAW-RAKOW-RPT", "GROCHOW-SZEMBEKA-RPT", "WN Kabaty ☀️"], 12.4)}
     return {"reply": bot_answer(cmd, {"sender": "Przykład", "snr": 7.5, "hops": 2}, c)}
 
 
