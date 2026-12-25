@@ -1308,7 +1308,8 @@ class Device:
             "hdp": pl[:2].hex() if p.get("payload_type") == 8 and isinstance(pl, (bytes, bytearray)) and len(pl) >= 2 else None,
             "hd": pl[:2].hex() if p.get("payload_type") == 2 and isinstance(pl, (bytes, bytearray)) and len(pl) >= 2 else None,  # TEXT_MSG: skroty odbiorcy i nadawcy
             "path": str(p.get("path") or ""), "psize": p.get("path_hash_size") or 1, "snr": p.get("snr"),
-            "blob": " ".join(str(v) for v in p.values() if isinstance(v, str))[:600]})
+            # blob sluzy do szukania tekstu wiadomosci (echo): bez dlugich pol hex, bo przy dluzszych wiadomosciach obciecie ucinalo tekst
+            "blob": " ".join(str(v) for k, v in p.items() if isinstance(v, str) and k not in ("raw_hex", "payload", "pkt_payload", "crypted"))[:1500]})
         self.rx_recent = self.rx_recent[-400:]
         db.execute("insert into rxlog values(?,?,?,?,?)",
                    (now(), self.id, p.get("snr"), p.get("rssi"), json.dumps(info, default=str)[:600]))
