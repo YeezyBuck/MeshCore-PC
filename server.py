@@ -2209,6 +2209,16 @@ def bot_target(c):
     return (d, names.index(c["channel"])) if c.get("channel") in names else (d, None)
 
 
+def bot_delay(hops):
+    """Zwloka przed odpowiedzia: 4 s + 2 s na hop (max 8 hopow) + losowe 0-2 s; bez znanej liczby hopow jak dla 3."""
+    try:
+        h = int(hops)
+    except (TypeError, ValueError):
+        h = 3
+    h = 3 if h < 0 or h >= 64 else min(h, 8)
+    return 4 + 2 * h + random.uniform(0, 2)
+
+
 async def bot_on_message(msg):
     try:
         c = bot_cfg()
@@ -2249,7 +2259,7 @@ async def bot_on_message(msg):
             return
         BOT_LAST["chan"] = t
         BOT_LAST["user"][low] = t
-        await asyncio.sleep(random.uniform(1.5, 3.5))  # krotka zwloka: nie wchodzimy w slowo innym botom (i wpis w dzienniku odbioru zdazy sie pojawic)
+        await asyncio.sleep(bot_delay(msg.get("hops")))  # zwloka rosnie z liczba hopow: fala flood musi przycichnac, inaczej odpowiedz koliduje z powtorzeniami (brak echa)
         reply = bot_answer(cmd, msg, c, d)
         me = d.mc.self_info.get("name", "bot")
         reply = fit_bytes(reply, 160 - len(f"{me}: ".encode("utf-8")) - 2)
