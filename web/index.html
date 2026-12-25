@@ -482,6 +482,38 @@ canvas{width:100%;height:170px;display:block}
   </div>
 </section>
 
+<!-- BOT -->
+<section class="tab" id="t-bot">
+  <div class="card">
+    <h3>Bot na kanale <button class="b s hq" onclick="openHelp('bot')" title="Pomoc: bot">?</button></h3>
+    <div class="warn">Włączony bot <b>nadaje na prawdziwym, wspólnym kanale</b> wskazanym radiem, w odpowiedzi na komendy innych osób. Zacznij od kanału testowego (np. #test). Odpowiada krótko, z limitami, nie odpowiada botom i niczego nie zmienia w radiach.</div>
+    <div class="row"><label><input type="checkbox" id="bon"> <b>Bot włączony</b></label><span class="mute" id="bstate"></span></div>
+    <div class="row">
+      <label>radio, które odpowiada <select id="bdev"></select></label>
+      <label>kanał <select id="bchan"></select></label>
+      <label>prefiks komend <input id="bpre" size="3" maxlength="3" style="width:50px"></label>
+    </div>
+    <div class="row" id="bcmds"></div>
+    <div class="row"><label>repeater do komendy status <select id="brpt"></select></label></div>
+    <div class="row">
+      <label>odpowiedź na kanale najwyżej co <input type="number" id="bcc" min="10" max="3600" style="width:70px"> s</label>
+      <label>dla jednego nadawcy co <input type="number" id="bcu" min="20" max="3600" style="width:70px"> s</label>
+      <label><input type="checkbox" id="bib"> ignoruj nadawców z „bot” w nazwie</label>
+    </div>
+    <div class="row"><label>ignoruj też tych nadawców (po przecinku) <input id="big" class="wide" autocomplete="off"></label></div>
+    <div class="row"><button class="b" id="bsave">Zapisz ustawienia</button></div>
+  </div>
+  <div class="card">
+    <h3>Podgląd odpowiedzi <span class="mute" style="font-weight:normal">(niczego nie wysyła)</span></h3>
+    <div class="row" id="bprev"></div>
+    <pre id="bprevout" class="mute"></pre>
+  </div>
+  <div class="card">
+    <h3>Dziennik bota <button class="b s" id="blref">Odśwież</button></h3>
+    <table><thead><tr><th>Czas</th><th>Nadawca</th><th>Komenda</th><th>Wynik</th></tr></thead><tbody id="blog"></tbody></table>
+  </div>
+</section>
+
 <!-- TESTY -->
 <section class="tab" id="t-test">
   <div class="card">
@@ -594,7 +626,7 @@ canvas{width:100%;height:170px;display:block}
 const $ = s => document.querySelector(s);
 const state = {devices: [], sel: null, tab: 'msg', chan: 0, dm: null, chans: ['Public'], home: null, hops: [], cfg: null, contacts: []};
 const REMOTE_VIEW = location.protocol === 'https:';  // lokalnie jest http://127.0.0.1, przez tunel https
-const TABS = [['msg','Wiadomości'],['con','Kontakty'],['map','Mapa'],['dev','Urządzenia'],['rpt','Repeatery'],['net','Trasy i ping'],['topo','Topologia'],['test','Testy'],['log','Dziennik odbioru'],['rem','Dostęp zdalny'],['upd','Aktualizacje'],['help','Pomoc']]
+const TABS = [['msg','Wiadomości'],['con','Kontakty'],['map','Mapa'],['dev','Urządzenia'],['rpt','Repeatery'],['net','Trasy i ping'],['topo','Topologia'],['test','Testy'],['bot','Bot'],['log','Dziennik odbioru'],['rem','Dostęp zdalny'],['upd','Aktualizacje'],['help','Pomoc']]
   .filter(t => !(REMOTE_VIEW && (t[0] === 'rem' || t[0] === 'upd')));
 const STATES = {connected: 'połączone', connecting: 'łączenie', disconnected: 'rozłączone', error: 'błąd'};
 const stateName = s => STATES[s] ? t(STATES[s]) : s;
@@ -636,7 +668,7 @@ function showTab(id, fromNav) {
   if (id !== 'msg') state.newSince = null;  // wyjście z wiadomości: to, co było nowe, przestaje być wyróżnione
   state.tab = id; renderNav();
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 't-'+id));
-  const f = {msg: loadMsgs, con: loadContacts, map: () => MAP.open(), dev: loadDevTab, rpt: loadRptTab, net: loadNetTab, test: loadTestTab, log: loadLog, rem: loadRemote, upd: loadUpdTab, help: loadHelpTab}[id];
+  const f = {msg: loadMsgs, con: loadContacts, map: () => MAP.open(), dev: loadDevTab, rpt: loadRptTab, net: loadNetTab, test: loadTestTab, bot: loadBotTab, log: loadLog, rem: loadRemote, upd: loadUpdTab, help: loadHelpTab}[id];
   if (f) f().catch(e => { if (state.devices.length) toast(e.message, true); });  // bez urządzeń nie ma czego zgłaszać
 }
 function renderDevs() {
@@ -1737,6 +1769,38 @@ async function doTrace() {
 }
 
 // ---------- testy
+// ---------- bot na kanale
+let BOT = null;
+async function loadBotTab() {
+  const r = await api('bot_get'); BOT = r; const c = r.cfg;
+  const devSel = $('#bdev'); devSel.innerHTML = ''; devSel.append(el('option', {value: '', textContent: '-'}));
+  r.devices.forEach(d => devSel.append(el('option', {value: d.id, textContent: d.name + (d.connected ? '' : ' ' + t('(niepołączone)'))})));
+  devSel.value = c.device || '';
+  botChannels(c.channel);
+  const rs = $('#brpt'); rs.innerHTML = ''; rs.append(el('option', {value: '', textContent: t('domyślny repeater ({name})', {name: r.rpt_name || '-'})}));
+  r.rpts.forEach(x => rs.append(el('option', {value: x.key, textContent: x.name}))); rs.value = c.rpt || '';
+  $('#bpre').value = c.prefix; $('#bcc').value = c.cool_chan; $('#bcu').value = c.cool_user; $('#bib').checked = c.ignore_bots; $('#big').value = (c.ignore || []).join(', ');
+  const cm = $('#bcmds'); cm.innerHTML = ''; cm.append(el('span', {className: 'mute', textContent: t('Komendy:')}));
+  r.cmds.forEach(k => { const cb = el('input', {type: 'checkbox', id: 'bc_' + k}); cb.checked = c.cmds[k]; cm.append(el('label', {}, cb, ' ' + c.prefix + k)); });
+  $('#bon').checked = c.enabled;
+  $('#bstate').textContent = c.enabled ? (r.ready ? t('działa: odpowiada na {chan} radiem {dev}', {chan: c.channel, dev: (r.devices.find(d => d.id === c.device) || {}).name || c.device}) : t('włączony, ale radio nie jest połączone albo nie ma tego kanału: bot milczy')) : t('wyłączony');
+  const pv = $('#bprev'); pv.innerHTML = '';
+  r.cmds.forEach(k => { const b = el('button', {className: 'b s', textContent: c.prefix + k}); b.onclick = () => act(b, async () => { $('#bprevout').textContent = (await api('bot_preview', {cmd: k})).reply; }); pv.append(b); });
+  botLog(r.log);
+}
+function botChannels(cur) {
+  const d = (BOT.devices.find(x => x.id === $('#bdev').value) || {channels: []}), s = $('#bchan'); s.innerHTML = '';
+  s.append(el('option', {value: '', textContent: '-'})); d.channels.forEach(n => s.append(el('option', {value: n, textContent: n}))); s.value = d.channels.includes(cur) ? cur : '';
+}
+function botLog(rows) {
+  const tb = $('#blog'); tb.innerHTML = '';
+  if (!rows.length) { tb.append(el('tr', {}, el('td', {colSpan: 4, className: 'mute', textContent: t('Jeszcze nic.')}))); return; }
+  rows.forEach(x => tb.append(el('tr', {}, el('td', {textContent: new Date(x.ts * 1000).toLocaleTimeString(I18N.locale())}), el('td', {textContent: x.sender}), el('td', {textContent: x.cmd}),
+    el('td', {textContent: x.kind === 'reply' ? '→ ' + x.reply : x.note, className: x.kind === 'error' ? 'bad' : x.kind === 'reply' ? '' : 'mute'}))));
+}
+const botForm = () => ({device: $('#bdev').value, channel: $('#bchan').value, rpt: $('#brpt').value, prefix: $('#bpre').value, cool_chan: +$('#bcc').value, cool_user: +$('#bcu').value,
+  ignore_bots: $('#bib').checked, ignore: $('#big').value, cmds: Object.fromEntries(BOT.cmds.map(k => [k, $('#bc_' + k).checked])), enabled: $('#bon').checked});
+async function botSave(extra) { BOT = await api('bot_set', Object.assign(botForm(), extra || {})); toast(t('Zapisano')); loadBotTab().catch(() => {}); }
 async function loadTestTab() {
   const d = curDev(); const list = (await api('rpt_list', {device: d.id})); const s = $('#t_rptsel'); s.innerHTML = '';
   list.forEach(r => s.append(el('option', {value: r.key, textContent: r.name})));
@@ -1832,6 +1896,7 @@ function connectWS() {
       if (s) { const nm = (state.devices.find(d => d.id === m.device) || {}).name || m.device; if (!s.textContent.includes(nm)) s.textContent += ' · ' + t('słyszał też: {list}', {list: nm + ' (' + (m.hops ?? '?') + ' hop, SNR ' + (m.snr ?? '?') + ')'}); } }
     else if (m.type === 'channels_synced') toast(t('Radio {dev}: wyrównano kanały. Dodane: {added} · usunięte: {removed}', {dev: (state.devices.find(d => d.id === m.device) || {}).name || m.device, added: m.added.join(', ') || '-', removed: m.removed.join(', ') || '-'}));
     else if (m.type === 'channels_imported') toast(t('Zaimportowano z radia {dev} nowe kanały: {list}', {dev: (state.devices.find(d => d.id === m.device) || {}).name || m.device, list: m.names.join(', ')}));
+    else if (m.type === 'bot_log') { if (state.tab === 'bot') loadBotTab().catch(() => {}); }
     else if (m.type === 'rx_path') { if (state.tab === 'map' && typeof MAP !== 'undefined') MAP.pulse(m.chain); }
     else if (m.type === 'test') showTestLog(m); };
   ws.onclose = () => setTimeout(connectWS, 3000);
@@ -1932,6 +1997,11 @@ async function init() {
   $('#cfrom').onchange = () => loadContacts().catch(e => toast(e.message, true));
   B('#ccopy', async () => { const r = await api('contacts_copy', {from: state.sel, to: $('#ccopyto').value, only_fav: true}); toast(t('Skopiowano ulubionych: {n}', {n: r.copied})); });
   B('#ucheck', checkUpdates);
+  $('#bdev').onchange = () => botChannels(''); B('#bsave', () => botSave()); B('#blref', loadBotTab);
+  $('#bon').onchange = e => {
+    if (e.target.checked && !confirm(t('Włączyć bota? Będzie nadawał na kanale {chan} radiem {dev}, w odpowiedzi na komendy innych osób (z limitami). Zacznij od kanału testowego.', {chan: $('#bchan').value || '?', dev: ($('#bdev').selectedOptions[0] || {}).textContent || '?'}))) { e.target.checked = false; return; }
+    botSave().catch(x => { toast(x.message, true); loadBotTab().catch(() => {}); });
+  };
   $('#uautoc').onchange = e => api('update_auto_set', {on: e.target.checked}).then(() => { toast(t('Zapisano')); loadUpdTab().catch(() => {}); }).catch(x => toast(x.message, true));
   B('#cc_save', ccSave); B('#cc_read', ccLoad); B('#cc_copy', ccCopy); B('#cc_evref', ccLoadEvents);
   B('#scanbtn', scan); B('#hlinks', openLinks);
