@@ -143,6 +143,28 @@ Wynik:
 
 Kanał musi nazywać się **#bot** (miejsce w radiu nie ma znaczenia).
 
+## Bot na kanale
+
+Opcjonalny **bot** odpowiada na komendy innych osób na wybranym kanale (np. `#test`). Jest **domyślnie wyłączony**, a po włączeniu **nadaje na prawdziwym, wspólnym kanale**, więc zacznij od kanału testowego.
+
+**Ustawienia (zakładka Bot):** radio, które odpowiada (np. LilyGo na serwerze: tylko jedno, żeby nie było podwójnych odpowiedzi), kanał, prefiks komend (domyślnie `!`), włączone komendy, repeater do komendy status i limity.
+
+**Komendy:**
+- `!ping`: odpowiada, jak odebrał pytanie (SNR, liczba skoków),
+- `!status`: stan wskazanego repeatera z zebranych próbek (bateria, szum, błędy CRC z godziny, czas pracy, wiek danych); nic nie jest wysyłane do repeatera przez radio,
+- `!czas`: godzina (czas polski),
+- `!help`: lista włączonych komend.
+Nieznane i wyłączone komendy są ignorowane bez odpowiedzi.
+
+**Zasady, żeby nie szkodzić kanałowi:**
+- odpowiedź na kanale najwyżej raz na 30 s (minimum 10 s) i dla jednego nadawcy raz na minutę (minimum 20 s); nad limit bot milczy i zapisuje to w dzienniku,
+- nie odpowiada nadawcom z „bot” w nazwie (można wyłączyć), nadawcom z listy ignorowanych ani samemu sobie, więc nie wejdzie w pętlę z innym botem,
+- odpowiada jedną krótką wiadomością (limit wiadomości kanałowej), po krótkiej, losowej zwłoce,
+- tuż po połączeniu radia (pierwsze 30 s) nie odpowiada, bo radio oddaje wtedy zaległe wiadomości,
+- nie zmienia niczego w radiach ani w repeaterach; ustawienia bota są zablokowane przy dostępie zdalnym.
+
+**Podgląd odpowiedzi** pokazuje, co bot by odpisał, niczego nie wysyłając. **Dziennik bota** pokazuje, kto o co pytał i co bot zrobił (albo dlaczego pominął).
+
 ## Aktualizacje
 
 Zakładka **Aktualizacje** pokazuje na górze **rodzaj instalacji**, bo każdy aktualizuje się inaczej:
@@ -188,6 +210,10 @@ Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloud
 **Nie widać nowej funkcji po aktualizacji:** odśwież stronę klawiszami Ctrl+F5.
 
 ## Co nowego
+
+**1.0.61**
+
+- **Bot na kanale** (zakładka Bot, domyślnie wyłączony): odpowiada na `!ping`, `!status`, `!czas`, `!help` na wybranym kanale wybranym radiem, z limitami i ochroną przed pętlą z innymi botami, z podglądem odpowiedzi i dziennikiem.
 
 **1.0.60**
 

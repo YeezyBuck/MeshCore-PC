@@ -143,6 +143,28 @@ Result:
 
 The channel must be called **#bot** (its slot in the radio does not matter).
 
+## Channel bot
+
+An optional **bot** replies to other people's commands on a chosen channel (e.g. `#test`). It is **off by default**, and once on it **transmits on a real, shared channel**, so start with a test channel.
+
+**Settings (Bot tab):** the radio that replies (e.g. the LilyGo on the server: just one, so there are no double replies), the channel, the command prefix (default `!`), the enabled commands, the repeater for the status command and the limits.
+
+**Commands:**
+- `!ping`: says how it received the question (SNR, number of hops),
+- `!status`: the state of the chosen repeater from the collected samples (battery, noise, CRC errors over the last hour, uptime, age of the data); nothing is sent to the repeater over the radio,
+- `!czas`: the time (Polish time),
+- `!help`: lists the enabled commands.
+Unknown and disabled commands are ignored without a reply.
+
+**Rules so it does not harm the channel:**
+- at most one reply on the channel per 30 s (minimum 10 s) and one per sender per minute (minimum 20 s); over the limit the bot stays silent and notes it in the log,
+- it does not reply to senders with “bot” in their name (can be turned off), to senders on the ignore list or to itself, so it cannot get into a loop with another bot,
+- it answers with one short message (the channel message limit), after a short random delay,
+- right after a radio connects (the first 30 s) it does not reply, because the radio then hands over backlog messages,
+- it changes nothing in the radios or repeaters; the bot's settings are blocked over remote access.
+
+**Reply preview** shows what the bot would answer without sending anything. **Bot log** shows who asked what and what the bot did (or why it skipped).
+
 ## Updates
 
 The **Updates** tab shows the **installation type** at the top, because each one updates differently:
@@ -188,6 +210,10 @@ Optional access to the program from a phone or another computer through a Cloudf
 **A new feature is not visible after an update:** refresh the page with Ctrl+F5.
 
 ## What's new
+
+**1.0.61**
+
+- **Channel bot** (Bot tab, off by default): answers `!ping`, `!status`, `!czas`, `!help` on a chosen channel with a chosen radio, with limits and protection against loops with other bots, with a reply preview and a log.
 
 **1.0.60**
 

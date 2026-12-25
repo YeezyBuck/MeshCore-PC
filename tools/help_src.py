@@ -254,6 +254,47 @@ Result:
 
 The channel must be called **#bot** (its slot in the radio does not matter)."""),
 
+ ("bot",
+  "Bot na kanale", "Channel bot",
+  """Opcjonalny **bot** odpowiada na komendy innych osób na wybranym kanale (np. `#test`). Jest **domyślnie wyłączony**, a po włączeniu **nadaje na prawdziwym, wspólnym kanale**, więc zacznij od kanału testowego.
+
+**Ustawienia (zakładka Bot):** radio, które odpowiada (np. LilyGo na serwerze: tylko jedno, żeby nie było podwójnych odpowiedzi), kanał, prefiks komend (domyślnie `!`), włączone komendy, repeater do komendy status i limity.
+
+**Komendy:**
+- `!ping`: odpowiada, jak odebrał pytanie (SNR, liczba skoków),
+- `!status`: stan wskazanego repeatera z zebranych próbek (bateria, szum, błędy CRC z godziny, czas pracy, wiek danych); nic nie jest wysyłane do repeatera przez radio,
+- `!czas`: godzina (czas polski),
+- `!help`: lista włączonych komend.
+Nieznane i wyłączone komendy są ignorowane bez odpowiedzi.
+
+**Zasady, żeby nie szkodzić kanałowi:**
+- odpowiedź na kanale najwyżej raz na 30 s (minimum 10 s) i dla jednego nadawcy raz na minutę (minimum 20 s); nad limit bot milczy i zapisuje to w dzienniku,
+- nie odpowiada nadawcom z „bot” w nazwie (można wyłączyć), nadawcom z listy ignorowanych ani samemu sobie, więc nie wejdzie w pętlę z innym botem,
+- odpowiada jedną krótką wiadomością (limit wiadomości kanałowej), po krótkiej, losowej zwłoce,
+- tuż po połączeniu radia (pierwsze 30 s) nie odpowiada, bo radio oddaje wtedy zaległe wiadomości,
+- nie zmienia niczego w radiach ani w repeaterach; ustawienia bota są zablokowane przy dostępie zdalnym.
+
+**Podgląd odpowiedzi** pokazuje, co bot by odpisał, niczego nie wysyłając. **Dziennik bota** pokazuje, kto o co pytał i co bot zrobił (albo dlaczego pominął).""",
+  """An optional **bot** replies to other people's commands on a chosen channel (e.g. `#test`). It is **off by default**, and once on it **transmits on a real, shared channel**, so start with a test channel.
+
+**Settings (Bot tab):** the radio that replies (e.g. the LilyGo on the server: just one, so there are no double replies), the channel, the command prefix (default `!`), the enabled commands, the repeater for the status command and the limits.
+
+**Commands:**
+- `!ping`: says how it received the question (SNR, number of hops),
+- `!status`: the state of the chosen repeater from the collected samples (battery, noise, CRC errors over the last hour, uptime, age of the data); nothing is sent to the repeater over the radio,
+- `!czas`: the time (Polish time),
+- `!help`: lists the enabled commands.
+Unknown and disabled commands are ignored without a reply.
+
+**Rules so it does not harm the channel:**
+- at most one reply on the channel per 30 s (minimum 10 s) and one per sender per minute (minimum 20 s); over the limit the bot stays silent and notes it in the log,
+- it does not reply to senders with “bot” in their name (can be turned off), to senders on the ignore list or to itself, so it cannot get into a loop with another bot,
+- it answers with one short message (the channel message limit), after a short random delay,
+- right after a radio connects (the first 30 s) it does not reply, because the radio then hands over backlog messages,
+- it changes nothing in the radios or repeaters; the bot's settings are blocked over remote access.
+
+**Reply preview** shows what the bot would answer without sending anything. **Bot log** shows who asked what and what the bot did (or why it skipped).""" ),
+
  ("updates",
   "Aktualizacje", "Updates",
   """Zakładka **Aktualizacje** pokazuje na górze **rodzaj instalacji**, bo każdy aktualizuje się inaczej:
@@ -332,6 +373,8 @@ The version number (1.0.N) grows with every change. After an update the program 
 ]
 
 NEWS = [
+ ("1.0.61", ["**Bot na kanale** (zakładka Bot, domyślnie wyłączony): odpowiada na `!ping`, `!status`, `!czas`, `!help` na wybranym kanale wybranym radiem, z limitami i ochroną przed pętlą z innymi botami, z podglądem odpowiedzi i dziennikiem."],
+            ["**Channel bot** (Bot tab, off by default): answers `!ping`, `!status`, `!czas`, `!help` on a chosen channel with a chosen radio, with limits and protection against loops with other bots, with a reply preview and a log."]),
  ("1.0.60", ["Zakładka **Topologia** wróciła do menu jako skrót: otwiera mapę z włączoną warstwą sieci (**Mapa** z menu pokazuje samą mapę)."],
             ["The **Topology** tab is back in the menu as a shortcut: it opens the map with the network layer on (**Map** from the menu shows the plain map)."]),
  ("1.0.59", ["**Topologia jest teraz na mapie** (zakładka Mapa, warstwa „Sieć”): usunąłem osobny, nieczytelny graf. Okres od 1 do 24 godzin (z sensownym progiem pakietów dla każdego), tabela węzłów kluczowych pod mapą."],

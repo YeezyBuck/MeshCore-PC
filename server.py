@@ -3,7 +3,7 @@
 Uruchomienie: start.bat  ->  http://127.0.0.1:8765
 Wszystkie dane (historia, ustawienia, kopie) zostaja w folderze data/. Nic nie wychodzi poza komputer.
 """
-import asyncio, glob, hashlib, ipaddress, json, math, os, re, sqlite3, subprocess, sys, time, traceback
+import asyncio, collections, glob, hashlib, ipaddress, json, math, os, random, re, sqlite3, subprocess, sys, time, traceback
 import aiohttp
 from aiohttp import web, WSMsgType
 from meshcore import MeshCore, EventType
@@ -280,6 +280,8 @@ async def store_message(dev_id, kind, chan, peer, sender, text, hops, snr, direc
     msg = dict(id=cur.lastrowid, ts=now(), kind=kind, chan=chan, peer=peer, sender=sender, text=text,
                hops=hops, snr=snr, direction=direction, devices=dev_id, via=via, status=None, info=info or None, me=me, chan_key=ck)
     await broadcast({"type": "message", "msg": msg})
+    if kind == "chan" and direction == "in":
+        asyncio.create_task(bot_on_message(msg))
     return msg
 
 
@@ -980,6 +982,7 @@ class Device:
             pass
         self.chans_ok = chans_ok
         self.sync_ok = False
+        self.connected_at = now()
         self.status = "connected"  # radio jest uzywalne bez czekania na kontakty (kilkaset kontaktow przez Bluetooth potrafi trwac minuty)
         self.stage = ""
         await self.push_status()
@@ -2025,6 +2028,213 @@ async def op_send_chan(body):
     if msg:
         asyncio.create_task(track_chan(d, msg["id"], me, body["text"], t0))
     return {"sent_at": t0}
+
+
+# ---------------------------------------------------------------- bot na kanale (opcjonalny, domyslnie wylaczony)
+BOT_CMDS = ("ping", "status", "czas", "help")
+BOT_LOG = collections.deque(maxlen=200)
+BOT_LAST = {"chan": 0.0, "user": {}}
+
+
+def bot_cfg():
+    c = {"enabled": False, "device": "", "channel": "", "prefix": "!", "cmds": {}, "cool_chan": 30, "cool_user": 60,
+         "ignore_bots": True, "ignore": [], "rpt": "", "tz": "pl"}
+    c.update(CFG.get("bot") or {})
+    c["cmds"] = {k: bool((c.get("cmds") or {}).get(k, True)) for k in BOT_CMDS}
+    return c
+
+
+def bot_log(kind, sender, cmd, note, reply=""):
+    BOT_LOG.append({"ts": now(), "kind": kind, "sender": sender, "cmd": cmd, "note": note, "reply": reply})
+    asyncio.create_task(broadcast({"type": "bot_log"}))
+
+
+def fit_bytes(text, limit):
+    text = " ".join(str(text).split())
+    while len(text.encode("utf-8")) > limit:
+        text = text[:-1]
+    return text
+
+
+def pl_time(ts):
+    """Czas polski (CET/CEST wg reguly UE: od ostatniej niedzieli marca do ostatniej niedzieli pazdziernika, 01:00 UTC), bez bazy stref czasowych."""
+    import datetime as dt
+    u = dt.datetime.fromtimestamp(ts, dt.timezone.utc)
+
+    def last_sun(m):
+        d = dt.datetime(u.year, m, 31, 1, tzinfo=dt.timezone.utc)
+        while d.weekday() != 6:
+            d -= dt.timedelta(days=1)
+        return d
+
+    dst = last_sun(3) <= u < last_sun(10)
+    return u + dt.timedelta(hours=2 if dst else 1), "CEST" if dst else "CET"
+
+
+def bot_status_text(c):
+    """Stan naszego repeatera z zebranych probek (nic nie idzie przez radio)."""
+    contacts = all_contacts()
+    ct = contacts.get(c["rpt"]) if c.get("rpt") else next((x for x in contacts.values() if x.get("adv_name") == CFG.get("rpt_name")), None)
+    if not ct:
+        return "brak wskazanego repeatera"
+    k8, name = ct["public_key"][:8], ct.get("adv_name") or "rpt"
+    rows = db.execute("select ts,noise,recv,errors,bat from samples where device=? and ts>? order by ts", ("rpt:" + k8, now() - 3600)).fetchall()
+    last = rows[-1] if rows else db.execute("select ts,noise,recv,errors,bat from samples where device=? order by ts desc limit 1", ("rpt:" + k8,)).fetchone()
+    if not last:
+        return f"{name}: brak danych"
+    parts = [name]
+    if last[4]:
+        parts.append(f"bat {last[4] / 1000:.2f}V")
+    if last[1] is not None:
+        parts.append(f"szum {last[1]:.0f}dBm")
+    dr = de = 0
+    if len(rows) > 1 and None not in (rows[0][2], rows[-1][2], rows[0][3], rows[-1][3]):
+        dr, de = rows[-1][2] - rows[0][2], rows[-1][3] - rows[0][3]
+    if dr >= 0 and de >= 0 and dr + de > 0:
+        parts.append(f"CRC 1h {100 * de / (dr + de):.0f}%")
+    st = (RPT_LAST.get(k8) or {}).get("data") or {}
+    if st.get("uptime"):
+        up = int(st["uptime"])
+        parts.append(f"up {up // 86400}d{up % 86400 // 3600}h")
+    parts.append(f"sprzed {int((now() - last[0]) / 60)} min")
+    return ", ".join(parts)
+
+
+def bot_answer(cmd, msg, c):
+    sender = msg.get("sender") or "?"
+    if cmd == "ping":
+        snr = msg.get("snr")
+        return f"@[{sender}] pong: SNR {snr if snr is not None else '-'} dB, {msg.get('hops') if msg.get('hops') is not None else '?'} hop"
+    if cmd == "status":
+        return bot_status_text(c)
+    if cmd == "czas":
+        t, z = pl_time(now()) if c.get("tz", "pl") == "pl" else (__import__("datetime").datetime.now(), "")
+        return f"Czas: {t:%d.%m.%Y %H:%M} {z}".strip()
+    if cmd == "help":
+        return "Komendy: " + " ".join(c["prefix"] + k for k in BOT_CMDS if c["cmds"].get(k))
+    return ""
+
+
+def bot_target(c):
+    """(radio, numer miejsca kanalu) albo (None, None), gdy bot nie moze teraz odpowiadac."""
+    d = devices.get(c.get("device"))
+    if not d or not d.mc or not d.connected():
+        return None, None
+    names = list(getattr(d, "chan_names", None) or [])
+    return (d, names.index(c["channel"])) if c.get("channel") in names else (d, None)
+
+
+async def bot_on_message(msg):
+    try:
+        c = bot_cfg()
+        if not c["enabled"]:
+            return
+        d, idx = bot_target(c)
+        if d is None or idx is None:
+            return
+        if now() - getattr(d, "connected_at", 0) < 30:  # tuz po polaczeniu radio oddaje zalegle wiadomosci: nie odpowiadamy na stare
+            return
+        ck = channel_key_of(d.id, idx)
+        if (msg.get("chan_key") or None) != ck:
+            return
+        text = (msg.get("text") or "").strip()
+        if not text.startswith(c["prefix"]):
+            return
+        sender = msg.get("sender") or "?"
+        own = {dv.mc.self_info.get("name") for dv in devices.values() if dv.mc and getattr(dv.mc, "self_info", None)}
+        low = sender.lower()
+        if sender in own:
+            return
+        cmd = text[len(c["prefix"]):].split(" ", 1)[0].lower()
+        if c["ignore_bots"] and "bot" in low:
+            bot_log("skip", sender, cmd, "nadawca wygląda na bota")
+            return
+        if low in {x.lower() for x in c.get("ignore") or []}:
+            bot_log("skip", sender, cmd, "nadawca na liście ignorowanych")
+            return
+        if cmd not in BOT_CMDS or not c["cmds"].get(cmd):
+            return  # nieznanych i wylaczonych komend nie komentujemy, zeby nie zasmiecac kanalu
+        t = now()
+        if t - BOT_LAST["chan"] < c["cool_chan"]:
+            bot_log("skip", sender, cmd, "limit odpowiedzi na kanale")
+            return
+        if t - BOT_LAST["user"].get(low, 0) < c["cool_user"]:
+            bot_log("skip", sender, cmd, "limit dla tego nadawcy")
+            return
+        BOT_LAST["chan"] = t
+        BOT_LAST["user"][low] = t
+        reply = bot_answer(cmd, msg, c)
+        me = d.mc.self_info.get("name", "bot")
+        reply = fit_bytes(reply, 160 - len(f"{me}: ".encode("utf-8")) - 2)
+        if not reply:
+            return
+        await asyncio.sleep(random.uniform(1.5, 3.5))  # krotka zwloka: nie wchodzimy w slowo innym botom
+        t0 = now()
+        async with d.lock:
+            r = await d.mc.commands.send_chan_msg(idx, reply)
+        if not ok_event(r):
+            bot_log("error", sender, cmd, f"nie wysłano: {r.type}")
+            return
+        out = await store_message(d.id, "chan", idx, "", me, reply, 0, None, "out", int(time.time()))
+        if out:
+            asyncio.create_task(track_chan(d, out["id"], me, reply, t0))
+        bot_log("reply", sender, cmd, "", reply)
+    except Exception as e:
+        bot_log("error", "", "", str(e)[:120])
+
+
+async def op_bot_get(body):
+    c = bot_cfg()
+    devs = [{"id": d.id, "name": d.name, "connected": bool(d.mc and d.connected()), "channels": [n for n in (getattr(d, "chan_names", None) or []) if n]} for d in devices.values()]
+    rpts = [{"key": pk, "name": ct.get("adv_name") or pk[:8]} for pk, ct in all_contacts().items() if ct.get("type") in (2, 3)]
+    rpts.sort(key=lambda x: x["name"].lower())
+    d, idx = bot_target(c)
+    return {"cfg": c, "devices": devs, "rpts": rpts, "cmds": list(BOT_CMDS), "log": list(BOT_LOG)[-60:][::-1],
+            "ready": d is not None and idx is not None, "rpt_name": CFG.get("rpt_name")}
+
+
+async def op_bot_set(body):
+    c = bot_cfg()
+    for k in ("device", "channel", "rpt"):
+        if k in body:
+            c[k] = str(body[k] or "")
+    if "prefix" in body:
+        p = str(body["prefix"] or "")
+        if not (1 <= len(p) <= 3) or any(ch.isspace() for ch in p):
+            raise ValueError(tr("prefiks to 1–3 znaki bez spacji"))
+        c["prefix"] = p
+    if "cmds" in body:
+        c["cmds"] = {k: bool((body["cmds"] or {}).get(k)) for k in BOT_CMDS}
+    for k, lo in (("cool_chan", 10), ("cool_user", 20)):
+        if k in body:
+            c[k] = max(lo, min(int(body[k]), 3600))
+    if "ignore_bots" in body:
+        c["ignore_bots"] = bool(body["ignore_bots"])
+    if "ignore" in body:
+        c["ignore"] = [x.strip() for x in (body["ignore"] if isinstance(body["ignore"], list) else str(body["ignore"]).split(",")) if x.strip()][:50]
+    if "enabled" in body:
+        c["enabled"] = bool(body["enabled"])
+    if c["enabled"]:
+        d = devices.get(c["device"])
+        if not d or not d.mc or not d.connected():
+            raise ValueError(tr("wskazane radio nie jest połączone"))
+        if c["channel"] not in (getattr(d, "chan_names", None) or []):
+            raise ValueError(tr("to radio nie ma kanału {name}", name=c["channel"]))
+        if not any(c["cmds"].values()):
+            raise ValueError(tr("włącz przynajmniej jedną komendę"))
+    CFG["bot"] = c
+    save_config()
+    bot_log("info", "", "", "bot włączony" if c["enabled"] else "bot wyłączony" if "enabled" in body else "zapisano ustawienia")
+    return await op_bot_get({})
+
+
+async def op_bot_preview(body):
+    """Pokazuje, co bot odpowiedzialby na komende, niczego nie wysylajac."""
+    c = bot_cfg()
+    cmd = str(body.get("cmd") or "").lower()
+    if cmd not in BOT_CMDS:
+        raise ValueError(tr("nieznana komenda"))
+    return {"reply": bot_answer(cmd, {"sender": "Przykład", "snr": 7.5, "hops": 2}, c)}
 
 
 async def send_dm_tracked(d, c, text):
