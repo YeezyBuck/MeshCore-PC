@@ -228,6 +228,10 @@ Optional access to the program from a phone or another computer through a Cloudf
 
 ## What's new
 
+**1.0.67**
+
+- `!path` gives the route more often: the packet is looked up in the receive log by the message text, not only by hop count and SNR (on a busy channel many packets look alike).
+
 **1.0.66**
 
 - The bot radio can be **found, paired and added straight from the Bot tab**; in “bot only” mode the program imports nothing from the radio from the very first connection (contacts, private messages, queued messages, foreign channels, adverts from its table, the receive log in the database). The radio position can also be set outside the wizard.

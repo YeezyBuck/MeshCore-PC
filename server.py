@@ -2194,7 +2194,8 @@ def chan_packet_route(msg):
         hops, snr, t = msg.get("hops"), msg.get("snr"), now()
         if hops is None or not (0 < int(hops) < 64):
             return None
-        res, cands = hop_resolver(), []
+        res, cands, by_text = hop_resolver(), [], []
+        target = f"{msg.get('sender')}: {msg.get('text')}" if msg.get("sender") and msg.get("text") else None
         for did in str(msg.get("devices") or "").split(","):
             d = devices.get(did)
             for e in (getattr(d, "rx_recent", None) or []):
@@ -2202,9 +2203,13 @@ def chan_packet_route(msg):
                     continue
                 if len(split_path(e["path"], e["psize"])) != int(hops):
                     continue
+                if target and target in (e.get("blob") or ""):  # ta sama tresc: jednoznaczne, w przeciwienstwie do dopasowania po SNR
+                    by_text.append(e)
                 if snr is not None and e.get("snr") is not None and abs(float(e["snr"]) - float(snr)) > 0.5:
                     continue
                 cands.append(e)
+        if by_text:  # na ruchliwym kanale wiele pakietow ma te same hopy i SNR (ostatni repeater ten sam), wiec tresc jest pewniejsza
+            cands = by_text
         if len({e["hash8"] for e in cands}) != 1:
             return None
         first = min(cands, key=lambda e: e["ts"])

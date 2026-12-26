@@ -407,6 +407,8 @@ The version number (1.0.N) grows with every change. After an update the program 
 ]
 
 NEWS = [
+ ("1.0.67", ["`!path` częściej podaje trasę: pakiet jest szukany w dzienniku odbioru po treści wiadomości, nie tylko po liczbie hopów i SNR (na ruchliwym kanale wiele pakietów wygląda tak samo)."],
+            ["`!path` gives the route more often: the packet is looked up in the receive log by the message text, not only by hop count and SNR (on a busy channel many packets look alike)."]),
  ("1.0.66", ["Radio bota można **znaleźć, sparować i dodać prosto z zakładki Bot**; w trybie „tylko bot” od pierwszego połączenia program niczego z radia nie importuje (kontakty, wiadomości prywatne, zaległe wiadomości, obce kanały, anonsy z tabeli, dziennik odbioru w bazie). Pozycję radia można ustawić także poza kreatorem."],
             ["The bot radio can be **found, paired and added straight from the Bot tab**; in “bot only” mode the program imports nothing from the radio from the very first connection (contacts, private messages, queued messages, foreign channels, adverts from its table, the receive log in the database). The radio position can also be set outside the wizard."]),
  ("1.0.65", ["**Radio tylko dla bota** i kreator **Konfiguruj radio bota…** (zakładka Bot): konfiguracja radia od A do Z (nazwa, parametry, kanały z kluczami, nowy klucz z weryfikacją, anons), zapis i odtwarzanie profilu bota. Bot odpowiada tylko na to, co usłyszało jego radio, a przy problemie (brak radia lub kanału) mówi, co jest nie tak."],

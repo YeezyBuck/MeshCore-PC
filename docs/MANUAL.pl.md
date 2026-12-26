@@ -228,6 +228,10 @@ Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloud
 
 ## Co nowego
 
+**1.0.67**
+
+- `!path` częściej podaje trasę: pakiet jest szukany w dzienniku odbioru po treści wiadomości, nie tylko po liczbie hopów i SNR (na ruchliwym kanale wiele pakietów wygląda tak samo).
+
 **1.0.66**
 
 - Radio bota można **znaleźć, sparować i dodać prosto z zakładki Bot**; w trybie „tylko bot” od pierwszego połączenia program niczego z radia nie importuje (kontakty, wiadomości prywatne, zaległe wiadomości, obce kanały, anonsy z tabeli, dziennik odbioru w bazie). Pozycję radia można ustawić także poza kreatorem.
