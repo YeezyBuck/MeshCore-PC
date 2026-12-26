@@ -153,7 +153,7 @@ An optional **bot** replies to other people's commands on a chosen channel (e.g.
 
 **Commands:**
 - `!ping`: briefly how it received the question (number of hops, SNR), e.g. `🏓 @[Tal] pong! 3 hop | SNR 7.5 dB`,
-- `!path` (also `!patch` and `!trasa`): the route through the repeaters and the distance to the asker, when they can be worked out, e.g. `📡 @[Tal] 3 hop: WAW-RAKOW > GROCHOW > Kabaty | SNR 7.5 dB | 📍 12.4 km`. It gives the route only when the packet was matched unambiguously in the receive log (otherwise “route unknown”) and the distance only when the sender has a known position; long routes are shortened,
+- `!path` (also `!patch` and `!trasa`): the route through the repeaters and the distance to the asker, when they can be worked out, e.g. `📡 @[Tal] 3 hop: WAW-RAKOW > GROCHOW > Kabaty | SNR 7.5 dB | 📍 12.4 km`. It gives the route only when the packet was matched unambiguously in the receive log (otherwise “route unknown”) and the distance only when the sender has a known position; long routes are shortened, and a repeater whose name we do not know (or whose hash matches several nodes) is shown as its **bare hash** (e.g. `42b2`), which you can look up on Letsmesh,
 - `!status`: the state of the chosen repeater from the collected samples (battery, noise, CRC errors over the last hour, uptime, age of the data); nothing is sent to the repeater over the radio,
 - `!czas`: the time (Polish time),
 - `!help`: lists the enabled commands.
@@ -230,6 +230,10 @@ Optional access to the program from a phone or another computer through a Cloudf
 **A new feature is not visible after an update:** refresh the page with Ctrl+F5.
 
 ## What's new
+
+**1.0.72**
+
+- `!path`: a repeater with an unknown name is shown as its hash (e.g. `42b2`) instead of “?”.
 
 **1.0.71**
 

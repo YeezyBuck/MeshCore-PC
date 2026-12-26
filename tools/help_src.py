@@ -266,7 +266,7 @@ The channel must be called **#bot** (its slot in the radio does not matter).""")
 
 **Komendy:**
 - `!ping`: krótko, jak odebrał pytanie (liczba skoków, SNR), np. `🏓 @[Tal] pong! 3 hop | SNR 7.5 dB`,
-- `!path` (też `!patch` i `!trasa`): trasa przez przemienniki i odległość do pytającego, jeśli da się je ustalić, np. `📡 @[Tal] 3 hop: WAW-RAKOW > GROCHOW > Kabaty | SNR 7.5 dB | 📍 12.4 km`. Trasę podaje tylko wtedy, gdy pakiet jednoznacznie dopasowano w dzienniku odbioru (inaczej „trasa nieznana”), a odległość tylko gdy nadawca ma znaną pozycję; długie trasy są skracane,
+- `!path` (też `!patch` i `!trasa`): trasa przez przemienniki i odległość do pytającego, jeśli da się je ustalić, np. `📡 @[Tal] 3 hop: WAW-RAKOW > GROCHOW > Kabaty | SNR 7.5 dB | 📍 12.4 km`. Trasę podaje tylko wtedy, gdy pakiet jednoznacznie dopasowano w dzienniku odbioru (inaczej „trasa nieznana”), a odległość tylko gdy nadawca ma znaną pozycję; długie trasy są skracane, a przemiennik, którego nazwy nie znamy (albo skrót pasuje do kilku węzłów), pokazuje się jako **sam skrót** (np. `42b2`), który można sprawdzić na Letsmesh,
 - `!status`: stan wskazanego repeatera z zebranych próbek (bateria, szum, błędy CRC z godziny, czas pracy, wiek danych); nic nie jest wysyłane do repeatera przez radio,
 - `!czas`: godzina (czas polski),
 - `!help`: lista włączonych komend.
@@ -303,7 +303,7 @@ Nieznane i wyłączone komendy są ignorowane bez odpowiedzi.
 
 **Commands:**
 - `!ping`: briefly how it received the question (number of hops, SNR), e.g. `🏓 @[Tal] pong! 3 hop | SNR 7.5 dB`,
-- `!path` (also `!patch` and `!trasa`): the route through the repeaters and the distance to the asker, when they can be worked out, e.g. `📡 @[Tal] 3 hop: WAW-RAKOW > GROCHOW > Kabaty | SNR 7.5 dB | 📍 12.4 km`. It gives the route only when the packet was matched unambiguously in the receive log (otherwise “route unknown”) and the distance only when the sender has a known position; long routes are shortened,
+- `!path` (also `!patch` and `!trasa`): the route through the repeaters and the distance to the asker, when they can be worked out, e.g. `📡 @[Tal] 3 hop: WAW-RAKOW > GROCHOW > Kabaty | SNR 7.5 dB | 📍 12.4 km`. It gives the route only when the packet was matched unambiguously in the receive log (otherwise “route unknown”) and the distance only when the sender has a known position; long routes are shortened, and a repeater whose name we do not know (or whose hash matches several nodes) is shown as its **bare hash** (e.g. `42b2`), which you can look up on Letsmesh,
 - `!status`: the state of the chosen repeater from the collected samples (battery, noise, CRC errors over the last hour, uptime, age of the data); nothing is sent to the repeater over the radio,
 - `!czas`: the time (Polish time),
 - `!help`: lists the enabled commands.
@@ -413,6 +413,8 @@ The version number (1.0.N) grows with every change. After an update the program 
 ]
 
 NEWS = [
+ ("1.0.72", ["`!path`: przemiennik o nieznanej nazwie jest pokazywany jako jego skrót (np. `42b2`) zamiast „?”."],
+            ["`!path`: a repeater with an unknown name is shown as its hash (e.g. `42b2`) instead of “?”."]),
  ("1.0.71", ["Bot ma **twardy limit godzinowy** odpowiedzi (domyślnie 20 na godzinę, do ustawienia 1–120), liczony z bazy, więc przeżywa restart; po jego przekroczeniu bot milczy i zapisuje to w dzienniku."],
             ["The bot has a **hard hourly reply limit** (20 per hour by default, adjustable 1–120), counted from the database so it survives a restart; once exceeded the bot stays silent and notes it in the log."]),
  ("1.0.70", ["Na kanale przy wiadomości od kogoś jest przycisk **↩**: wstawia `@[Nazwa] ` w polu pisania, żeby odpowiedzieć konkretnej osobie."],

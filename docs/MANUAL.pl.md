@@ -153,7 +153,7 @@ Opcjonalny **bot** odpowiada na komendy innych osób na wybranym kanale (np. `#t
 
 **Komendy:**
 - `!ping`: krótko, jak odebrał pytanie (liczba skoków, SNR), np. `🏓 @[Tal] pong! 3 hop | SNR 7.5 dB`,
-- `!path` (też `!patch` i `!trasa`): trasa przez przemienniki i odległość do pytającego, jeśli da się je ustalić, np. `📡 @[Tal] 3 hop: WAW-RAKOW > GROCHOW > Kabaty | SNR 7.5 dB | 📍 12.4 km`. Trasę podaje tylko wtedy, gdy pakiet jednoznacznie dopasowano w dzienniku odbioru (inaczej „trasa nieznana”), a odległość tylko gdy nadawca ma znaną pozycję; długie trasy są skracane,
+- `!path` (też `!patch` i `!trasa`): trasa przez przemienniki i odległość do pytającego, jeśli da się je ustalić, np. `📡 @[Tal] 3 hop: WAW-RAKOW > GROCHOW > Kabaty | SNR 7.5 dB | 📍 12.4 km`. Trasę podaje tylko wtedy, gdy pakiet jednoznacznie dopasowano w dzienniku odbioru (inaczej „trasa nieznana”), a odległość tylko gdy nadawca ma znaną pozycję; długie trasy są skracane, a przemiennik, którego nazwy nie znamy (albo skrót pasuje do kilku węzłów), pokazuje się jako **sam skrót** (np. `42b2`), który można sprawdzić na Letsmesh,
 - `!status`: stan wskazanego repeatera z zebranych próbek (bateria, szum, błędy CRC z godziny, czas pracy, wiek danych); nic nie jest wysyłane do repeatera przez radio,
 - `!czas`: godzina (czas polski),
 - `!help`: lista włączonych komend.
@@ -230,6 +230,10 @@ Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloud
 **Nie widać nowej funkcji po aktualizacji:** odśwież stronę klawiszami Ctrl+F5.
 
 ## Co nowego
+
+**1.0.72**
+
+- `!path`: przemiennik o nieznanej nazwie jest pokazywany jako jego skrót (np. `42b2`) zamiast „?”.
 
 **1.0.71**
 

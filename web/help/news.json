@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.0.72",
+  "pl": [
+   "`!path`: przemiennik o nieznanej nazwie jest pokazywany jako jego skrót (np. `42b2`) zamiast „?”."
+  ],
+  "en": [
+   "`!path`: a repeater with an unknown name is shown as its hash (e.g. `42b2`) instead of “?”."
+  ]
+ },
+ {
   "version": "1.0.71",
   "pl": [
    "Bot ma **twardy limit godzinowy** odpowiedzi (domyślnie 20 na godzinę, do ustawienia 1–120), liczony z bazy, więc przeżywa restart; po jego przekroczeniu bot milczy i zapisuje to w dzienniku."

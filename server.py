@@ -2231,7 +2231,8 @@ def chan_packet_route(msg):
         for h in split_path(first["path"], first["psize"]):
             k = res(h)
             row = db.execute("select name from nodes where key=?", (k,)).fetchone() if k else None
-            names.append((row[0] if row and row[0] else None) or (resolve_hash(h) or ["?"])[0])
+            # nieznany albo niejednoznaczny skok: zamiast "?" podajemy sam skrot (da sie go sprawdzic np. na Letsmesh)
+            names.append((row[0] if row and row[0] else None) or next((n for n in resolve_hash(h) if n), None) or h)
         return names
     except Exception:
         return None
