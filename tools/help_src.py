@@ -270,7 +270,7 @@ Nieznane i wyłączone komendy są ignorowane bez odpowiedzi.
 
 **Zasady, żeby nie szkodzić kanałowi:**
 - odpowiedź na kanale najwyżej raz na 30 s (minimum 10 s) i dla jednego nadawcy raz na minutę (minimum 20 s); nad limit bot milczy i zapisuje to w dzienniku,
-- nie odpowiada nadawcom z „bot” w nazwie (można wyłączyć), nadawcom z listy ignorowanych ani samemu sobie, więc nie wejdzie w pętlę z innym botem,
+- nie odpowiada nadawcom z „bot” w nazwie (można wyłączyć), nadawcom z listy ignorowanych ani samemu sobie, więc nie wejdzie w pętlę z innym botem. Wiadomości z **twoich innych radiów** (np. Lily) są domyślnie ignorowane; opcja **odpowiadaj też na wiadomości z moich innych radiów** (do testów) to zmienia, ale radio bota nigdy nie odpowiada własnym wiadomościom,
 - odpowiada jedną krótką wiadomością (limit wiadomości kanałowej), po krótkiej, losowej zwłoce,
 - tuż po połączeniu radia (pierwsze 30 s) nie odpowiada, bo radio oddaje wtedy zaległe wiadomości,
 - nie zmienia niczego w radiach ani w repeaterach; ustawienia bota są zablokowane przy dostępie zdalnym.
@@ -281,7 +281,7 @@ Nieznane i wyłączone komendy są ignorowane bez odpowiedzi.
 
 **Kreator „Konfiguruj radio bota…”** prowadzi przez całą konfigurację radia (BLE, firmware companion), także takiego, które ma już swój klucz:
 1. **Kopia zabezpieczająca** obecnego stanu radia, z kluczem prywatnym (kopie z kluczem są niedostępne przy dostępie zdalnym i nie należą do repozytorium).
-2. **Nazwa** radia (np. ChairForceOneBOT), opcjonalna **własna pozycja** (szerokość i długość; to widzą inni na mapach po anonsie radia, a bez wpisu zostaje pozycja skopiowana albo dotychczasowa) i opcjonalnie **skopiowanie z innego połączonego radia**: parametrów radiowych, mocy, pozycji, zakresu (scope) i trybu haszy ścieżki, oraz wybranych **kanałów razem z kluczami kanałów** (bot musi mieć ten sam kanał).
+2. **Nazwa** radia (np. ChairForceOneBOT), **pozycja radia** (bot bez pozycji nie ma sensu): wpisana ma pierwszeństwo; bez wpisu zostaje pozycja, którą radio już ma, a gdy radio jej nie ma, kopiowana jest ze źródła; jeśli nie ma jej nigdzie, kreator prosi o wpisanie szerokości i długości. Kreator **zawsze włącza udostępnianie pozycji w anonsach**, więc inni zobaczą ją na mapach. Opcjonalnie **skopiowanie z innego połączonego radia**: parametrów radiowych, mocy, zakresu (scope) i trybu haszy ścieżki, oraz wybranych **kanałów razem z kluczami kanałów** (bot musi mieć ten sam kanał).
 3. Zawsze: wyłączone automatyczne dodawanie kontaktów i ręczny tryb dodawania, żeby radio bota nie zbierało kontaktów. Opcjonalnie **usunięcie kontaktów** z radia.
 4. **Tożsamość:** zostaje obecny klucz albo **nowy klucz** (Ed25519 losowany przez program; przy losowaniu unika kolizji początku klucza ze znanymi repeaterami). Klucz prywatny zostaje na serwerze i nie jest nigdzie pokazywany. Po wgraniu radio się restartuje, a program sprawdza, czy klucz publiczny odczytany z radia zgadza się z wylosowanym.
 5. Opcjonalnie **jeden anons (flood)** na końcu, żeby inni zobaczyli nowe radio. To jedyna rzecz, jaką kreator nadaje.
@@ -306,7 +306,7 @@ Unknown and disabled commands are ignored without a reply.
 
 **Rules so it does not harm the channel:**
 - at most one reply on the channel per 30 s (minimum 10 s) and one per sender per minute (minimum 20 s); over the limit the bot stays silent and notes it in the log,
-- it does not reply to senders with “bot” in their name (can be turned off), to senders on the ignore list or to itself, so it cannot get into a loop with another bot,
+- it does not reply to senders with “bot” in their name (can be turned off), to senders on the ignore list or to itself, so it cannot get into a loop with another bot. Messages from **your other radios** (e.g. the Lily) are ignored by default; the option **also answer messages from my other radios** (for tests) changes that, but the bot radio never answers its own messages,
 - it answers with one short message (the channel message limit), after a short random delay,
 - right after a radio connects (the first 30 s) it does not reply, because the radio then hands over backlog messages,
 - it changes nothing in the radios or repeaters; the bot's settings are blocked over remote access.
@@ -317,7 +317,7 @@ Unknown and disabled commands are ignored without a reply.
 
 **The “Set up the bot radio…” wizard** walks through the whole configuration of a radio (BLE, companion firmware), also one that already has its own key:
 1. A **safety backup** of the radio's current state, including the private key (backups with the key are unavailable over remote access and do not belong in the repository).
-2. The radio **name** (e.g. ChairForceOneBOT), an optional **own position** (latitude and longitude; this is what others see on maps after the radio's advert, and if left empty the copied or existing position stays) and, optionally, **copying from another connected radio**: radio parameters, power, position, scope and path hash mode, plus selected **channels with their channel keys** (the bot needs the same channel).
+2. The radio **name** (e.g. ChairForceOneBOT), the **radio position** (a bot without a position makes no sense): a typed one wins; if left empty the position the radio already has stays, and if the radio has none it is copied from the source; if there is none anywhere the wizard asks for latitude and longitude. The wizard **always turns on sharing the position in adverts**, so others will see it on maps. Optionally **copying from another connected radio**: radio parameters, power, scope and path hash mode, plus selected **channels with their channel keys** (the bot needs the same channel).
 3. Always: automatic contact adding off and manual add mode on, so the bot radio does not collect contacts. Optionally **removing the contacts** from the radio.
 4. **Identity:** keep the current key or a **new key** (Ed25519 generated by the program; while generating it avoids key prefixes that collide with known repeaters). The private key stays on the server and is never shown. After writing it the radio restarts and the program checks that the public key read back from the radio matches the generated one.
 5. Optionally **one advert (flood)** at the end, so others can see the new radio. It is the only thing the wizard transmits.
@@ -407,6 +407,8 @@ The version number (1.0.N) grows with every change. After an update the program 
 ]
 
 NEWS = [
+ ("1.0.69", ["Kreator radia bota wymaga pozycji (bot bez pozycji nie ma sensu): wpisana wygrywa, w przeciwnym razie zostaje pozycja radia, potem ze źródła, a gdy jej nie ma, kreator prosi o wpisanie. Zawsze włącza udostępnianie pozycji w anonsach. Bot: opcja **odpowiadaj też na wiadomości z moich innych radiów** (domyślnie wyłączona), do testów z własnego radia; radio bota nigdy nie odpowiada samemu sobie."],
+            ["The bot radio wizard requires a position (a bot without a position makes no sense): a typed one wins, otherwise the radio's own stays, then the source's, and if there is none it asks you to enter one. It always turns on sharing the position in adverts. Bot: the option **also answer messages from my other radios** (off by default), for tests from your own radio; the bot radio never answers itself."]),
  ("1.0.68", ["Kreator radia bota nie zeruje już udostępniania pozycji w anonsach ani telemetrii: zmienia tylko tryb dodawania kontaktów, a pozostałe ustawienia zostają takie, jakie radio miało (albo z radia źródłowego)."],
             ["The bot radio wizard no longer resets location sharing in adverts or telemetry: it changes only the contact add mode and leaves the other settings as the radio had them (or as the source radio has them)."]),
  ("1.0.67", ["`!path` częściej podaje trasę: pakiet jest szukany w dzienniku odbioru po treści wiadomości, nie tylko po liczbie hopów i SNR (na ruchliwym kanale wiele pakietów wygląda tak samo)."],

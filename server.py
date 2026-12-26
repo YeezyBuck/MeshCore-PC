@@ -1240,6 +1240,11 @@ class Device:
                 db.commit()
                 await broadcast({"type": "msg_heard_by", "id": row[0], "device": self.id,
                                  "hops": p.get("path_len"), "snr": p.get("SNR")})
+                bc = bot_cfg()
+                if bc["enabled"] and bc.get("answer_own") and bc.get("device") == self.id and sender != (self.mc.self_info or {}).get("name"):
+                    rx_seen(row[0], self.id, p.get("path_len"), p.get("SNR"))  # inne nasze radio (np. Lily) napisalo do bota: radio bota to uslyszalo
+                    asyncio.create_task(bot_on_message({"id": row[0], "kind": "chan", "chan": p.get("channel_idx"), "sender": sender, "text": body_text,
+                                                        "hops": p.get("path_len"), "snr": p.get("SNR"), "devices": self.id, "chan_key": ck}))
                 return
             await store_message(self.id, "chan", p.get("channel_idx"), "", sender, body_text,
                                 p.get("path_len"), p.get("SNR"), "out", p.get("sender_timestamp"))
@@ -2085,7 +2090,7 @@ BOT_LAST = {"chan": 0.0, "user": {}}
 
 def bot_cfg():
     c = {"enabled": False, "device": "", "channel": "", "prefix": "!", "cmds": {}, "cool_chan": 30, "cool_user": 60,
-         "ignore_bots": True, "ignore": [], "rpt": "", "tz": "pl", "need_heard": True}
+         "ignore_bots": True, "ignore": [], "rpt": "", "tz": "pl", "need_heard": True, "answer_own": False}
     c.update(CFG.get("bot") or {})
     c["cmds"] = {k: bool((c.get("cmds") or {}).get(k, True)) for k in BOT_CMDS}
     return c
@@ -2289,7 +2294,9 @@ async def bot_on_message(msg):
         sender = msg.get("sender") or "?"
         own = {dv.mc.self_info.get("name") for dv in devices.values() if dv.mc and getattr(dv.mc, "self_info", None)}
         low = sender.lower()
-        if sender in own:
+        if sender == (d.mc.self_info or {}).get("name"):  # radio bota nigdy nie odpowiada samemu sobie
+            return
+        if sender in own and not c.get("answer_own"):  # inne nasze radia: domyslnie ignorowane (mozna wlaczyc, np. do testow z Lily)
             return
         cmd = text[len(c["prefix"]):].split(" ", 1)[0].lower()
         cmd = BOT_ALIAS.get(cmd, cmd)
@@ -2385,6 +2392,8 @@ async def op_bot_set(body):
         c["ignore_bots"] = bool(body["ignore_bots"])
     if "need_heard" in body:
         c["need_heard"] = bool(body["need_heard"])
+    if "answer_own" in body:
+        c["answer_own"] = bool(body["answer_own"])
     if "ignore" in body:
         c["ignore"] = [x.strip() for x in (body["ignore"] if isinstance(body["ignore"], list) else str(body["ignore"]).split(",")) if x.strip()][:50]
     if "enabled" in body:
@@ -2533,6 +2542,8 @@ async def run_bot_wizard(d, plan, st):
     c = d.mc.commands
     src = devices.get(plan.get("source")) if plan.get("source") else None
     expect_pub = None
+    own_si = d.mc.self_info or {}
+    own_pos = valid_pos(own_si.get("adv_lat"), own_si.get("adv_lon"))  # pozycja, ktora radio juz ma: zostaje (chyba ze wpisano inna)
 
     async def step(label, coro):
         try:
@@ -2568,24 +2579,21 @@ async def run_bot_wizard(d, plan, st):
                     await step(tr("parametry radiowe"), c.set_radio(si["radio_freq"], si["radio_bw"], si["radio_sf"], si["radio_cr"]))
                 if si.get("tx_power"):
                     await step(tr("moc nadawania"), c.set_tx_power(si["tx_power"]))
-                if si.get("adv_lat") is not None:
+                if si.get("adv_lat") is not None and not own_pos:
                     await step(tr("pozycja"), c.set_coords(si["adv_lat"], si["adv_lon"]))
                 if (scfg.get("scope") or {}).get("scope_name"):
                     await step(tr("zakres (scope)"), c.set_default_flood_scope(scfg["scope"]["scope_name"]))
                 if scfg.get("path_hash_mode") is not None:
                     await step(tr("tryb haszy ścieżki"), c.set_path_hash_mode(int(scfg["path_hash_mode"])))
-                loc = int(si.get("adv_loc_policy", 0))
             else:
-                scfg, loc = None, None
+                scfg = None
             if plan.get("lat") is not None and plan.get("lon") is not None:  # wlasna pozycja nadpisuje skopiowana
                 await step(tr("pozycja (wpisana)"), c.set_coords(float(plan["lat"]), float(plan["lon"])))
             # zawsze: bot nie zbiera kontaktow
             await step(tr("bez automatycznego dodawania kontaktów"), c.set_autoadd_config(0))
-            cur = dict(d.mc.self_info or {})  # zmieniamy tylko tryb dodawania: telemetria i udostepnianie pozycji w anonsach zostaja jak w radiu (albo z radia zrodlowego)
-            if loc is None:
-                loc = int(cur.get("adv_loc_policy", 0))
-            await step(tr("tryb ręcznego dodawania"), c.set_other_params(True, int(cur.get("telemetry_mode_base", 0)), int(cur.get("telemetry_mode_loc", 0)),
-                                                                          int(cur.get("telemetry_mode_env", 0)), loc))
+            cur = dict(d.mc.self_info or {})  # telemetria zostaje jak w radiu; pozycja w anonsach zawsze wlaczona (bot bez pozycji nie ma sensu)
+            await step(tr("tryb ręcznego dodawania i pozycja w anonsach"), c.set_other_params(True, int(cur.get("telemetry_mode_base", 0)), int(cur.get("telemetry_mode_loc", 0)),
+                                                                                              int(cur.get("telemetry_mode_env", 0)), 1))
             want = [n for n in plan.get("channels") or [] if n]
             if want:
                 if scfg is None and src is not None:
@@ -2700,6 +2708,12 @@ async def op_bot_radio_apply(body):
             raise ValueError(tr("pozycja poza zakresem"))
     if (plan["lat"] is None) != (plan["lon"] is None):
         raise ValueError(tr("pozycja: podaj obie współrzędne albo żadnej"))
+    own = d.mc.self_info or {}
+    if plan["lat"] is None and not valid_pos(own.get("adv_lat"), own.get("adv_lon")):  # bot bez pozycji nie ma sensu
+        sdev = devices.get(plan.get("source")) if plan.get("source") and plan.get("copy_params") else None
+        ssi = (sdev.mc.self_info or {}) if sdev is not None and sdev.mc else {}
+        if not valid_pos(ssi.get("adv_lat"), ssi.get("adv_lon")):
+            raise ValueError(tr("to radio nie ma pozycji, a bot bez pozycji nie ma sensu: wpisz szerokość i długość"))
     src = plan.get("source")
     if src and (src not in devices or not devices[src].connected() or src == d.id):
         raise ValueError(tr("radio źródłowe musi być połączone i inne niż konfigurowane"))

@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.0.69",
+  "pl": [
+   "Kreator radia bota wymaga pozycji (bot bez pozycji nie ma sensu): wpisana wygrywa, w przeciwnym razie zostaje pozycja radia, potem ze źródła, a gdy jej nie ma, kreator prosi o wpisanie. Zawsze włącza udostępnianie pozycji w anonsach. Bot: opcja **odpowiadaj też na wiadomości z moich innych radiów** (domyślnie wyłączona), do testów z własnego radia; radio bota nigdy nie odpowiada samemu sobie."
+  ],
+  "en": [
+   "The bot radio wizard requires a position (a bot without a position makes no sense): a typed one wins, otherwise the radio's own stays, then the source's, and if there is none it asks you to enter one. It always turns on sharing the position in adverts. Bot: the option **also answer messages from my other radios** (off by default), for tests from your own radio; the bot radio never answers itself."
+  ]
+ },
+ {
   "version": "1.0.68",
   "pl": [
    "Kreator radia bota nie zeruje już udostępniania pozycji w anonsach ani telemetrii: zmienia tylko tryb dodawania kontaktów, a pozostałe ustawienia zostają takie, jakie radio miało (albo z radia źródłowego)."

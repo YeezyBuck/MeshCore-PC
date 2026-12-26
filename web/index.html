@@ -496,6 +496,7 @@ canvas{width:100%;height:170px;display:block}
     </div>
     <div class="row" id="bcmds"></div>
     <div class="row"><label><input type="checkbox" id="bneed"> odpowiadaj tylko na wiadomości usłyszane przez radio bota (hopy i SNR w odpowiedzi dotyczą wtedy jego)</label></div>
+    <div class="row"><label><input type="checkbox" id="bown"> odpowiadaj też na wiadomości z moich innych radiów (np. do testów z Lily); radio bota nigdy nie odpowiada samemu sobie</label></div>
     <div class="row"><label>repeater do komendy status <select id="brpt"></select></label></div>
     <div class="row">
       <label>odpowiedź na kanale najwyżej co <input type="number" id="bcc" min="10" max="3600" style="width:70px"> s</label>
@@ -545,9 +546,9 @@ canvas{width:100%;height:170px;display:block}
         <label><input type="checkbox" id="bwcopy" checked> parametry radiowe, moc, pozycja, zakres, tryb haszy</label>
       </div>
       <div class="row">
-        <label>własna pozycja radia: szerokość <input id="bwlat" size="9" placeholder="52.3247"></label>
+        <label>pozycja radia (wymagana, gdy radio jej nie ma): szerokość <input id="bwlat" size="9" placeholder="52.3247"></label>
         <label>długość <input id="bwlon" size="9" placeholder="21.0880"></label>
-        <span class="mute">(puste: bez zmiany albo z radia źródłowego)</span>
+        <span class="mute">(puste: zostaje pozycja radia; kreator zawsze włącza jej udostępnianie w anonsach, więc inni zobaczą ją na mapach)</span>
       </div>
       <div class="row"><span class="mute">kanały do skopiowania (z klucza kanału):</span><span id="bwchans"></span></div>
       <div class="row">
@@ -1843,7 +1844,7 @@ async function loadBotTab() {
   $('#bpre').value = c.prefix; $('#bcc').value = c.cool_chan; $('#bcu').value = c.cool_user; $('#bib').checked = c.ignore_bots; $('#big').value = (c.ignore || []).join(', ');
   const cm = $('#bcmds'); cm.innerHTML = ''; cm.append(el('span', {className: 'mute', textContent: t('Komendy:')}));
   r.cmds.forEach(k => { const cb = el('input', {type: 'checkbox', id: 'bc_' + k}); cb.checked = c.cmds[k]; cm.append(el('label', {}, cb, ' ' + c.prefix + k)); });
-  $('#bon').checked = c.enabled; $('#bneed').checked = c.need_heard !== false;
+  $('#bon').checked = c.enabled; $('#bneed').checked = c.need_heard !== false; $('#bown').checked = !!c.answer_own;
   $('#bstate').textContent = c.enabled ? (r.ready ? t('działa: odpowiada na {chan} radiem {dev}', {chan: c.channel, dev: (r.devices.find(d => d.id === c.device) || {}).name || c.device}) : t('włączony, ale bot milczy: {why}', {why: r.problem || '?'})) : (r.problem ? t('wyłączony ({why})', {why: r.problem}) : t('wyłączony'));
   loadBotRadio().catch(() => {});
   const pv = $('#bprev'); pv.innerHTML = '';
@@ -1861,7 +1862,7 @@ function botLog(rows) {
     el('td', {textContent: x.kind === 'reply' ? '→ ' + x.reply : x.note, className: x.kind === 'error' ? 'bad' : x.kind === 'reply' ? '' : 'mute'}))));
 }
 const botForm = () => ({device: $('#bdev').value, channel: $('#bchan').value, rpt: $('#brpt').value, prefix: $('#bpre').value, cool_chan: +$('#bcc').value, cool_user: +$('#bcu').value,
-  ignore_bots: $('#bib').checked, need_heard: $('#bneed').checked, ignore: $('#big').value, cmds: Object.fromEntries(BOT.cmds.map(k => [k, $('#bc_' + k).checked])), enabled: $('#bon').checked});
+  ignore_bots: $('#bib').checked, need_heard: $('#bneed').checked, answer_own: $('#bown').checked, ignore: $('#big').value, cmds: Object.fromEntries(BOT.cmds.map(k => [k, $('#bc_' + k).checked])), enabled: $('#bon').checked});
 async function botSave(extra) { BOT = await api('bot_set', Object.assign(botForm(), extra || {})); toast(t('Zapisano')); loadBotTab().catch(() => {}); }
 
 // ---------- radio bota: tryb "tylko bot", kreator, profil
@@ -2143,7 +2144,7 @@ async function init() {
   document.querySelectorAll('input[name=bwid]').forEach(x => x.onchange = () => { $('#bwgen').disabled = !$('#bwid_new').checked; });
   B('#bwread', async () => { const r = await api('bot_radio_read', {device: $('#bwdev').value});
     $('#bwnow').textContent = [t('Nazwa: {name}', {name: r.name}), t('Klucz: {k}…', {k: r.pubkey}), t('Radio: {f} MHz, BW {bw}, SF {sf}, CR {cr}, moc {tx} dBm', {f: r.radio[0], bw: r.radio[1], sf: r.radio[2], cr: r.radio[3], tx: r.tx}),
-      t('Zakres: {s}, tryb haszy: {h}', {s: r.scope || '-', h: r.path_hash_mode}), t('Kanały: {c}', {c: r.channels.join(', ') || '-'})].join('\n'); });
+      t('Zakres: {s}, tryb haszy: {h}', {s: r.scope || '-', h: r.path_hash_mode}), (r.lat || r.lon) ? t('Pozycja: {lat}, {lon}', {lat: r.lat, lon: r.lon}) : t('Pozycja: brak (wpisz poniżej)'), t('Kanały: {c}', {c: r.channels.join(', ') || '-'})].join('\n'); });
   B('#bwgen', async () => { const r = await api('bot_identity_new'); BW_TOKEN = r.token; $('#bwpub').textContent = t('nowy klucz zaczyna się od {k}… (klucz prywatny zostaje na serwerze)', {k: r.short}); });
   B('#bwgo', bwRun);
   B('#bpsave', async () => { const r = await api('bot_profile_save', {device: $('#brd').value}); toast(t('Zapisano profil: {f}', {f: r.file}) + (r.has_key ? '' : ' ' + t('(bez klucza)'))); loadBotRadio().catch(() => {}); });

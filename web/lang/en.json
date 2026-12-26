@@ -981,7 +981,6 @@
  "zakończono z uwagami: sprawdź dziennik powyżej": "finished with warnings: check the log above",
  "kopia nieudana: {why}": "backup failed: {why}",
  "bez automatycznego dodawania kontaktów": "no automatic contact adding",
- "tryb ręcznego dodawania": "manual add mode",
  "usunięto kontaktów z radia: {n} z {total}": "contacts removed from the radio: {n} of {total}",
  "klucz wygasł: wylosuj go ponownie": "the key expired: generate it again",
  "radio nie połączyło się ponownie w 2 minuty: połącz je ręcznie i sprawdź klucz": "the radio did not reconnect within 2 minutes: connect it manually and check the key",
@@ -1005,9 +1004,7 @@
  "pozycja: wpisz liczby (np. 52.3247 i 21.0880)": "position: enter numbers (e.g. 52.3247 and 21.0880)",
  "pozycja poza zakresem": "position out of range",
  "pozycja: podaj obie współrzędne albo żadnej": "position: give both coordinates or none",
- "własna pozycja radia: szerokość": "own radio position: latitude",
  "długość": "longitude",
- "(puste: bez zmiany albo z radia źródłowego)": "(empty: unchanged, or taken from the source radio)",
  "Pozycja: {lat}, {lon}": "Position: {lat}, {lon}",
  "pozycja radia: szerokość": "radio position: latitude",
  "Ustaw pozycję": "Set position",
@@ -1017,5 +1014,11 @@
  "Znajdź i dodaj nowe radio bota (BLE, 7 s)": "Find and add a new bot radio (BLE, 7 s)",
  "PIN radia": "radio PIN",
  "Radio musi być włączone i niepołączone z telefonem. Dodane stąd od pierwszego połączenia niczego z siebie nie importuje (kontakty, zaległe wiadomości, kanały).": "The radio must be on and not connected to a phone. A radio added from here imports nothing from itself from the very first connection (contacts, queued messages, channels).",
- "Dodaj jako radio bota": "Add as the bot radio"
+ "Dodaj jako radio bota": "Add as the bot radio",
+ "pozycja radia (wymagana, gdy radio jej nie ma): szerokość": "radio position (required if the radio has none): latitude",
+ "(puste: zostaje pozycja radia; kreator zawsze włącza jej udostępnianie w anonsach, więc inni zobaczą ją na mapach)": "(empty: the radio's own position stays; the wizard always turns on sharing it in adverts, so others will see it on maps)",
+ "Pozycja: brak (wpisz poniżej)": "Position: none (enter it below)",
+ "tryb ręcznego dodawania i pozycja w anonsach": "manual add mode and position in adverts",
+ "to radio nie ma pozycji, a bot bez pozycji nie ma sensu: wpisz szerokość i długość": "this radio has no position and a bot without a position makes no sense: enter latitude and longitude",
+ "odpowiadaj też na wiadomości z moich innych radiów (np. do testów z Lily); radio bota nigdy nie odpowiada samemu sobie": "also answer messages from my other radios (e.g. for tests with Lily); the bot radio never answers itself"
 }
