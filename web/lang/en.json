@@ -1011,5 +1011,11 @@
  "Pozycja: {lat}, {lon}": "Position: {lat}, {lon}",
  "pozycja radia: szerokość": "radio position: latitude",
  "Ustaw pozycję": "Set position",
- "(to, co widzą inni na mapach po anonsie radia)": "(what others see on maps after the radio's advert)"
+ "(to, co widzą inni na mapach po anonsie radia)": "(what others see on maps after the radio's advert)",
+ "dodawane radio jest tylko dla bota (nic z niego nie importuj)": "the radio being added is for the bot only (import nothing from it)",
+ "Radio dodane w ten sposób nie wczytuje kontaktów, wiadomości z kolejki radia, obcych kanałów ani anonsów z jego tabeli i nie zapisuje jego dziennika odbioru w bazie. Do pierwszego połączenia z radiem, które ma już swój klucz.": "A radio added this way does not load contacts, messages queued in the radio, foreign channels or adverts from its table, and its receive log is not saved to the database. For the first connection to a radio that already has its own key.",
+ "Znajdź i dodaj nowe radio bota (BLE, 7 s)": "Find and add a new bot radio (BLE, 7 s)",
+ "PIN radia": "radio PIN",
+ "Radio musi być włączone i niepołączone z telefonem. Dodane stąd od pierwszego połączenia niczego z siebie nie importuje (kontakty, zaległe wiadomości, kanały).": "The radio must be on and not connected to a phone. A radio added from here imports nothing from itself from the very first connection (contacts, queued messages, channels).",
+ "Dodaj jako radio bota": "Add as the bot radio"
 }

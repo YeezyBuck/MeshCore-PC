@@ -288,6 +288,9 @@ async def store_message(dev_id, kind, chan, peer, sender, text, hops, snr, direc
     return msg
 
 
+BOT_FRESH_S = 180  # radio bota przyjmuje tylko wiadomosci nie starsze (wg znacznika nadawcy) niz tyle sekund
+
+
 RX_SEEN = {}  # id wiadomosci kanalowej -> {radio: (hopy, snr)}; ostatnie kilkaset, dla bota
 
 
@@ -981,11 +984,11 @@ class Device:
                 chans = await read_channels(mc, self.max_channels)
             chans_ok = not any(c.get("unreliable") for c in chans)
             remember_channels(self, chans)
-            new = [c["name"] for c in chans if channel_upsert(c["secret"], c["name"])]  # kanaly, ktorych program jeszcze nie znal
+            new = [] if self.bot_only else [c["name"] for c in chans if channel_upsert(c["secret"], c["name"])]  # kanaly, ktorych program jeszcze nie znal (radio bota niczego nie importuje)
             db.commit()
             if new:
                 await broadcast({"type": "channels_imported", "device": self.id, "names": new})
-            if chans_ok:
+            if chans_ok and not self.bot_only:
                 claim_channel_messages(self.id, self.chan_ids)
                 await sync_channels(self, chans)
         except Exception:
@@ -1212,6 +1215,12 @@ class Device:
 
     async def on_chan(self, ev):
         p = ev.payload
+        if self.bot_only:  # radio bota: tylko swieze wiadomosci z eteru; zalegle z kolejki radia (po polaczeniu) pomijamy
+            try:
+                if abs(time.time() - int(p.get("sender_timestamp"))) > BOT_FRESH_S:
+                    return
+            except (TypeError, ValueError):
+                return
         text = str(p.get("text", ""))
         sender, body = split_sender(text)
         self.recent_chan.append((now(), p.get("channel_idx"), text))
@@ -1272,6 +1281,8 @@ class Device:
 
     async def on_dm(self, ev):
         p = ev.payload
+        if self.bot_only:  # radio bota nie prowadzi rozmow prywatnych: nie wczytujemy ich z radia
+            return
         if p.get("txt_type") == 1:  # odpowiedz CLI repeatera: odbiera ja rpt_cmd, to nie jest wiadomosc prywatna
             return
         pre = str(p.get("pubkey_prefix", ""))
@@ -1299,6 +1310,8 @@ class Device:
 
     async def on_adv(self, ev):
         p = ev.payload or {}
+        if self.bot_only:  # kontakty i anonse z tabeli radia bota nie trafiaja do programu
+            return
         if ev.type == EventType.NEW_CONTACT and p.get("public_key"):  # radio dodalo wezel do tabeli
             node_upsert(p["public_key"], p.get("adv_name"), p.get("type"), p.get("adv_lat"), p.get("adv_lon"), p.get("last_advert"), p.get("flags"))
         await broadcast({"type": "advert", "device": self.id, "data": {
@@ -1328,6 +1341,8 @@ class Device:
             # blob sluzy do szukania tekstu wiadomosci (echo): bez dlugich pol hex, bo przy dluzszych wiadomosciach obciecie ucinalo tekst
             "blob": " ".join(str(v) for k, v in p.items() if isinstance(v, str) and k not in ("raw_hex", "payload", "pkt_payload", "crypted"))[:1500]})
         self.rx_recent = self.rx_recent[-400:]
+        if self.bot_only:  # w pamieci zostaje (echo, trasa dla !path); do bazy, zasiegu i animacji nie trafia (zapewnia to glowne radio)
+            return
         db.execute("insert into rxlog values(?,?,?,?,?)",
                    (now(), self.id, p.get("snr"), p.get("rssi"), json.dumps(info, default=str)[:600]))
         try:
@@ -1842,6 +1857,9 @@ async def op_device_add(body):
     if any(d.addr.upper() == addr for d in devices.values()):
         raise ValueError(tr("to urządzenie jest już na liście"))
     cfg = {"id": slug(body.get("name") or "dev"), "name": body.get("name") or addr, "address": addr, "enabled": True}
+    if body.get("bot_only"):  # od pierwszego polaczenia: bez wczytywania kontaktow, wiadomosci z kolejki radia i obcych kanalow
+        cfg["bot_only"] = True
+        CFG["bot"] = dict(bot_cfg(), device=cfg["id"])
     CFG["devices"].append(cfg)
     save_config()
     add_device_obj(cfg)

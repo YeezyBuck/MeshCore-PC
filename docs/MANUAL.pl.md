@@ -166,6 +166,8 @@ Nieznane i wyłączone komendy są ignorowane bez odpowiedzi.
 
 **Radio tylko dla bota:** w zakładce Bot, w karcie **Radio bota**, możesz oznaczyć wybrane radio jako **tylko bot**. Takie radio nie wczytuje kontaktów (łączy się szybciej i stabilniej) i nie nadaje niczego poza odpowiedziami bota: nie wyśle wiadomości z czatu ani anonsu zbiorczego, nie weźmie udziału w testach, pingu i trace. Pozostałe radia działają jak dotąd. Gdy włączona jest opcja **odpowiadaj tylko na wiadomości usłyszane przez radio bota** (domyślnie tak), bot odpisuje tylko na to, co jego radio samo odebrało, a liczba skoków, SNR i trasa w odpowiedzi pochodzą z jego radia, nie z innego, które usłyszało wiadomość pierwsze.
 
+**Jak dodać radio, które ma już swój klucz, tak żeby niczego z niego nie wczytać:** w zakładce Bot, w karcie **Radio bota**, użyj **Znajdź i dodaj nowe radio bota** (albo w zakładce Urządzenia zaznacz „dodawane radio jest tylko dla bota” przed dodaniem). Radio jest wtedy od **pierwszego połączenia** w trybie „tylko bot” i program z niego nie importuje: kontaktów, wiadomości prywatnych, zaległych wiadomości z kolejki radia (przyjmuje tylko świeże, do 3 minut wg znacznika nadawcy, nadawane w eterze), anonsów z jego tabeli, obcych kanałów ani swojego dziennika odbioru w bazie. W pamięci zostaje tylko to, czego bot potrzebuje (trasa, echo). Dopiero potem uruchom kreator. Jeśli radio dodano wcześniej jako zwykłe, to, co program już z niego wczytał, zostaje w bazie; tryb „tylko bot” działa od następnego połączenia.
+
 **Kreator „Konfiguruj radio bota…”** prowadzi przez całą konfigurację radia (BLE, firmware companion), także takiego, które ma już swój klucz:
 1. **Kopia zabezpieczająca** obecnego stanu radia, z kluczem prywatnym (kopie z kluczem są niedostępne przy dostępie zdalnym i nie należą do repozytorium).
 2. **Nazwa** radia (np. ChairForceOneBOT), opcjonalna **własna pozycja** (szerokość i długość; to widzą inni na mapach po anonsie radia, a bez wpisu zostaje pozycja skopiowana albo dotychczasowa) i opcjonalnie **skopiowanie z innego połączonego radia**: parametrów radiowych, mocy, pozycji, zakresu (scope) i trybu haszy ścieżki, oraz wybranych **kanałów razem z kluczami kanałów** (bot musi mieć ten sam kanał).
@@ -225,6 +227,10 @@ Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloud
 **Nie widać nowej funkcji po aktualizacji:** odśwież stronę klawiszami Ctrl+F5.
 
 ## Co nowego
+
+**1.0.66**
+
+- Radio bota można **znaleźć, sparować i dodać prosto z zakładki Bot**; w trybie „tylko bot” od pierwszego połączenia program niczego z radia nie importuje (kontakty, wiadomości prywatne, zaległe wiadomości, obce kanały, anonsy z tabeli, dziennik odbioru w bazie). Pozycję radia można ustawić także poza kreatorem.
 
 **1.0.65**
 

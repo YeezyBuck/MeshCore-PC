@@ -318,6 +318,7 @@ canvas{width:100%;height:170px;display:block}
   </div>
   <div class="card">
     <h3>Dodaj companion</h3>
+    <div class="row"><label title="Radio dodane w ten sposób nie wczytuje kontaktów, wiadomości z kolejki radia, obcych kanałów ani anonsów z jego tabeli i nie zapisuje jego dziennika odbioru w bazie. Do pierwszego połączenia z radiem, które ma już swój klucz."><input type="checkbox" id="addbot"> dodawane radio jest tylko dla bota (nic z niego nie importuj)</label></div>
     <div class="row"><button class="b" id="scanbtn">Szukaj urządzeń BLE (7 s)</button><span class="mute">Urządzenie musi być włączone i nie połączone z telefonem.</span></div>
     <table><thead><tr><th>Nazwa BLE</th><th>Adres</th><th>Sygnał</th><th></th></tr></thead><tbody id="scantab"></tbody></table>
     <div class="row" style="margin-top:8px">
@@ -512,6 +513,12 @@ canvas{width:100%;height:170px;display:block}
       <label><input type="checkbox" id="bro"> tylko bot</label>
       <span class="mute" id="brstate"></span>
     </div>
+    <div class="row">
+      <button class="b s" id="bscan">Znajdź i dodaj nowe radio bota (BLE, 7 s)</button>
+      <label>PIN radia <input id="bpin" size="8" autocomplete="off"></label>
+      <span class="mute">Radio musi być włączone i niepołączone z telefonem. Dodane stąd od pierwszego połączenia niczego z siebie nie importuje (kontakty, zaległe wiadomości, kanały).</span>
+    </div>
+    <table id="bscanwrap" hidden><thead><tr><th>Radio</th><th>Adres</th><th>Sygnał</th><th></th></tr></thead><tbody id="bscantab"></tbody></table>
     <div class="row">
       <label>pozycja radia: szerokość <input id="bplat" size="9"></label>
       <label>długość <input id="bplon" size="9"></label>
@@ -1302,7 +1309,7 @@ async function scan() {
   if (!rows.length) tb.append(el('tr', {}, el('td', {colSpan: 4, textContent: t('Nic nie znaleziono (urządzenia połączone z innym klientem nie są widoczne).')})));
   rows.forEach(r => {
     const add = el('button', {className: 'b s', textContent: r.known ? t('Na liście') : t('Dodaj'), disabled: !!r.known});
-    add.onclick = () => act(add, async () => { await api('device_add', {address: r.address, name: r.name.replace('MeshCore-', '').slice(0, 24)}); toast(t('Dodano {name}', {name: r.name})); });
+    add.onclick = () => act(add, async () => { await api('device_add', {address: r.address, name: r.name.replace('MeshCore-', '').slice(0, 24), bot_only: $('#addbot').checked}); toast(t('Dodano {name}', {name: r.name})); });
     const pair = el('button', {className: 'b s', textContent: t('Paruj (PIN)')});
     pair.onclick = () => act(pair, async () => { const pin = $('#pairpin').value.trim(); if (!pin) throw new Error(t('wpisz PIN z ekranu urządzenia')); await api('device_pair', {address: r.address, pin}); toast(t('Sparowano {name}', {name: r.name})); });
     tb.append(el('tr', {}, el('td', {textContent: r.name}), el('td', {textContent: r.address}), el('td', {textContent: r.rssi + ' dBm'}), el('td', {}, pair, ' ', add)));
@@ -1859,6 +1866,20 @@ async function botSave(extra) { BOT = await api('bot_set', Object.assign(botForm
 
 // ---------- radio bota: tryb "tylko bot", kreator, profil
 let BW_TOKEN = '', BW_ID = 0;
+async function botScan() {
+  const rows = await api('devices_scan', {timeout: 7}), tb = $('#bscantab'); tb.innerHTML = ''; $('#bscanwrap').hidden = false;
+  if (!rows.length) tb.append(el('tr', {}, el('td', {colSpan: 4, textContent: t('Nic nie znaleziono (urządzenia połączone z innym klientem nie są widoczne).')})));
+  rows.forEach(r => {
+    const pair = el('button', {className: 'b s', textContent: t('Paruj (PIN)')});
+    pair.onclick = () => act(pair, async () => { const pin = $('#bpin').value.trim(); if (!pin) throw new Error(t('wpisz PIN z ekranu urządzenia')); await api('device_pair', {address: r.address, pin}); toast(t('Sparowano {name}', {name: r.name})); });
+    const add = el('button', {className: 'b s', textContent: r.known ? t('Na liście') : t('Dodaj jako radio bota'), disabled: !!r.known});
+    add.onclick = () => act(add, async () => {
+      const x = await api('device_add', {address: r.address, name: r.name.replace('MeshCore-', '').slice(0, 24), bot_only: true});
+      toast(t('Dodano {name}', {name: r.name})); $('#bscanwrap').hidden = true; await loadBotTab(); $('#brd').value = x.id; botRadioState();
+    });
+    tb.append(el('tr', {}, el('td', {textContent: r.name}), el('td', {textContent: r.address}), el('td', {textContent: r.rssi + ' dBm'}), el('td', {}, pair, ' ', add)));
+  });
+}
 async function loadBotRadio() {
   const s = $('#brd'), cur = s.value || BOT.cfg.device || ''; s.innerHTML = '';
   BOT.devices.forEach(d => s.append(el('option', {value: d.id, textContent: d.name + (d.connected ? '' : ' ' + t('(niepołączone)'))})));
@@ -2108,6 +2129,7 @@ async function init() {
     if (on && !confirm(t('Ustawić {dev} jako radio tylko dla bota? Przestanie nadawać cokolwiek poza odpowiedziami bota i nie będzie wczytywać kontaktów. Zostanie połączone od nowa.', {dev: nm}))) { e.target.checked = false; return; }
     api('device_update', {device: dev, bot_only: on}).then(() => { toast(t('Zapisano')); return loadBotTab(); }).catch(x => { toast(x.message, true); loadBotTab().catch(() => {}); });
   };
+  B('#bscan', botScan);
   B('#bppos', async () => {
     const la = parseFloat($('#bplat').value.replace(',', '.')), lo = parseFloat($('#bplon').value.replace(',', '.'));
     if (!isFinite(la) || !isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) throw new Error(t('pozycja: wpisz liczby (np. 52.3247 i 21.0880)'));
@@ -2159,7 +2181,7 @@ async function init() {
   B('#cmyqr', async () => showQR(await api('contact_uri', {device: curDev().id})));
   B('#cqrcam', scanCamera);
   $('#cqrfile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const raw = await decodeQr(await createImageBitmap(f)); $('#cimp').value = raw; await importText(raw); } catch (x) { toast(x.message, true); } };
-  B('#man_add', async () => { await api('device_add', {address: $('#man_addr').value.trim(), name: $('#man_name').value.trim()}); toast(t('Dodano')); $('#man_addr').value = ''; });
+  B('#man_add', async () => { await api('device_add', {address: $('#man_addr').value.trim(), name: $('#man_name').value.trim(), bot_only: $('#addbot').checked}); toast(t('Dodano')); $('#man_addr').value = ''; });
   B('#setload', loadSettings); B('#setsave', saveSettings);
   B('#synctime', async () => { await api('settings_set', {device: curDev().id, settings: {sync_time: true}}); toast(t('Zegar ustawiony')); });
   B('#advflood', async () => { await api('advert', {device: curDev().id, flood: true}); toast(t('Anons (flood) wysłany') + ' ' + new Date().toLocaleTimeString(I18N.locale())); });

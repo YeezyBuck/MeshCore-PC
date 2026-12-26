@@ -166,6 +166,8 @@ Unknown and disabled commands are ignored without a reply.
 
 **Bot-only radio:** in the Bot tab, in the **Bot radio** card, you can mark a radio as **bot only**. Such a radio does not load contacts (it connects faster and more reliably) and transmits nothing but the bot's replies: it will not send chat messages or a bulk advert and does not take part in tests, ping or trace. Other radios work as before. With **answer only messages heard by the bot radio itself** on (the default), the bot replies only to what its own radio received, and the hops, SNR and route in the reply come from that radio, not from another one that happened to hear the message first.
 
+**How to add a radio that already has its own key without importing anything from it:** in the Bot tab, in the **Bot radio** card, use **Find and add a new bot radio** (or tick “the radio being added is for the bot only” in the Devices tab before adding). The radio is then in “bot only” mode from the **very first connection** and the program imports nothing from it: no contacts, no private messages, no messages queued in the radio (it accepts only fresh ones, up to 3 minutes old by the sender's timestamp, heard on air), no adverts from its table, no foreign channels and no receive log of its own in the database. Only what the bot needs stays in memory (route, echo). Only then run the wizard. If the radio was added earlier as a normal one, what the program already read from it stays in the database; the bot-only mode applies from the next connection.
+
 **The “Set up the bot radio…” wizard** walks through the whole configuration of a radio (BLE, companion firmware), also one that already has its own key:
 1. A **safety backup** of the radio's current state, including the private key (backups with the key are unavailable over remote access and do not belong in the repository).
 2. The radio **name** (e.g. ChairForceOneBOT), an optional **own position** (latitude and longitude; this is what others see on maps after the radio's advert, and if left empty the copied or existing position stays) and, optionally, **copying from another connected radio**: radio parameters, power, position, scope and path hash mode, plus selected **channels with their channel keys** (the bot needs the same channel).
@@ -225,6 +227,10 @@ Optional access to the program from a phone or another computer through a Cloudf
 **A new feature is not visible after an update:** refresh the page with Ctrl+F5.
 
 ## What's new
+
+**1.0.66**
+
+- The bot radio can be **found, paired and added straight from the Bot tab**; in “bot only” mode the program imports nothing from the radio from the very first connection (contacts, private messages, queued messages, foreign channels, adverts from its table, the receive log in the database). The radio position can also be set outside the wizard.
 
 **1.0.65**
 
