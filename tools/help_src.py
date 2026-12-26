@@ -274,6 +274,7 @@ Nieznane i wyłączone komendy są ignorowane bez odpowiedzi.
 
 **Zasady, żeby nie szkodzić kanałowi:**
 - odpowiedź na kanale najwyżej raz na 30 s (minimum 10 s) i dla jednego nadawcy raz na minutę (minimum 20 s); nad limit bot milczy i zapisuje to w dzienniku,
+- **twardy limit godzinowy**: najwyżej 20 odpowiedzi na godzinę (do ustawienia, 1–120), liczony z bazy wysłanych wiadomości, więc nie zeruje się po restarcie programu; to bezpiecznik na wypadek wciągnięcia bota w wymianę z obcym botem,
 - nie odpowiada nadawcom z „bot” w nazwie (można wyłączyć), nadawcom z listy ignorowanych ani samemu sobie, więc nie wejdzie w pętlę z innym botem. Wiadomości z **twoich innych radiów** (np. Lily) są domyślnie ignorowane; opcja **odpowiadaj też na wiadomości z moich innych radiów** (do testów) to zmienia, ale radio bota nigdy nie odpowiada własnym wiadomościom,
 - odpowiada jedną krótką wiadomością (limit wiadomości kanałowej), po krótkiej, losowej zwłoce,
 - tuż po połączeniu radia (pierwsze 30 s) nie odpowiada, bo radio oddaje wtedy zaległe wiadomości,
@@ -310,6 +311,7 @@ Unknown and disabled commands are ignored without a reply.
 
 **Rules so it does not harm the channel:**
 - at most one reply on the channel per 30 s (minimum 10 s) and one per sender per minute (minimum 20 s); over the limit the bot stays silent and notes it in the log,
+- a **hard hourly limit**: at most 20 replies per hour (adjustable, 1–120), counted from the database of sent messages, so it does not reset when the program restarts; it is a safeguard in case the bot gets drawn into an exchange with a foreign bot,
 - it does not reply to senders with “bot” in their name (can be turned off), to senders on the ignore list or to itself, so it cannot get into a loop with another bot. Messages from **your other radios** (e.g. the Lily) are ignored by default; the option **also answer messages from my other radios** (for tests) changes that, but the bot radio never answers its own messages,
 - it answers with one short message (the channel message limit), after a short random delay,
 - right after a radio connects (the first 30 s) it does not reply, because the radio then hands over backlog messages,
@@ -411,6 +413,8 @@ The version number (1.0.N) grows with every change. After an update the program 
 ]
 
 NEWS = [
+ ("1.0.71", ["Bot ma **twardy limit godzinowy** odpowiedzi (domyślnie 20 na godzinę, do ustawienia 1–120), liczony z bazy, więc przeżywa restart; po jego przekroczeniu bot milczy i zapisuje to w dzienniku."],
+            ["The bot has a **hard hourly reply limit** (20 per hour by default, adjustable 1–120), counted from the database so it survives a restart; once exceeded the bot stays silent and notes it in the log."]),
  ("1.0.70", ["Na kanale przy wiadomości od kogoś jest przycisk **↩**: wstawia `@[Nazwa] ` w polu pisania, żeby odpowiedzieć konkretnej osobie."],
             ["On a channel, a message from someone else has a **↩** button: it inserts `@[Name] ` in the message box to reply to that person."]),
  ("1.0.69", ["Kreator radia bota wymaga pozycji (bot bez pozycji nie ma sensu): wpisana wygrywa, w przeciwnym razie zostaje pozycja radia, potem ze źródła, a gdy jej nie ma, kreator prosi o wpisanie. Zawsze włącza udostępnianie pozycji w anonsach. Bot: opcja **odpowiadaj też na wiadomości z moich innych radiów** (domyślnie wyłączona), do testów z własnego radia; radio bota nigdy nie odpowiada samemu sobie."],

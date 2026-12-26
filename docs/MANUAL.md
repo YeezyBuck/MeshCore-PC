@@ -161,6 +161,7 @@ Unknown and disabled commands are ignored without a reply.
 
 **Rules so it does not harm the channel:**
 - at most one reply on the channel per 30 s (minimum 10 s) and one per sender per minute (minimum 20 s); over the limit the bot stays silent and notes it in the log,
+- a **hard hourly limit**: at most 20 replies per hour (adjustable, 1–120), counted from the database of sent messages, so it does not reset when the program restarts; it is a safeguard in case the bot gets drawn into an exchange with a foreign bot,
 - it does not reply to senders with “bot” in their name (can be turned off), to senders on the ignore list or to itself, so it cannot get into a loop with another bot. Messages from **your other radios** (e.g. the Lily) are ignored by default; the option **also answer messages from my other radios** (for tests) changes that, but the bot radio never answers its own messages,
 - it answers with one short message (the channel message limit), after a short random delay,
 - right after a radio connects (the first 30 s) it does not reply, because the radio then hands over backlog messages,
@@ -229,6 +230,10 @@ Optional access to the program from a phone or another computer through a Cloudf
 **A new feature is not visible after an update:** refresh the page with Ctrl+F5.
 
 ## What's new
+
+**1.0.71**
+
+- The bot has a **hard hourly reply limit** (20 per hour by default, adjustable 1–120), counted from the database so it survives a restart; once exceeded the bot stays silent and notes it in the log.
 
 **1.0.70**
 

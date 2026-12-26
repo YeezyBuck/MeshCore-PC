@@ -2090,10 +2090,19 @@ BOT_LAST = {"chan": 0.0, "user": {}}
 
 def bot_cfg():
     c = {"enabled": False, "device": "", "channel": "", "prefix": "!", "cmds": {}, "cool_chan": 30, "cool_user": 60,
-         "ignore_bots": True, "ignore": [], "rpt": "", "tz": "pl", "need_heard": True, "answer_own": False}
+         "ignore_bots": True, "ignore": [], "rpt": "", "tz": "pl", "need_heard": True, "answer_own": False, "max_hour": 20}
     c.update(CFG.get("bot") or {})
     c["cmds"] = {k: bool((c.get("cmds") or {}).get(k, True)) for k in BOT_CMDS}
+    try:
+        c["max_hour"] = max(1, min(int(c.get("max_hour", 20)), 120))
+    except (TypeError, ValueError):
+        c["max_hour"] = 20
     return c
+
+
+def bot_hour_count(d):
+    """Ile wiadomosci kanalowych wyslalo to radio w ostatniej godzinie (z bazy, wiec licznik przezywa restart programu)."""
+    return db.execute("select count(*) from messages where kind='chan' and direction='out' and via=? and ts>?", (d.id, now() - 3600)).fetchone()[0]
 
 
 def bot_log(kind, sender, cmd, note, reply=""):
@@ -2308,6 +2317,9 @@ async def bot_on_message(msg):
             return
         if cmd not in BOT_CMDS or not c["cmds"].get(cmd):
             return  # nieznanych i wylaczonych komend nie komentujemy, zeby nie zasmiecac kanalu
+        if bot_hour_count(d) >= c["max_hour"]:  # twardy bezpiecznik, gdyby ktos (np. obcy bot) wciagal nas w wymiane
+            bot_log("skip", sender, cmd, f"limit godzinowy odpowiedzi ({c['max_hour']}/h)")
+            return
         t = now()
         if t - BOT_LAST["chan"] < c["cool_chan"]:
             bot_log("skip", sender, cmd, "limit odpowiedzi na kanale")
@@ -2320,6 +2332,14 @@ async def bot_on_message(msg):
         BOT_LAST["user"][low] = t
         await asyncio.sleep(bot_delay(msg.get("hops")))  # zwloka rosnie z liczba hopow: fala flood musi przycichnac, inaczej odpowiedz koliduje z powtorzeniami (brak echa)
         seen = RX_SEEN.get(msg.get("id")) or {}
+        if bot_hour_count(d) >= c["max_hour"]:  # w trakcie zwloki mogly dojsc inne odpowiedzi
+            BOT_LAST["chan"] = prev[0]
+            if prev[1] is None:
+                BOT_LAST["user"].pop(low, None)
+            else:
+                BOT_LAST["user"][low] = prev[1]
+            bot_log("skip", sender, cmd, f"limit godzinowy odpowiedzi ({c['max_hour']}/h)")
+            return
         if c.get("need_heard", True) and d.id not in seen:  # odpowiadamy tylko na to, co uslyszalo radio bota (inaczej hopy i SNR dotyczylyby innego radia)
             BOT_LAST["chan"] = prev[0]
             if prev[1] is None:
@@ -2394,6 +2414,8 @@ async def op_bot_set(body):
         c["need_heard"] = bool(body["need_heard"])
     if "answer_own" in body:
         c["answer_own"] = bool(body["answer_own"])
+    if "max_hour" in body:
+        c["max_hour"] = max(1, min(int(body["max_hour"]), 120))
     if "ignore" in body:
         c["ignore"] = [x.strip() for x in (body["ignore"] if isinstance(body["ignore"], list) else str(body["ignore"]).split(",")) if x.strip()][:50]
     if "enabled" in body:

@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.0.71",
+  "pl": [
+   "Bot ma **twardy limit godzinowy** odpowiedzi (domyślnie 20 na godzinę, do ustawienia 1–120), liczony z bazy, więc przeżywa restart; po jego przekroczeniu bot milczy i zapisuje to w dzienniku."
+  ],
+  "en": [
+   "The bot has a **hard hourly reply limit** (20 per hour by default, adjustable 1–120), counted from the database so it survives a restart; once exceeded the bot stays silent and notes it in the log."
+  ]
+ },
+ {
   "version": "1.0.70",
   "pl": [
    "Na kanale przy wiadomości od kogoś jest przycisk **↩**: wstawia `@[Nazwa] ` w polu pisania, żeby odpowiedzieć konkretnej osobie."

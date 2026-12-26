@@ -501,6 +501,7 @@ canvas{width:100%;height:170px;display:block}
     <div class="row">
       <label>odpowiedź na kanale najwyżej co <input type="number" id="bcc" min="10" max="3600" style="width:70px"> s</label>
       <label>dla jednego nadawcy co <input type="number" id="bcu" min="20" max="3600" style="width:70px"> s</label>
+      <label>najwyżej <input type="number" id="bmh" min="1" max="120" style="width:60px"> odpowiedzi na godzinę</label>
       <label><input type="checkbox" id="bib"> ignoruj nadawców z „bot” w nazwie</label>
     </div>
     <div class="row"><label>ignoruj też tych nadawców (po przecinku) <input id="big" class="wide" autocomplete="off"></label></div>
@@ -1853,7 +1854,7 @@ async function loadBotTab() {
   botChannels(c.channel);
   const rs = $('#brpt'); rs.innerHTML = ''; rs.append(el('option', {value: '', textContent: t('domyślny repeater ({name})', {name: r.rpt_name || '-'})}));
   r.rpts.forEach(x => rs.append(el('option', {value: x.key, textContent: x.name}))); rs.value = c.rpt || '';
-  $('#bpre').value = c.prefix; $('#bcc').value = c.cool_chan; $('#bcu').value = c.cool_user; $('#bib').checked = c.ignore_bots; $('#big').value = (c.ignore || []).join(', ');
+  $('#bpre').value = c.prefix; $('#bcc').value = c.cool_chan; $('#bmh').value = c.max_hour || 20; $('#bcu').value = c.cool_user; $('#bib').checked = c.ignore_bots; $('#big').value = (c.ignore || []).join(', ');
   const cm = $('#bcmds'); cm.innerHTML = ''; cm.append(el('span', {className: 'mute', textContent: t('Komendy:')}));
   r.cmds.forEach(k => { const cb = el('input', {type: 'checkbox', id: 'bc_' + k}); cb.checked = c.cmds[k]; cm.append(el('label', {}, cb, ' ' + c.prefix + k)); });
   $('#bon').checked = c.enabled; $('#bneed').checked = c.need_heard !== false; $('#bown').checked = !!c.answer_own;
@@ -1873,7 +1874,7 @@ function botLog(rows) {
   rows.forEach(x => tb.append(el('tr', {}, el('td', {textContent: new Date(x.ts * 1000).toLocaleTimeString(I18N.locale())}), el('td', {textContent: x.sender}), el('td', {textContent: x.cmd}),
     el('td', {textContent: x.kind === 'reply' ? '→ ' + x.reply : x.note, className: x.kind === 'error' ? 'bad' : x.kind === 'reply' ? '' : 'mute'}))));
 }
-const botForm = () => ({device: $('#bdev').value, channel: $('#bchan').value, rpt: $('#brpt').value, prefix: $('#bpre').value, cool_chan: +$('#bcc').value, cool_user: +$('#bcu').value,
+const botForm = () => ({device: $('#bdev').value, channel: $('#bchan').value, rpt: $('#brpt').value, prefix: $('#bpre').value, cool_chan: +$('#bcc').value, cool_user: +$('#bcu').value, max_hour: +$('#bmh').value || 20,
   ignore_bots: $('#bib').checked, need_heard: $('#bneed').checked, answer_own: $('#bown').checked, ignore: $('#big').value, cmds: Object.fromEntries(BOT.cmds.map(k => [k, $('#bc_' + k).checked])), enabled: $('#bon').checked});
 async function botSave(extra) { BOT = await api('bot_set', Object.assign(botForm(), extra || {})); toast(t('Zapisano')); loadBotTab().catch(() => {}); }
 
