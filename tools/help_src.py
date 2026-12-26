@@ -407,6 +407,8 @@ The version number (1.0.N) grows with every change. After an update the program 
 ]
 
 NEWS = [
+ ("1.0.68", ["Kreator radia bota nie zeruje już udostępniania pozycji w anonsach ani telemetrii: zmienia tylko tryb dodawania kontaktów, a pozostałe ustawienia zostają takie, jakie radio miało (albo z radia źródłowego)."],
+            ["The bot radio wizard no longer resets location sharing in adverts or telemetry: it changes only the contact add mode and leaves the other settings as the radio had them (or as the source radio has them)."]),
  ("1.0.67", ["`!path` częściej podaje trasę: pakiet jest szukany w dzienniku odbioru po treści wiadomości, nie tylko po liczbie hopów i SNR (na ruchliwym kanale wiele pakietów wygląda tak samo)."],
             ["`!path` gives the route more often: the packet is looked up in the receive log by the message text, not only by hop count and SNR (on a busy channel many packets look alike)."]),
  ("1.0.66", ["Radio bota można **znaleźć, sparować i dodać prosto z zakładki Bot**; w trybie „tylko bot” od pierwszego połączenia program niczego z radia nie importuje (kontakty, wiadomości prywatne, zaległe wiadomości, obce kanały, anonsy z tabeli, dziennik odbioru w bazie). Pozycję radia można ustawić także poza kreatorem."],

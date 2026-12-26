@@ -228,6 +228,10 @@ Optional access to the program from a phone or another computer through a Cloudf
 
 ## What's new
 
+**1.0.68**
+
+- The bot radio wizard no longer resets location sharing in adverts or telemetry: it changes only the contact add mode and leaves the other settings as the radio had them (or as the source radio has them).
+
 **1.0.67**
 
 - `!path` gives the route more often: the packet is looked up in the receive log by the message text, not only by hop count and SNR (on a busy channel many packets look alike).

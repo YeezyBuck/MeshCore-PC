@@ -228,6 +228,10 @@ Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloud
 
 ## Co nowego
 
+**1.0.68**
+
+- Kreator radia bota nie zeruje już udostępniania pozycji w anonsach ani telemetrii: zmienia tylko tryb dodawania kontaktów, a pozostałe ustawienia zostają takie, jakie radio miało (albo z radia źródłowego).
+
 **1.0.67**
 
 - `!path` częściej podaje trasę: pakiet jest szukany w dzienniku odbioru po treści wiadomości, nie tylko po liczbie hopów i SNR (na ruchliwym kanale wiele pakietów wygląda tak samo).

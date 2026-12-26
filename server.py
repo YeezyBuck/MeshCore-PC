@@ -2576,12 +2576,16 @@ async def run_bot_wizard(d, plan, st):
                     await step(tr("tryb haszy ścieżki"), c.set_path_hash_mode(int(scfg["path_hash_mode"])))
                 loc = int(si.get("adv_loc_policy", 0))
             else:
-                scfg, loc = None, 0
+                scfg, loc = None, None
             if plan.get("lat") is not None and plan.get("lon") is not None:  # wlasna pozycja nadpisuje skopiowana
                 await step(tr("pozycja (wpisana)"), c.set_coords(float(plan["lat"]), float(plan["lon"])))
             # zawsze: bot nie zbiera kontaktow
             await step(tr("bez automatycznego dodawania kontaktów"), c.set_autoadd_config(0))
-            await step(tr("tryb ręcznego dodawania"), c.set_other_params(True, 0, 0, 0, loc))
+            cur = dict(d.mc.self_info or {})  # zmieniamy tylko tryb dodawania: telemetria i udostepnianie pozycji w anonsach zostaja jak w radiu (albo z radia zrodlowego)
+            if loc is None:
+                loc = int(cur.get("adv_loc_policy", 0))
+            await step(tr("tryb ręcznego dodawania"), c.set_other_params(True, int(cur.get("telemetry_mode_base", 0)), int(cur.get("telemetry_mode_loc", 0)),
+                                                                          int(cur.get("telemetry_mode_env", 0)), loc))
             want = [n for n in plan.get("channels") or [] if n]
             if want:
                 if scfg is None and src is not None:
