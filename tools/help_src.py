@@ -275,6 +275,20 @@ Nieznane i wyłączone komendy są ignorowane bez odpowiedzi.
 - tuż po połączeniu radia (pierwsze 30 s) nie odpowiada, bo radio oddaje wtedy zaległe wiadomości,
 - nie zmienia niczego w radiach ani w repeaterach; ustawienia bota są zablokowane przy dostępie zdalnym.
 
+**Radio tylko dla bota:** w zakładce Bot, w karcie **Radio bota**, możesz oznaczyć wybrane radio jako **tylko bot**. Takie radio nie wczytuje kontaktów (łączy się szybciej i stabilniej) i nie nadaje niczego poza odpowiedziami bota: nie wyśle wiadomości z czatu ani anonsu zbiorczego, nie weźmie udziału w testach, pingu i trace. Pozostałe radia działają jak dotąd. Gdy włączona jest opcja **odpowiadaj tylko na wiadomości usłyszane przez radio bota** (domyślnie tak), bot odpisuje tylko na to, co jego radio samo odebrało, a liczba skoków, SNR i trasa w odpowiedzi pochodzą z jego radia, nie z innego, które usłyszało wiadomość pierwsze.
+
+**Kreator „Konfiguruj radio bota…”** prowadzi przez całą konfigurację radia (BLE, firmware companion), także takiego, które ma już swój klucz:
+1. **Kopia zabezpieczająca** obecnego stanu radia, z kluczem prywatnym (kopie z kluczem są niedostępne przy dostępie zdalnym i nie należą do repozytorium).
+2. **Nazwa** radia (np. ChairForceOneBOT), opcjonalna **własna pozycja** (szerokość i długość; to widzą inni na mapach po anonsie radia, a bez wpisu zostaje pozycja skopiowana albo dotychczasowa) i opcjonalnie **skopiowanie z innego połączonego radia**: parametrów radiowych, mocy, pozycji, zakresu (scope) i trybu haszy ścieżki, oraz wybranych **kanałów razem z kluczami kanałów** (bot musi mieć ten sam kanał).
+3. Zawsze: wyłączone automatyczne dodawanie kontaktów i ręczny tryb dodawania, żeby radio bota nie zbierało kontaktów. Opcjonalnie **usunięcie kontaktów** z radia.
+4. **Tożsamość:** zostaje obecny klucz albo **nowy klucz** (Ed25519 losowany przez program; przy losowaniu unika kolizji początku klucza ze znanymi repeaterami). Klucz prywatny zostaje na serwerze i nie jest nigdzie pokazywany. Po wgraniu radio się restartuje, a program sprawdza, czy klucz publiczny odczytany z radia zgadza się z wylosowanym.
+5. Opcjonalnie **jeden anons (flood)** na końcu, żeby inni zobaczyli nowe radio. To jedyna rzecz, jaką kreator nadaje.
+6. Radio zostaje oznaczone jako tylko dla bota i wskazane jako radio bota, a program zapisuje **profil bota**.
+
+**Pozycję radia** można też zmienić w każdej chwili w karcie **Radio bota** (pola szerokość/długość i przycisk **Ustaw pozycję**), bez uruchamiania kreatora.
+
+**Profil bota** (ustawienia, kanały i klucz) można zapisać w każdej chwili przyciskiem **Zapisz profil bota** i **odtworzyć w innym radiu** (np. po awarii): radio dostaje te same ustawienia i ten sam klucz, więc bot zachowuje tożsamość. Kreator i profile są zablokowane przy dostępie zdalnym.
+
 **Podgląd odpowiedzi** pokazuje, co bot by odpisał, niczego nie wysyłając. **Dziennik bota** pokazuje, kto o co pytał i co bot zrobił (albo dlaczego pominął).""",
   """An optional **bot** replies to other people's commands on a chosen channel (e.g. `#test`). It is **off by default**, and once on it **transmits on a real, shared channel**, so start with a test channel.
 
@@ -294,6 +308,20 @@ Unknown and disabled commands are ignored without a reply.
 - it answers with one short message (the channel message limit), after a short random delay,
 - right after a radio connects (the first 30 s) it does not reply, because the radio then hands over backlog messages,
 - it changes nothing in the radios or repeaters; the bot's settings are blocked over remote access.
+
+**Bot-only radio:** in the Bot tab, in the **Bot radio** card, you can mark a radio as **bot only**. Such a radio does not load contacts (it connects faster and more reliably) and transmits nothing but the bot's replies: it will not send chat messages or a bulk advert and does not take part in tests, ping or trace. Other radios work as before. With **answer only messages heard by the bot radio itself** on (the default), the bot replies only to what its own radio received, and the hops, SNR and route in the reply come from that radio, not from another one that happened to hear the message first.
+
+**The “Set up the bot radio…” wizard** walks through the whole configuration of a radio (BLE, companion firmware), also one that already has its own key:
+1. A **safety backup** of the radio's current state, including the private key (backups with the key are unavailable over remote access and do not belong in the repository).
+2. The radio **name** (e.g. ChairForceOneBOT), an optional **own position** (latitude and longitude; this is what others see on maps after the radio's advert, and if left empty the copied or existing position stays) and, optionally, **copying from another connected radio**: radio parameters, power, position, scope and path hash mode, plus selected **channels with their channel keys** (the bot needs the same channel).
+3. Always: automatic contact adding off and manual add mode on, so the bot radio does not collect contacts. Optionally **removing the contacts** from the radio.
+4. **Identity:** keep the current key or a **new key** (Ed25519 generated by the program; while generating it avoids key prefixes that collide with known repeaters). The private key stays on the server and is never shown. After writing it the radio restarts and the program checks that the public key read back from the radio matches the generated one.
+5. Optionally **one advert (flood)** at the end, so others can see the new radio. It is the only thing the wizard transmits.
+6. The radio is marked bot-only and selected as the bot radio, and the program saves a **bot profile**.
+
+The radio's **position** can also be changed at any time in the **Bot radio** card (latitude/longitude fields and the **Set position** button), without running the wizard.
+
+The **bot profile** (settings, channels and key) can be saved at any time with **Save bot profile** and **restored to another radio** (e.g. after a failure): the radio gets the same settings and the same key, so the bot keeps its identity. The wizard and profiles are blocked over remote access.
 
 **Reply preview** shows what the bot would answer without sending anything. **Bot log** shows who asked what and what the bot did (or why it skipped).""" ),
 
@@ -375,6 +403,12 @@ The version number (1.0.N) grows with every change. After an update the program 
 ]
 
 NEWS = [
+ ("1.0.65", ["**Radio tylko dla bota** i kreator **Konfiguruj radio bota…** (zakładka Bot): konfiguracja radia od A do Z (nazwa, parametry, kanały z kluczami, nowy klucz z weryfikacją, anons), zapis i odtwarzanie profilu bota. Bot odpowiada tylko na to, co usłyszało jego radio, a przy problemie (brak radia lub kanału) mówi, co jest nie tak."],
+            ["**Bot-only radio** and the **Set up the bot radio…** wizard (Bot tab): full configuration of a radio (name, parameters, channels with keys, a new key with verification, advert), saving and restoring a bot profile. The bot answers only what its own radio heard and says what is wrong when it cannot (no radio or channel)."]),
+ ("1.0.64", ["Naprawiony status „nie słyszałem żadnego powtórzenia” przy dłuższych wiadomościach (także odpowiedziach bota): echo było, ale program go nie rozpoznawał."],
+            ["Fixed the “no repeat heard” status for longer messages (including bot replies): the echo was there but the program did not recognise it."]),
+ ("1.0.63", ["Bot czeka z odpowiedzią dłużej przy większej liczbie skoków (4 s + 2 s na skok), żeby nie wchodzić w falę powtórzeń."],
+            ["The bot waits longer before replying when the message came over more hops (4 s + 2 s per hop), so it does not collide with the wave of repeats."]),
  ("1.0.62", ["Bot: **`!ping`** jest krótki (skoki i SNR), a nowa komenda **`!path`** podaje trasę przez przemienniki i odległość do pytającego, gdy da się je ustalić."],
             ["Bot: **`!ping`** is short (hops and SNR) and the new **`!path`** command gives the route through the repeaters and the distance to the asker when they can be worked out."]),
  ("1.0.61", ["**Bot na kanale** (zakładka Bot, domyślnie wyłączony): odpowiada na `!ping`, `!status`, `!czas`, `!help` na wybranym kanale wybranym radiem, z limitami i ochroną przed pętlą z innymi botami, z podglądem odpowiedzi i dziennikiem."],

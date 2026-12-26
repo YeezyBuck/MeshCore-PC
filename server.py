@@ -261,6 +261,8 @@ async def store_message(dev_id, kind, chan, peer, sender, text, hops, snr, direc
         dkey = f"chan|k{ck}||{sender_ts}|{sender}|{text}|{direction}"
     row = db.execute("select id, devices, info from messages where dkey=?", (dkey,)).fetchone()
     if row:
+        if kind == "chan" and direction == "in":
+            rx_seen(row[0], dev_id, hops, snr)  # drugie radio uslyszalo te sama wiadomosc: pamietamy jego odczyt (dla bota)
         devs = set(filter(None, (row[1] or "").split(",")))
         if dev_id not in devs:
             devs.add(dev_id)
@@ -281,8 +283,18 @@ async def store_message(dev_id, kind, chan, peer, sender, text, hops, snr, direc
                hops=hops, snr=snr, direction=direction, devices=dev_id, via=via, status=None, info=info or None, me=me, chan_key=ck)
     await broadcast({"type": "message", "msg": msg})
     if kind == "chan" and direction == "in":
+        rx_seen(msg["id"], dev_id, hops, snr)
         asyncio.create_task(bot_on_message(msg))
     return msg
+
+
+RX_SEEN = {}  # id wiadomosci kanalowej -> {radio: (hopy, snr)}; ostatnie kilkaset, dla bota
+
+
+def rx_seen(mid, dev_id, hops, snr):
+    RX_SEEN.setdefault(mid, {})[dev_id] = (hops, snr)
+    while len(RX_SEEN) > 300:
+        RX_SEEN.pop(next(iter(RX_SEEN)))
 
 
 def identity_of(dev_id):
@@ -794,6 +806,7 @@ class Device:
         self.addr = cfg["address"]
         self.enabled = cfg.get("enabled", True)
         self.slow = bool(cfg.get("slow_read", False))  # wolny odczyt kontaktow (slabe adaptery Bluetooth)
+        self.bot_only = bool(cfg.get("bot_only", False))  # radio tylko dla bota: bez kontaktow, bez wlasnego nadawania
         self.mc = None
         self.status = "idle" if self.enabled else "disabled"
         self.err = ""
@@ -856,7 +869,7 @@ class Device:
     def info(self):
         si = dict(self.mc.self_info) if self.mc and getattr(self.mc, "self_info", None) else {}
         return {
-            "id": self.id, "name": self.name, "address": self.addr, "enabled": self.enabled, "slow_read": self.slow,
+            "id": self.id, "name": self.name, "address": self.addr, "enabled": self.enabled, "slow_read": self.slow, "bot_only": self.bot_only,
             # "connected" dopiero po wczytaniu kontaktow; wczesniej zostaje "connecting"
             "status": "connected" if self.connected() and self.status != "connecting" else self.status, "err": self.err,
             "node_name": si.get("name"), "pubkey": (si.get("public_key") or "")[:16],
@@ -957,6 +970,8 @@ class Device:
             pass
         chans_ok = False
         self.cont = {"loaded": 0, "of": self.max_contacts, "complete": False, "retry_at": 0.0}
+        if self.bot_only:  # radio bota nie potrzebuje kontaktow: polaczenie jest szybsze i stabilniejsze
+            self.cont = {"loaded": 0, "of": 0, "complete": True, "retry_at": 0.0}
         await self.set_stage("channels")
         try:
             mc.set_decrypt_channel_logs(True)  # biblioteka potrzebuje kluczy kanalow, zeby odszyfrowac dziennik
@@ -988,7 +1003,9 @@ class Device:
         await self.push_status()
         if self.cont_task:
             self.cont_task.cancel()
-        self.cont_task = asyncio.create_task(self.contacts_loop())
+            self.cont_task = None
+        if not self.bot_only:
+            self.cont_task = asyncio.create_task(self.contacts_loop())
 
     async def contacts_loop(self):
         """Pelny odczyt tabeli kontaktow w tle, z postepem. Gdy sie urwie, ponawia (po 2 s, potem co 5 s) i niczego nie usuwa z pamieci
@@ -1398,12 +1415,15 @@ def add_device_obj(cfg):
     return d
 
 
-def dev_of(body):
+def dev_of(body, tx=False):
+    """Radio z zapytania. tx=True dla operacji, ktore nadaja przez radio z inicjatywy uzytkownika: radio bota ich nie przyjmuje."""
     d = devices.get(body.get("device"))
     if d is None:
         raise ValueError(tr("nieznane urządzenie"))
     if not d.connected():
         raise ValueError(tr("{name} nie jest połączone", name=d.name))
+    if tx and d.bot_only:
+        raise ValueError(tr("{name} jest radiem tylko dla bota: nadaje wyłącznie odpowiedzi bota", name=d.name))
     return d
 
 
@@ -1853,6 +1873,13 @@ async def op_device_update(body):
     if "address" in body and body["address"]:
         d.addr = cfgd["address"] = body["address"].upper()
         await d.disconnect()
+    if "bot_only" in body and bool(body["bot_only"]) != d.bot_only:
+        d.bot_only = cfgd["bot_only"] = bool(body["bot_only"])
+        if d.bot_only:  # jedno radio bota: wskazujemy je w ustawieniach bota
+            CFG["bot"] = dict(bot_cfg(), device=d.id)
+        if d.connected():  # tryb zmienia sposob laczenia (kontakty), wiec laczymy od nowa
+            async with d.switch_lock:
+                await restart_supervisor(d)
     if "slow_read" in body:
         d.slow = cfgd["slow_read"] = bool(body["slow_read"])
         if d.connected() and not d.cont.get("complete") and d.cont_task:  # odczyt trwa: zacznij od nowa w wybranym trybie
@@ -2016,7 +2043,7 @@ def check_text_len(text, limit):
 
 
 async def op_send_chan(body):
-    d = dev_of(body)
+    d = dev_of(body, tx=True)
     check_text_len(body["text"], 160 - len(f"{d.mc.self_info.get('name', '')}: ".encode("utf-8")))
     t0 = now()
     async with d.lock:
@@ -2040,7 +2067,7 @@ BOT_LAST = {"chan": 0.0, "user": {}}
 
 def bot_cfg():
     c = {"enabled": False, "device": "", "channel": "", "prefix": "!", "cmds": {}, "cool_chan": 30, "cool_user": 60,
-         "ignore_bots": True, "ignore": [], "rpt": "", "tz": "pl"}
+         "ignore_bots": True, "ignore": [], "rpt": "", "tz": "pl", "need_heard": True}
     c.update(CFG.get("bot") or {})
     c["cmds"] = {k: bool((c.get("cmds") or {}).get(k, True)) for k in BOT_CMDS}
     return c
@@ -2258,9 +2285,21 @@ async def bot_on_message(msg):
         if t - BOT_LAST["user"].get(low, 0) < c["cool_user"]:
             bot_log("skip", sender, cmd, "limit dla tego nadawcy")
             return
+        prev = (BOT_LAST["chan"], BOT_LAST["user"].get(low))
         BOT_LAST["chan"] = t
         BOT_LAST["user"][low] = t
         await asyncio.sleep(bot_delay(msg.get("hops")))  # zwloka rosnie z liczba hopow: fala flood musi przycichnac, inaczej odpowiedz koliduje z powtorzeniami (brak echa)
+        seen = RX_SEEN.get(msg.get("id")) or {}
+        if c.get("need_heard", True) and d.id not in seen:  # odpowiadamy tylko na to, co uslyszalo radio bota (inaczej hopy i SNR dotyczylyby innego radia)
+            BOT_LAST["chan"] = prev[0]
+            if prev[1] is None:
+                BOT_LAST["user"].pop(low, None)
+            else:
+                BOT_LAST["user"][low] = prev[1]
+            bot_log("skip", sender, cmd, "radio bota nie usłyszało tej wiadomości")
+            return
+        if d.id in seen:  # odczyt z radia bota, nie z tego, ktore uslyszalo jako pierwsze
+            msg = dict(msg, hops=seen[d.id][0], snr=seen[d.id][1], devices=d.id)
         reply = bot_answer(cmd, msg, c, d)
         me = d.mc.self_info.get("name", "bot")
         reply = fit_bytes(reply, 160 - len(f"{me}: ".encode("utf-8")) - 2)
@@ -2286,8 +2325,22 @@ async def op_bot_get(body):
     rpts = [{"key": pk, "name": ct.get("adv_name") or pk[:8]} for pk, ct in all_contacts().items() if ct.get("type") in (2, 3)]
     rpts.sort(key=lambda x: x["name"].lower())
     d, idx = bot_target(c)
+    problem = ""  # co konkretnie uniemozliwia odpowiadanie (pusty = nic)
+    if not c.get("device") or c["device"] not in devices:
+        problem = tr("nie wskazano radia bota")
+    elif d is None:
+        problem = tr("radio bota nie jest połączone")
+    elif not c.get("channel"):
+        problem = tr("nie wskazano kanału")
+    elif idx is None:
+        problem = tr("to radio nie ma kanału {name}", name=c["channel"])
+    for x in devs:
+        dv = devices[x["id"]]
+        si = (dv.mc.self_info if dv.mc and getattr(dv.mc, "self_info", None) else None) or {}
+        x["bot_only"] = bool(dv.bot_only)
+        x["lat"], x["lon"] = si.get("adv_lat"), si.get("adv_lon")
     return {"cfg": c, "devices": devs, "rpts": rpts, "cmds": list(BOT_CMDS), "log": list(BOT_LOG)[-60:][::-1],
-            "ready": d is not None and idx is not None, "rpt_name": CFG.get("rpt_name")}
+            "ready": d is not None and idx is not None, "problem": problem, "rpt_name": CFG.get("rpt_name")}
 
 
 async def op_bot_set(body):
@@ -2307,6 +2360,8 @@ async def op_bot_set(body):
             c[k] = max(lo, min(int(body[k]), 3600))
     if "ignore_bots" in body:
         c["ignore_bots"] = bool(body["ignore_bots"])
+    if "need_heard" in body:
+        c["need_heard"] = bool(body["need_heard"])
     if "ignore" in body:
         c["ignore"] = [x.strip() for x in (body["ignore"] if isinstance(body["ignore"], list) else str(body["ignore"]).split(",")) if x.strip()][:50]
     if "enabled" in body:
@@ -2336,6 +2391,298 @@ async def op_bot_preview(body):
     return {"reply": bot_answer(cmd, {"sender": "Przykład", "snr": 7.5, "hops": 2}, c)}
 
 
+# ---------------------------------------------------------------- radio bota: kreator konfiguracji
+WIZ_KEYS = {}  # token -> {"prv": bajty 64, "pub": bajty 32}; klucz prywatny nigdy nie opuszcza serwera
+
+
+def gen_identity():
+    """Nowa tozsamosc MeshCore: Ed25519, klucz prywatny 64 B w formacie radia (skalar po 'clamp' + druga polowa SHA-512 z ziarna).
+    Pierwszy bajt klucza publicznego nie moze byc 00 ani FF (zarezerwowane). Starannie unikamy zbieznosci skrotu z repeaterami
+    i innymi wezlami, ktore program zna (to ma znaczenie przy trasach)."""
+    from Crypto.PublicKey import ECC
+    rows = db.execute("select key, type from nodes").fetchall()
+    rpt1 = {r[0][:2] for r in rows if r[1] in (2, 3)}
+    all2 = {r[0][:4] for r in rows}
+    best = None
+    for _ in range(5000):
+        seed = os.urandom(32)
+        pub = ECC.construct(curve="Ed25519", seed=seed).public_key().export_key(format="raw")
+        if pub[0] in (0x00, 0xFF) or pub[:2].hex() in all2:
+            continue
+        if best is None:
+            best = (seed, pub)
+        if pub[:1].hex() not in rpt1:  # idealnie: pierwszy bajt nie wystepuje wsrod znanych repeaterow
+            best = (seed, pub)
+            break
+    if best is None:
+        raise ValueError(tr("nie udało się wylosować klucza"))
+    seed, pub = best
+    h = hashlib.sha512(seed).digest()
+    a = bytearray(h[:32])
+    a[0] &= 248
+    a[31] &= 63
+    a[31] |= 64
+    return bytes(a) + h[32:], pub
+
+
+async def op_bot_identity_new(body):
+    prv, pub = gen_identity()
+    token = os.urandom(8).hex()
+    WIZ_KEYS[token] = {"prv": prv, "pub": pub}
+    while len(WIZ_KEYS) > 5:
+        WIZ_KEYS.pop(next(iter(WIZ_KEYS)))
+    return {"token": token, "pub": pub.hex(), "short": pub.hex()[:8]}  # klucz prywatny zostaje na serwerze
+
+
+async def op_bot_radio_read(body):
+    """Co teraz ma radio (do kreatora): nazwa, klucz, parametry, kanaly."""
+    d = dev_of(body)
+    async with d.lock:
+        cfg = await read_config(d)
+    si = cfg.get("self") or {}
+    return {"name": si.get("name"), "pubkey": cfg.get("pubkey"), "radio": [si.get("radio_freq"), si.get("radio_bw"), si.get("radio_sf"), si.get("radio_cr")],
+            "tx": si.get("tx_power"), "lat": si.get("adv_lat"), "lon": si.get("adv_lon"),
+            "scope": (cfg.get("scope") or {}).get("scope_name"), "path_hash_mode": cfg.get("path_hash_mode"),
+            "autoadd": (cfg.get("autoadd") or {}).get("config"), "manual_add": si.get("manual_add_contacts"),
+            "channels": [c["name"] for c in cfg["channels"] if c["name"]], "bot_only": d.bot_only}
+
+
+def bot_profile_file(d, cfg, key):
+    data = {"version": 1, "kind": "bot", "created": time.strftime("%Y-%m-%d %H:%M:%S"), "device": d.name,
+            "address": d.addr, "config": cfg, "contacts": [], "private_key": key}
+    fn = f"bot_{safe_name(d.id)}_{time.strftime('%Y%m%d_%H%M%S')}{'_KEY' if key else ''}.json"
+    with open(os.path.join(BACKUPS, fn), "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1, default=str)
+    return fn
+
+
+async def bot_profile_save(d, with_key=True):
+    async with d.lock:
+        cfg = await read_config(d, with_secrets=True)
+        key = None
+        if with_key:
+            try:
+                r = await d.mc.commands.export_private_key()
+                if r.type == EventType.PRIVATE_KEY:
+                    key = r.payload["private_key"]
+                    key = key.hex() if isinstance(key, (bytes, bytearray)) else key
+            except Exception:
+                key = None
+    return bot_profile_file(d, cfg, key), bool(key)
+
+
+async def op_bot_profile_save(body):
+    if IS_REMOTE.get():
+        raise ValueError(tr("kopia z kluczem prywatnym jest niedostępna przy dostępie zdalnym"))
+    d = dev_of(body)
+    fn, has_key = await bot_profile_save(d)
+    return {"file": fn, "has_key": has_key}
+
+
+async def op_bot_radio_restore(body):
+    """Odtwarza profil bota (ustawienia, kanaly, klucz) z kopii typu 'bot' w podlaczonym radiu i oznacza je jako radio bota."""
+    d = dev_of(body)
+    p = backup_path(body["file"])
+    with open(p, encoding="utf-8") as f:
+        j = json.load(f)
+    if j.get("kind") != "bot":
+        raise ValueError(tr("to nie jest kopia profilu bota"))
+    what = {"settings": True, "channels": True, "key": bool(j.get("private_key") and body.get("key", True))}
+    cfgd = next(x for x in CFG["devices"] if x["id"] == d.id)
+    d.bot_only = cfgd["bot_only"] = True
+    CFG["bot"] = dict(bot_cfg(), device=d.id)
+    save_config()
+    res = await op_backup_restore({"device": d.id, "file": body["file"], "what": what})
+    await d.push_status()
+    return res
+
+
+def wiz_say(st, text, ok=True):
+    st["log"].append({"t": time.strftime("%H:%M:%S"), "s": text, "ok": ok})
+
+
+async def wiz_push(st, done=False):
+    await broadcast({"type": "bot_wizard", "id": st["id"], "log": st["log"], "done": done, "ok": st.get("ok", True)})
+
+
+async def run_bot_wizard(d, plan, st):
+    """Kolejne kroki konfiguracji radia bota. Nic nie nadaje, poza opcjonalnym jednym anonsem na koncu."""
+    c = d.mc.commands
+    src = devices.get(plan.get("source")) if plan.get("source") else None
+    expect_pub = None
+
+    async def step(label, coro):
+        try:
+            r = await coro
+            good = r is None or ok_event(r) or getattr(r, "type", None) in (EventType.OK, EventType.PRIVATE_KEY)
+            wiz_say(st, f"{label}: " + ("OK" if good else str(getattr(r, "type", r))), good)
+            await wiz_push(st)
+            return good
+        except Exception as e:
+            wiz_say(st, f"{label}: " + tr("błąd: {why}", why=e), False)
+            await wiz_push(st)
+            return False
+
+    try:
+        wiz_say(st, tr("kopia zabezpieczająca obecnego stanu radia"))
+        try:
+            fn, hk = await bot_profile_save(d)
+            wiz_say(st, tr("zapisano kopię {file}{key}", file=fn, key=" " + (tr("(z kluczem)") if hk else tr("(bez klucza: radio go nie wydało)"))))
+        except Exception as e:
+            wiz_say(st, tr("kopia nieudana: {why}", why=e), False)
+            st["ok"] = False
+            return
+        await wiz_push(st)
+        async with d.lock:
+            if not await step(tr("nazwa radia"), c.set_name(plan["name"])):
+                st["ok"] = False
+                return
+            if src is not None and plan.get("copy_params"):
+                async with src.lock:
+                    scfg = await read_config(src, with_secrets=True)
+                si = scfg.get("self") or {}
+                if si.get("radio_freq"):
+                    await step(tr("parametry radiowe"), c.set_radio(si["radio_freq"], si["radio_bw"], si["radio_sf"], si["radio_cr"]))
+                if si.get("tx_power"):
+                    await step(tr("moc nadawania"), c.set_tx_power(si["tx_power"]))
+                if si.get("adv_lat") is not None:
+                    await step(tr("pozycja"), c.set_coords(si["adv_lat"], si["adv_lon"]))
+                if (scfg.get("scope") or {}).get("scope_name"):
+                    await step(tr("zakres (scope)"), c.set_default_flood_scope(scfg["scope"]["scope_name"]))
+                if scfg.get("path_hash_mode") is not None:
+                    await step(tr("tryb haszy ścieżki"), c.set_path_hash_mode(int(scfg["path_hash_mode"])))
+                loc = int(si.get("adv_loc_policy", 0))
+            else:
+                scfg, loc = None, 0
+            if plan.get("lat") is not None and plan.get("lon") is not None:  # wlasna pozycja nadpisuje skopiowana
+                await step(tr("pozycja (wpisana)"), c.set_coords(float(plan["lat"]), float(plan["lon"])))
+            # zawsze: bot nie zbiera kontaktow
+            await step(tr("bez automatycznego dodawania kontaktów"), c.set_autoadd_config(0))
+            await step(tr("tryb ręcznego dodawania"), c.set_other_params(True, 0, 0, 0, loc))
+            want = [n for n in plan.get("channels") or [] if n]
+            if want:
+                if scfg is None and src is not None:
+                    async with src.lock:
+                        scfg = await read_config(src, with_secrets=True)
+                have = await read_channels(d.mc, d.max_channels)
+                slots = {x["name"]: x["idx"] for x in have if x["name"]}
+                free = [x["idx"] for x in have if not x["name"]]
+                for n in want:
+                    sec = next((x["secret"] for x in (scfg or {}).get("channels", []) if x["name"] == n and x["secret"]), None)
+                    if not sec:
+                        wiz_say(st, tr("kanał {name}: brak klucza w radiu źródłowym", name=n), False)
+                        continue
+                    idx = slots.get(n, free.pop(0) if free else None)
+                    if idx is None:
+                        wiz_say(st, tr("kanał {name}: brak wolnego miejsca w radiu", name=n), False)
+                        continue
+                    await step(tr("kanał {name}", name=n), c.set_channel(idx, n, bytes.fromhex(sec)))
+        if plan.get("clear_contacts"):
+            try:
+                async with d.lock:
+                    await d.mc.ensure_contacts(follow=True)
+                    keys = list(d.mc.contacts.keys())
+                    n = 0
+                    for k in keys:
+                        r = await d.mc.commands.remove_contact(k)
+                        n += ok_event(r)
+                        await asyncio.sleep(0.4)
+                wiz_say(st, tr("usunięto kontaktów z radia: {n} z {total}", n=n, total=len(keys)))
+            except Exception as e:
+                wiz_say(st, tr("czyszczenie kontaktów: {why}", why=e), False)
+            await wiz_push(st)
+        cfgd = next(x for x in CFG["devices"] if x["id"] == d.id)
+        d.bot_only = cfgd["bot_only"] = True
+        CFG["bot"] = dict(bot_cfg(), device=d.id)
+        save_config()
+        wiz_say(st, tr("radio oznaczone jako tylko dla bota"))
+        tok = plan.get("identity")
+        if tok and tok != "keep":
+            k = WIZ_KEYS.get(tok)
+            if not k:
+                wiz_say(st, tr("klucz wygasł: wylosuj go ponownie"), False)
+                st["ok"] = False
+                return
+            expect_pub = k["pub"].hex()
+            async with d.lock:
+                good = await step(tr("wgranie nowego klucza"), c.import_private_key(k["prv"]))
+                if good:
+                    await c.reboot()
+            if not good:
+                st["ok"] = False
+                return
+            wiz_say(st, tr("radio się restartuje, czekam na ponowne połączenie"))
+            await wiz_push(st)
+            await asyncio.sleep(8)
+            t_end = now() + 120
+            while now() < t_end and not (d.connected() and d.status == "connected"):
+                await asyncio.sleep(2)
+            if not d.connected():
+                wiz_say(st, tr("radio nie połączyło się ponownie w 2 minuty: połącz je ręcznie i sprawdź klucz"), False)
+                st["ok"] = False
+                return
+            got = str((d.mc.self_info or {}).get("public_key") or "").lower()
+            if got == expect_pub:
+                wiz_say(st, tr("klucz zweryfikowany: {k}…", k=got[:8]))
+            else:
+                wiz_say(st, tr("KLUCZ SIĘ NIE ZGADZA (oczekiwano {a}…, jest {b}…)", a=expect_pub[:8], b=got[:8]), False)
+                st["ok"] = False
+                return
+            WIZ_KEYS.pop(tok, None)
+        if plan.get("advert"):
+            try:
+                async with d.lock:
+                    r = await c.send_advert(flood=True)
+                wiz_say(st, tr("anons (flood): {result}", result=r.type.name), ok_event(r))
+            except Exception as e:
+                wiz_say(st, tr("anons: {why}", why=e), False)
+        try:
+            fn, hk = await bot_profile_save(d)
+            wiz_say(st, tr("zapisano profil bota {file}", file=fn))
+        except Exception as e:
+            wiz_say(st, tr("zapis profilu bota: {why}", why=e), False)
+    except Exception as e:
+        traceback.print_exc()
+        wiz_say(st, tr("błąd kreatora: {why}", why=e), False)
+        st["ok"] = False
+    finally:
+        st["ok"] = st.get("ok", True) and all(x["ok"] for x in st["log"])  # każdy nieudany krok (też nieprzerywający) to „z uwagami"
+        wiz_say(st, tr("gotowe") if st["ok"] else tr("zakończono z uwagami: sprawdź dziennik powyżej"), st["ok"])
+        await wiz_push(st, True)
+        await d.push_status()
+        await broadcast({"type": "devices_changed"})
+
+
+async def op_bot_radio_apply(body):
+    d = dev_of(body)
+    plan = body.get("plan") or {}
+    name = str(plan.get("name") or "").strip()
+    if not name or len(name.encode("utf-8")) > 31:
+        raise ValueError(tr("nazwa radia: 1–31 bajtów"))
+    plan["name"] = name
+    for k, lim in (("lat", 90), ("lon", 180)):  # pozycja wpisana recznie: obie wspolrzedne albo zadna
+        v = plan.get(k)
+        if v in (None, ""):
+            plan[k] = None
+            continue
+        try:
+            plan[k] = float(str(v).replace(",", "."))
+        except ValueError:
+            raise ValueError(tr("pozycja: wpisz liczby (np. 52.3247 i 21.0880)"))
+        if abs(plan[k]) > lim:
+            raise ValueError(tr("pozycja poza zakresem"))
+    if (plan["lat"] is None) != (plan["lon"] is None):
+        raise ValueError(tr("pozycja: podaj obie współrzędne albo żadnej"))
+    src = plan.get("source")
+    if src and (src not in devices or not devices[src].connected() or src == d.id):
+        raise ValueError(tr("radio źródłowe musi być połączone i inne niż konfigurowane"))
+    if plan.get("channels") and not src:
+        raise ValueError(tr("żeby skopiować kanały, wskaż radio źródłowe"))
+    st = {"id": int(now() * 1000), "log": [], "ok": True}
+    asyncio.create_task(run_bot_wizard(d, plan, st))
+    return {"id": st["id"]}
+
+
 async def send_dm_tracked(d, c, text):
     t0 = now()
     ts = int(time.time())
@@ -2348,7 +2695,7 @@ async def send_dm_tracked(d, c, text):
 
 
 async def op_send_dm(body):
-    d = dev_of(body)
+    d = dev_of(body, tx=True)
     check_text_len(body["text"], 158)
     peer = str(body["peer"]).lower()
     if d.cont.get("complete", True) and not any(k.startswith(peer) for k in d.mc.contacts):
@@ -2360,7 +2707,7 @@ async def op_send_dm(body):
 
 async def op_msg_retry(body):
     """Ponawia wiadomosc prywatna bez ACK: kasuje zapamietana trase (wymusza flood) i wysyla jeszcze raz."""
-    d = dev_of(body)
+    d = dev_of(body, tx=True)
     row = db.execute("select peer, text, me from messages where id=? and kind='dm' and direction='out'",
                      (int(body["id"]),)).fetchone()
     if not row:
@@ -2374,7 +2721,7 @@ async def op_msg_retry(body):
 
 
 async def op_advert(body):
-    d = dev_of(body)
+    d = dev_of(body)  # anons radia bota wolno wyslac (pojedynczy, z kreatora albo recznie); automatycznych nie ma
     async with d.lock:
         r = await d.mc.commands.send_advert(flood=bool(body.get("flood", True)))
     if not ok_event(r):
@@ -2385,7 +2732,7 @@ async def op_advert(body):
 async def op_advert_all(body):
     res = {}
     for d in devices.values():
-        if d.connected():
+        if d.connected() and not d.bot_only:  # radio bota nie bierze udzialu w zbiorczych anonsach
             try:
                 async with d.lock:
                     r = await d.mc.commands.send_advert(flood=bool(body.get("flood", True)))
@@ -3700,7 +4047,7 @@ async def op_rpt_list(body):
 
 
 async def op_rpt_status(body):
-    d = dev_of(body)
+    d = dev_of(body, tx=True)
     c = find_rpt(d, body.get("key"))
     r = None
     for _ in range(3):  # pakiety radiowe sie gubia: do 3 prob po 20 s
@@ -3773,7 +4120,7 @@ async def op_rpt_neighbours(body):
 
 
 async def op_rpt_login(body):
-    d = dev_of(body)
+    d = dev_of(body, tx=True)
     c = find_rpt(d, body.get("key"))
     async with d.lock:
         r = await d.mc.commands.send_login_sync(c, body["password"], timeout=30)
@@ -3806,7 +4153,7 @@ async def rpt_cmd(d, c, cmd, wait=20):
 
 
 async def op_rpt_cmd(body):
-    d = dev_of(body)
+    d = dev_of(body, tx=True)
     c = find_rpt(d, body.get("key"))
     return {"sent": True, "reply": await rpt_cmd(d, c, body["cmd"])}
 
@@ -3850,7 +4197,7 @@ async def op_rpt_poll_set(body):
 
 # ---------------------------------------------------------------- API: ping, trasy
 async def op_ping(body):
-    d = dev_of(body)
+    d = dev_of(body, tx=True)
     c = d.contact(body["key"])
     n = max(1, min(int(body.get("count", 3)), 5))
     is_rpt = c.get("type") in (2, 3)
@@ -3891,7 +4238,7 @@ async def op_path_discovery(body):
 
 
 async def op_trace(body):
-    d = dev_of(body)
+    d = dev_of(body, tx=True)
     hops = body["hops"]  # lista kluczy kontaktow (repeaterow) w kolejnosci
     size = int(body.get("hash_bytes", 2))
     if size not in (1, 2, 4, 8):
@@ -4110,7 +4457,7 @@ async def run_test(d, body, tid):
 
 
 async def op_run_test(body):
-    d = dev_of(body)
+    d = dev_of(body, tx=True)
     tid = int(now() * 1000)
     asyncio.create_task(run_test(d, body, tid))
     return {"id": tid}
@@ -4377,7 +4724,7 @@ async def sampler():
             try:
                 await d.sample()
                 await d.link_ping()
-                if d.connected() and d.cont.get("complete") and now() - d.last_sync > 1800:  # co 30 min pelna zgodnosc z tabela radia
+                if d.connected() and not d.bot_only and d.cont.get("complete") and now() - d.last_sync > 1800:  # co 30 min pelna zgodnosc z tabela radia
                     await sync_contacts(d)
             except Exception:
                 traceback.print_exc()

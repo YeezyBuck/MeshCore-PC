@@ -494,6 +494,7 @@ canvas{width:100%;height:170px;display:block}
       <label>prefiks komend <input id="bpre" size="3" maxlength="3" style="width:50px"></label>
     </div>
     <div class="row" id="bcmds"></div>
+    <div class="row"><label><input type="checkbox" id="bneed"> odpowiadaj tylko na wiadomości usłyszane przez radio bota (hopy i SNR w odpowiedzi dotyczą wtedy jego)</label></div>
     <div class="row"><label>repeater do komendy status <select id="brpt"></select></label></div>
     <div class="row">
       <label>odpowiedź na kanale najwyżej co <input type="number" id="bcc" min="10" max="3600" style="width:70px"> s</label>
@@ -502,6 +503,59 @@ canvas{width:100%;height:170px;display:block}
     </div>
     <div class="row"><label>ignoruj też tych nadawców (po przecinku) <input id="big" class="wide" autocomplete="off"></label></div>
     <div class="row"><button class="b" id="bsave">Zapisz ustawienia</button></div>
+  </div>
+  <div class="card">
+    <h3>Radio bota</h3>
+    <div class="mute">Radio w trybie „tylko bot” nie wczytuje kontaktów (łączy się szybciej i stabilniej) i nie nadaje niczego poza odpowiedziami bota: ani wiadomości, ani anonsów zbiorczych, ani testów. Pozostałe radia działają jak dotąd.</div>
+    <div class="row">
+      <label>radio <select id="brd"></select></label>
+      <label><input type="checkbox" id="bro"> tylko bot</label>
+      <span class="mute" id="brstate"></span>
+    </div>
+    <div class="row">
+      <label>pozycja radia: szerokość <input id="bplat" size="9"></label>
+      <label>długość <input id="bplon" size="9"></label>
+      <button class="b s" id="bppos">Ustaw pozycję</button>
+      <span class="mute">(to, co widzą inni na mapach po anonsie radia)</span>
+    </div>
+    <div class="row">
+      <button class="b" id="bwopen">Konfiguruj radio bota…</button>
+      <button class="b s" id="bpsave">Zapisz profil bota</button>
+      <select id="bpfile"></select>
+      <button class="b s" id="bprest">Odtwórz profil w wybranym radiu</button>
+    </div>
+    <div id="bwpanel" hidden>
+      <hr>
+      <div class="warn">Kreator zapisuje ustawienia w radiu. Przed zmianą robi kopię obecnego stanu (z kluczem). Niczego nie nadaje, poza opcjonalnym jednym anonsem na końcu.</div>
+      <div class="row">
+        <label>radio do skonfigurowania <select id="bwdev"></select></label>
+        <button class="b s" id="bwread">Pokaż, co ma teraz</button>
+      </div>
+      <pre id="bwnow" class="mute" style="white-space:pre-wrap"></pre>
+      <div class="row"><label>nazwa radia <input id="bwname" value="ChairForceOneBOT" maxlength="31"></label></div>
+      <div class="row">
+        <label>skopiuj z radia <select id="bwsrc"></select></label>
+        <label><input type="checkbox" id="bwcopy" checked> parametry radiowe, moc, pozycja, zakres, tryb haszy</label>
+      </div>
+      <div class="row">
+        <label>własna pozycja radia: szerokość <input id="bwlat" size="9" placeholder="52.3247"></label>
+        <label>długość <input id="bwlon" size="9" placeholder="21.0880"></label>
+        <span class="mute">(puste: bez zmiany albo z radia źródłowego)</span>
+      </div>
+      <div class="row"><span class="mute">kanały do skopiowania (z klucza kanału):</span><span id="bwchans"></span></div>
+      <div class="row">
+        <label><input type="radio" name="bwid" id="bwid_keep" checked> zostaw obecny klucz radia</label>
+        <label><input type="radio" name="bwid" id="bwid_new"> nowa tożsamość (nowy klucz)</label>
+        <button class="b s" id="bwgen" disabled>Losuj klucz</button>
+        <span class="mute" id="bwpub"></span>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="bwclr"> usuń kontakty z radia</label>
+        <label><input type="checkbox" id="bwadv"> wyślij jeden anons (flood) na końcu</label>
+      </div>
+      <div class="row"><button class="b" id="bwgo">Wykonaj</button> <button class="b s" id="bwclose">Zamknij</button></div>
+      <pre id="bwlog"></pre>
+    </div>
   </div>
   <div class="card">
     <h3>Podgląd odpowiedzi <span class="mute" style="font-weight:normal">(niczego nie wysyła)</span></h3>
@@ -1782,8 +1836,9 @@ async function loadBotTab() {
   $('#bpre').value = c.prefix; $('#bcc').value = c.cool_chan; $('#bcu').value = c.cool_user; $('#bib').checked = c.ignore_bots; $('#big').value = (c.ignore || []).join(', ');
   const cm = $('#bcmds'); cm.innerHTML = ''; cm.append(el('span', {className: 'mute', textContent: t('Komendy:')}));
   r.cmds.forEach(k => { const cb = el('input', {type: 'checkbox', id: 'bc_' + k}); cb.checked = c.cmds[k]; cm.append(el('label', {}, cb, ' ' + c.prefix + k)); });
-  $('#bon').checked = c.enabled;
-  $('#bstate').textContent = c.enabled ? (r.ready ? t('działa: odpowiada na {chan} radiem {dev}', {chan: c.channel, dev: (r.devices.find(d => d.id === c.device) || {}).name || c.device}) : t('włączony, ale radio nie jest połączone albo nie ma tego kanału: bot milczy')) : t('wyłączony');
+  $('#bon').checked = c.enabled; $('#bneed').checked = c.need_heard !== false;
+  $('#bstate').textContent = c.enabled ? (r.ready ? t('działa: odpowiada na {chan} radiem {dev}', {chan: c.channel, dev: (r.devices.find(d => d.id === c.device) || {}).name || c.device}) : t('włączony, ale bot milczy: {why}', {why: r.problem || '?'})) : (r.problem ? t('wyłączony ({why})', {why: r.problem}) : t('wyłączony'));
+  loadBotRadio().catch(() => {});
   const pv = $('#bprev'); pv.innerHTML = '';
   r.cmds.forEach(k => { const b = el('button', {className: 'b s', textContent: c.prefix + k}); b.onclick = () => act(b, async () => { $('#bprevout').textContent = (await api('bot_preview', {cmd: k})).reply; }); pv.append(b); });
   botLog(r.log);
@@ -1799,8 +1854,56 @@ function botLog(rows) {
     el('td', {textContent: x.kind === 'reply' ? '→ ' + x.reply : x.note, className: x.kind === 'error' ? 'bad' : x.kind === 'reply' ? '' : 'mute'}))));
 }
 const botForm = () => ({device: $('#bdev').value, channel: $('#bchan').value, rpt: $('#brpt').value, prefix: $('#bpre').value, cool_chan: +$('#bcc').value, cool_user: +$('#bcu').value,
-  ignore_bots: $('#bib').checked, ignore: $('#big').value, cmds: Object.fromEntries(BOT.cmds.map(k => [k, $('#bc_' + k).checked])), enabled: $('#bon').checked});
+  ignore_bots: $('#bib').checked, need_heard: $('#bneed').checked, ignore: $('#big').value, cmds: Object.fromEntries(BOT.cmds.map(k => [k, $('#bc_' + k).checked])), enabled: $('#bon').checked});
 async function botSave(extra) { BOT = await api('bot_set', Object.assign(botForm(), extra || {})); toast(t('Zapisano')); loadBotTab().catch(() => {}); }
+
+// ---------- radio bota: tryb "tylko bot", kreator, profil
+let BW_TOKEN = '', BW_ID = 0;
+async function loadBotRadio() {
+  const s = $('#brd'), cur = s.value || BOT.cfg.device || ''; s.innerHTML = '';
+  BOT.devices.forEach(d => s.append(el('option', {value: d.id, textContent: d.name + (d.connected ? '' : ' ' + t('(niepołączone)'))})));
+  s.value = BOT.devices.some(d => d.id === cur) ? cur : ((BOT.devices[0] || {}).id || '');
+  botRadioState();
+  const pf = $('#bpfile'); pf.innerHTML = '';
+  (await api('backup_list')).filter(x => x.kind === 'bot').forEach(x => pf.append(el('option', {value: x.file, textContent: x.created + ' · ' + x.device + (x.has_key ? ' · ' + t('z kluczem') : '')})));
+  if (!pf.options.length) pf.append(el('option', {value: '', textContent: t('brak profili bota')}));
+}
+function botRadioState() {
+  const d = BOT.devices.find(x => x.id === $('#brd').value) || {};
+  $('#bro').checked = !!d.bot_only; $('#brstate').textContent = d.bot_only ? t('to radio działa tylko dla bota') : '';
+  $('#bplat').value = d.lat != null ? d.lat : ''; $('#bplon').value = d.lon != null ? d.lon : '';
+}
+function bwFill() {
+  const conn = BOT.devices.filter(d => d.connected), sd = $('#bwdev'), ss = $('#bwsrc'); const cd = sd.value, cs = ss.value;
+  sd.innerHTML = ''; conn.forEach(d => sd.append(el('option', {value: d.id, textContent: d.name}))); sd.value = conn.some(d => d.id === (cd || $('#brd').value)) ? (cd || $('#brd').value) : ((conn[0] || {}).id || '');
+  ss.innerHTML = ''; ss.append(el('option', {value: '', textContent: t('(nie kopiuj)')}));
+  conn.filter(d => d.id !== sd.value).forEach(d => ss.append(el('option', {value: d.id, textContent: d.name})));
+  ss.value = [...ss.options].some(o => o.value === cs) ? cs : (BOT.cfg.device && BOT.cfg.device !== sd.value && conn.some(d => d.id === BOT.cfg.device) ? BOT.cfg.device : '');
+  bwChans();
+}
+function bwChans() {
+  const src = BOT.devices.find(d => d.id === $('#bwsrc').value), box = $('#bwchans'); box.innerHTML = '';
+  if (!src) { box.append(el('span', {className: 'mute', textContent: t('(wybierz radio źródłowe)')})); return; }
+  src.channels.forEach(n => { const cb = el('input', {type: 'checkbox', value: n}); cb.checked = n === BOT.cfg.channel; box.append(el('label', {style: 'margin-right:10px'}, cb, ' ' + n)); });
+}
+function bwLog(rows) { $('#bwlog').textContent = rows.map(x => x.t + '  ' + (x.ok ? '✓ ' : '✗ ') + x.s).join('\n'); }
+async function bwRun() {
+  const dev = $('#bwdev').value, name = $('#bwname').value.trim(), isNew = $('#bwid_new').checked;
+  if (!dev) throw new Error(t('wybierz radio'));
+  if (!name) throw new Error(t('podaj nazwę radia'));
+  if (isNew && !BW_TOKEN) throw new Error(t('najpierw wylosuj nowy klucz'));
+  const chans = [...$('#bwchans').querySelectorAll('input:checked')].map(x => x.value);
+  const lines = [t('Radio: {dev}', {dev: $('#bwdev').selectedOptions[0].textContent}), t('Nazwa: {name}', {name}),
+    isNew ? t('Nowy klucz (zastąpi obecny; radio się zrestartuje)') : t('Klucz: bez zmian'),
+    $('#bwsrc').value ? t('Kopiowanie z: {dev}', {dev: $('#bwsrc').selectedOptions[0].textContent}) + (chans.length ? ' · ' + chans.join(', ') : '') : '',
+    $('#bwlat').value.trim() ? t('Pozycja: {lat}, {lon}', {lat: $('#bwlat').value.trim(), lon: $('#bwlon').value.trim()}) : '',
+    $('#bwclr').checked ? t('Kontakty w radiu zostaną usunięte') : '', $('#bwadv').checked ? t('Na końcu zostanie wysłany jeden anons (flood)') : ''].filter(Boolean);
+  if (!confirm(lines.join('\n') + '\n\n' + t('Przed zmianą zostanie zapisana kopia obecnego stanu radia. Kontynuować?'))) return;
+  $('#bwlog').textContent = t('Start…');
+  const r = await api('bot_radio_apply', {device: dev, plan: {name, source: $('#bwsrc').value || '', copy_params: $('#bwcopy').checked, channels: chans,
+    lat: $('#bwlat').value.trim(), lon: $('#bwlon').value.trim(), identity: isNew ? BW_TOKEN : 'keep', clear_contacts: $('#bwclr').checked, advert: $('#bwadv').checked}});
+  BW_ID = r.id;
+}
 async function loadTestTab() {
   const d = curDev(); const list = (await api('rpt_list', {device: d.id})); const s = $('#t_rptsel'); s.innerHTML = '';
   list.forEach(r => s.append(el('option', {value: r.key, textContent: r.name})));
@@ -1897,6 +2000,7 @@ function connectWS() {
     else if (m.type === 'channels_synced') toast(t('Radio {dev}: wyrównano kanały. Dodane: {added} · usunięte: {removed}', {dev: (state.devices.find(d => d.id === m.device) || {}).name || m.device, added: m.added.join(', ') || '-', removed: m.removed.join(', ') || '-'}));
     else if (m.type === 'channels_imported') toast(t('Zaimportowano z radia {dev} nowe kanały: {list}', {dev: (state.devices.find(d => d.id === m.device) || {}).name || m.device, list: m.names.join(', ')}));
     else if (m.type === 'bot_log') { if (state.tab === 'bot') loadBotTab().catch(() => {}); }
+    else if (m.type === 'bot_wizard') { if (m.id === BW_ID) { bwLog(m.log); if (m.done) loadBotTab().catch(() => {}); } }
     else if (m.type === 'rx_path') { if (state.tab === 'map' && typeof MAP !== 'undefined') MAP.pulse(m.chain); }
     else if (m.type === 'test') showTestLog(m); };
   ws.onclose = () => setTimeout(connectWS, 3000);
@@ -1998,6 +2102,35 @@ async function init() {
   B('#ccopy', async () => { const r = await api('contacts_copy', {from: state.sel, to: $('#ccopyto').value, only_fav: true}); toast(t('Skopiowano ulubionych: {n}', {n: r.copied})); });
   B('#ucheck', checkUpdates);
   $('#bdev').onchange = () => botChannels(''); B('#bsave', () => botSave()); B('#blref', loadBotTab);
+  $('#brd').onchange = botRadioState;
+  $('#bro').onchange = e => {
+    const dev = $('#brd').value, on = e.target.checked, nm = ($('#brd').selectedOptions[0] || {}).textContent || dev;
+    if (on && !confirm(t('Ustawić {dev} jako radio tylko dla bota? Przestanie nadawać cokolwiek poza odpowiedziami bota i nie będzie wczytywać kontaktów. Zostanie połączone od nowa.', {dev: nm}))) { e.target.checked = false; return; }
+    api('device_update', {device: dev, bot_only: on}).then(() => { toast(t('Zapisano')); return loadBotTab(); }).catch(x => { toast(x.message, true); loadBotTab().catch(() => {}); });
+  };
+  B('#bppos', async () => {
+    const la = parseFloat($('#bplat').value.replace(',', '.')), lo = parseFloat($('#bplon').value.replace(',', '.'));
+    if (!isFinite(la) || !isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) throw new Error(t('pozycja: wpisz liczby (np. 52.3247 i 21.0880)'));
+    const r = await api('settings_set', {device: $('#brd').value, settings: {coords: [la, lo]}});
+    if ((r.failed || []).length) throw new Error(r.failed.join(', '));
+    toast(t('Zapisano')); loadBotTab().catch(() => {});
+  });
+  B('#bwopen', async () => { $('#bwpanel').hidden = false; BW_TOKEN = ''; $('#bwpub').textContent = ''; $('#bwlog').textContent = ''; bwFill(); });
+  B('#bwclose', async () => { $('#bwpanel').hidden = true; });
+  $('#bwdev').onchange = bwFill; $('#bwsrc').onchange = bwChans;
+  document.querySelectorAll('input[name=bwid]').forEach(x => x.onchange = () => { $('#bwgen').disabled = !$('#bwid_new').checked; });
+  B('#bwread', async () => { const r = await api('bot_radio_read', {device: $('#bwdev').value});
+    $('#bwnow').textContent = [t('Nazwa: {name}', {name: r.name}), t('Klucz: {k}…', {k: r.pubkey}), t('Radio: {f} MHz, BW {bw}, SF {sf}, CR {cr}, moc {tx} dBm', {f: r.radio[0], bw: r.radio[1], sf: r.radio[2], cr: r.radio[3], tx: r.tx}),
+      t('Zakres: {s}, tryb haszy: {h}', {s: r.scope || '-', h: r.path_hash_mode}), t('Kanały: {c}', {c: r.channels.join(', ') || '-'})].join('\n'); });
+  B('#bwgen', async () => { const r = await api('bot_identity_new'); BW_TOKEN = r.token; $('#bwpub').textContent = t('nowy klucz zaczyna się od {k}… (klucz prywatny zostaje na serwerze)', {k: r.short}); });
+  B('#bwgo', bwRun);
+  B('#bpsave', async () => { const r = await api('bot_profile_save', {device: $('#brd').value}); toast(t('Zapisano profil: {f}', {f: r.file}) + (r.has_key ? '' : ' ' + t('(bez klucza)'))); loadBotRadio().catch(() => {}); });
+  B('#bprest', async () => {
+    const f = $('#bpfile').value, nm = ($('#brd').selectedOptions[0] || {}).textContent || '';
+    if (!f) throw new Error(t('brak profilu do odtworzenia'));
+    if (!confirm(t('Zapisać profil bota w radiu {dev}? Nadpisze jego nazwę, parametry, kanały i klucz (radio się zrestartuje), a radio zostanie oznaczone jako tylko dla bota.', {dev: nm}))) return;
+    const r = await api('bot_radio_restore', {device: $('#brd').value, file: f}); alert((r.log || []).join('\n')); loadBotTab().catch(() => {});
+  });
   $('#bon').onchange = e => {
     if (e.target.checked && !confirm(t('Włączyć bota? Będzie nadawał na kanale {chan} radiem {dev}, w odpowiedzi na komendy innych osób (z limitami). Zacznij od kanału testowego.', {chan: $('#bchan').value || '?', dev: ($('#bdev').selectedOptions[0] || {}).textContent || '?'}))) { e.target.checked = false; return; }
     botSave().catch(x => { toast(x.message, true); loadBotTab().catch(() => {}); });

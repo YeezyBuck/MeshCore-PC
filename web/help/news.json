@@ -1,5 +1,32 @@
 [
  {
+  "version": "1.0.65",
+  "pl": [
+   "**Radio tylko dla bota** i kreator **Konfiguruj radio bota…** (zakładka Bot): konfiguracja radia od A do Z (nazwa, parametry, kanały z kluczami, nowy klucz z weryfikacją, anons), zapis i odtwarzanie profilu bota. Bot odpowiada tylko na to, co usłyszało jego radio, a przy problemie (brak radia lub kanału) mówi, co jest nie tak."
+  ],
+  "en": [
+   "**Bot-only radio** and the **Set up the bot radio…** wizard (Bot tab): full configuration of a radio (name, parameters, channels with keys, a new key with verification, advert), saving and restoring a bot profile. The bot answers only what its own radio heard and says what is wrong when it cannot (no radio or channel)."
+  ]
+ },
+ {
+  "version": "1.0.64",
+  "pl": [
+   "Naprawiony status „nie słyszałem żadnego powtórzenia” przy dłuższych wiadomościach (także odpowiedziach bota): echo było, ale program go nie rozpoznawał."
+  ],
+  "en": [
+   "Fixed the “no repeat heard” status for longer messages (including bot replies): the echo was there but the program did not recognise it."
+  ]
+ },
+ {
+  "version": "1.0.63",
+  "pl": [
+   "Bot czeka z odpowiedzią dłużej przy większej liczbie skoków (4 s + 2 s na skok), żeby nie wchodzić w falę powtórzeń."
+  ],
+  "en": [
+   "The bot waits longer before replying when the message came over more hops (4 s + 2 s per hop), so it does not collide with the wave of repeats."
+  ]
+ },
+ {
   "version": "1.0.62",
   "pl": [
    "Bot: **`!ping`** jest krótki (skoki i SNR), a nowa komenda **`!path`** podaje trasę przez przemienniki i odległość do pytającego, gdy da się je ustalić."

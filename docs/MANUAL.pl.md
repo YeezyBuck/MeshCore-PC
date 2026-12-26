@@ -164,6 +164,20 @@ Nieznane i wyłączone komendy są ignorowane bez odpowiedzi.
 - tuż po połączeniu radia (pierwsze 30 s) nie odpowiada, bo radio oddaje wtedy zaległe wiadomości,
 - nie zmienia niczego w radiach ani w repeaterach; ustawienia bota są zablokowane przy dostępie zdalnym.
 
+**Radio tylko dla bota:** w zakładce Bot, w karcie **Radio bota**, możesz oznaczyć wybrane radio jako **tylko bot**. Takie radio nie wczytuje kontaktów (łączy się szybciej i stabilniej) i nie nadaje niczego poza odpowiedziami bota: nie wyśle wiadomości z czatu ani anonsu zbiorczego, nie weźmie udziału w testach, pingu i trace. Pozostałe radia działają jak dotąd. Gdy włączona jest opcja **odpowiadaj tylko na wiadomości usłyszane przez radio bota** (domyślnie tak), bot odpisuje tylko na to, co jego radio samo odebrało, a liczba skoków, SNR i trasa w odpowiedzi pochodzą z jego radia, nie z innego, które usłyszało wiadomość pierwsze.
+
+**Kreator „Konfiguruj radio bota…”** prowadzi przez całą konfigurację radia (BLE, firmware companion), także takiego, które ma już swój klucz:
+1. **Kopia zabezpieczająca** obecnego stanu radia, z kluczem prywatnym (kopie z kluczem są niedostępne przy dostępie zdalnym i nie należą do repozytorium).
+2. **Nazwa** radia (np. ChairForceOneBOT), opcjonalna **własna pozycja** (szerokość i długość; to widzą inni na mapach po anonsie radia, a bez wpisu zostaje pozycja skopiowana albo dotychczasowa) i opcjonalnie **skopiowanie z innego połączonego radia**: parametrów radiowych, mocy, pozycji, zakresu (scope) i trybu haszy ścieżki, oraz wybranych **kanałów razem z kluczami kanałów** (bot musi mieć ten sam kanał).
+3. Zawsze: wyłączone automatyczne dodawanie kontaktów i ręczny tryb dodawania, żeby radio bota nie zbierało kontaktów. Opcjonalnie **usunięcie kontaktów** z radia.
+4. **Tożsamość:** zostaje obecny klucz albo **nowy klucz** (Ed25519 losowany przez program; przy losowaniu unika kolizji początku klucza ze znanymi repeaterami). Klucz prywatny zostaje na serwerze i nie jest nigdzie pokazywany. Po wgraniu radio się restartuje, a program sprawdza, czy klucz publiczny odczytany z radia zgadza się z wylosowanym.
+5. Opcjonalnie **jeden anons (flood)** na końcu, żeby inni zobaczyli nowe radio. To jedyna rzecz, jaką kreator nadaje.
+6. Radio zostaje oznaczone jako tylko dla bota i wskazane jako radio bota, a program zapisuje **profil bota**.
+
+**Pozycję radia** można też zmienić w każdej chwili w karcie **Radio bota** (pola szerokość/długość i przycisk **Ustaw pozycję**), bez uruchamiania kreatora.
+
+**Profil bota** (ustawienia, kanały i klucz) można zapisać w każdej chwili przyciskiem **Zapisz profil bota** i **odtworzyć w innym radiu** (np. po awarii): radio dostaje te same ustawienia i ten sam klucz, więc bot zachowuje tożsamość. Kreator i profile są zablokowane przy dostępie zdalnym.
+
 **Podgląd odpowiedzi** pokazuje, co bot by odpisał, niczego nie wysyłając. **Dziennik bota** pokazuje, kto o co pytał i co bot zrobił (albo dlaczego pominął).
 
 ## Aktualizacje
@@ -211,6 +225,18 @@ Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloud
 **Nie widać nowej funkcji po aktualizacji:** odśwież stronę klawiszami Ctrl+F5.
 
 ## Co nowego
+
+**1.0.65**
+
+- **Radio tylko dla bota** i kreator **Konfiguruj radio bota…** (zakładka Bot): konfiguracja radia od A do Z (nazwa, parametry, kanały z kluczami, nowy klucz z weryfikacją, anons), zapis i odtwarzanie profilu bota. Bot odpowiada tylko na to, co usłyszało jego radio, a przy problemie (brak radia lub kanału) mówi, co jest nie tak.
+
+**1.0.64**
+
+- Naprawiony status „nie słyszałem żadnego powtórzenia” przy dłuższych wiadomościach (także odpowiedziach bota): echo było, ale program go nie rozpoznawał.
+
+**1.0.63**
+
+- Bot czeka z odpowiedzią dłużej przy większej liczbie skoków (4 s + 2 s na skok), żeby nie wchodzić w falę powtórzeń.
 
 **1.0.62**
 
