@@ -47,6 +47,8 @@ Więcej: [kiedy coś nie działa](#kiedy-coś-nie-działa).
 
 **Nieprzeczytane:** licznik przy kanale albo rozmowie znika dopiero po jej otwarciu (program pamięta to po swojej stronie, więc odświeżenie strony go nie kasuje). Nowe wiadomości w otwartej rozmowie mają kolorową kreskę z lewej i linię **nowe wiadomości**. Kliknięcie w sam licznik albo **Oznacz wszystko jako przeczytane** oznacza rozmowy bez otwierania.
 
+**Odpowiadanie na kanale:** przy wiadomości od kogoś jest przycisk **↩**. Wstawia on w polu pisania `@[Nazwa] ` (tak zwracają się do siebie ludzie i boty w MeshCore, a program rozpoznaje to jako wiadomość „do Ciebie”) i ustawia kursor za nim. Kolejne kliknięcie podmienia zwrot, nie dopisuje drugiego. Wiadomość wciąż mieści się w limicie 160 bajtów razem z nazwą.
+
 **Wiadomości do Ciebie na kanałach:** wiadomość, w której ktoś zwraca się do Ciebie (np. odpowiedź bota z `@[nazwa]`, `@nazwa` albo samą nazwą), ma bursztynową kreskę i dopisek **↩ do Ciebie**. Odpowiedź bota **bez nazwy**, która przyszła do 45 s po Twojej wiadomości na tym samym kanale, jest oznaczona przerywaną kreską jako **prawdopodobnie do Ciebie**; jeśli w tym czasie pytał też ktoś inny, nie jest oznaczana. Przy kanale obok licznika jest znaczek **@N** z liczbą nieprzeczytanych wiadomości do Ciebie.
 
 ## Kontakty
@@ -227,6 +229,10 @@ Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloud
 **Nie widać nowej funkcji po aktualizacji:** odśwież stronę klawiszami Ctrl+F5.
 
 ## Co nowego
+
+**1.0.70**
+
+- Na kanale przy wiadomości od kogoś jest przycisk **↩**: wstawia `@[Nazwa] ` w polu pisania, żeby odpowiedzieć konkretnej osobie.
 
 **1.0.69**
 

@@ -1034,6 +1034,12 @@ function relStep(ctx, m) {
   if (ctx.lastOut != null && m.ts - ctx.lastOut <= 45 && /bot/i.test(m.sender || '') && !m.text.includes('@') && REPLY_LOOK.test(m.text) && !ctx.others.length) return 'likely';
   return '';
 }
+function replyTo(name) {  // @[nazwa] na poczatku wiadomosci; kolejne klikniecie podmienia poprzednie zwrocenie sie, nie dopisuje drugiego
+  const i = $('#msgtext'), tag = '@[' + String(name).replace(/[\[\]]/g, '') + '] ';
+  i.value = tag + i.value.replace(/^\s*@\[[^\]]*\]\s*/, '');
+  i.focus(); i.setSelectionRange(tag.length, tag.length);
+  i.dispatchEvent(new Event('input'));
+}
 function msgEl(m) {
   const rel = m.kind === 'chan' && m.direction === 'in' ? (m._rel !== undefined ? m._rel : (mentionsMe(m.text) ? 'direct' : '')) : '';
   const e = el('div', {className: 'm' + (m.direction === 'out' ? ' out' : '') + (rel === 'direct' ? ' mention' : rel === 'likely' ? ' likely' : ''), id: 'm' + m.id});
@@ -1045,7 +1051,13 @@ function msgEl(m) {
   else if (m.direction === 'out') who = t('Ja') + (via ? ' (' + via + ')' : '') + ' → ' + chanLabel(state.chans[chanIds().indexOf(m.chan_key)] || state.chans[m.chan] || m.chan);
   const dev = m.direction === 'out' ? (others.length ? t('słyszał też: {list}', {list: others.join(', ')}) : '') : (devs.length ? t('odebrano: {list}', {list: devs.map(dn).join(', ')}) : '');
   const meta = [who, fmtH(m.ts), m.hops != null && m.direction === 'in' ? m.hops + ' hop' : '', m.snr != null ? 'SNR ' + m.snr : '', dev, rel === 'direct' ? t('↩ do Ciebie') : rel === 'likely' ? t('↩ prawdopodobnie do Ciebie') : ''].filter(Boolean).join(' · ');
-  e.append(el('small', {textContent: meta}), m.text);
+  const sm = el('small', {textContent: meta});
+  if (m.kind === 'chan' && m.direction === 'in' && m.sender) {  // odpowiedz: wstawia @[nazwa] w polu pisania
+    const rb = el('button', {className: 'b s', textContent: '↩', title: t('Odpowiedz: wstaw @[{name}] w polu pisania', {name: m.sender}), style: 'margin-left:8px;padding:0 7px'});
+    rb.onclick = ev => { ev.stopPropagation(); replyTo(m.sender); };
+    sm.append(rb);
+  }
+  e.append(sm, m.text);
   if (m.direction === 'out') { applyStatus(e, m); if (m.kind === 'dm' && (m.status === 'ack' || m.status === 'noack')) addDmRoute(e, m); }
   else if (m.kind === 'dm') addDmRoute(e, m);
   return e;

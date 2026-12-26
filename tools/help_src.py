@@ -73,6 +73,8 @@ More: [[trouble|when something does not work]]."""),
 
 **Nieprzeczytane:** licznik przy kanale albo rozmowie znika dopiero po jej otwarciu (program pamięta to po swojej stronie, więc odświeżenie strony go nie kasuje). Nowe wiadomości w otwartej rozmowie mają kolorową kreskę z lewej i linię **nowe wiadomości**. Kliknięcie w sam licznik albo **Oznacz wszystko jako przeczytane** oznacza rozmowy bez otwierania.
 
+**Odpowiadanie na kanale:** przy wiadomości od kogoś jest przycisk **↩**. Wstawia on w polu pisania `@[Nazwa] ` (tak zwracają się do siebie ludzie i boty w MeshCore, a program rozpoznaje to jako wiadomość „do Ciebie”) i ustawia kursor za nim. Kolejne kliknięcie podmienia zwrot, nie dopisuje drugiego. Wiadomość wciąż mieści się w limicie 160 bajtów razem z nazwą.
+
 **Wiadomości do Ciebie na kanałach:** wiadomość, w której ktoś zwraca się do Ciebie (np. odpowiedź bota z `@[nazwa]`, `@nazwa` albo samą nazwą), ma bursztynową kreskę i dopisek **↩ do Ciebie**. Odpowiedź bota **bez nazwy**, która przyszła do 45 s po Twojej wiadomości na tym samym kanale, jest oznaczona przerywaną kreską jako **prawdopodobnie do Ciebie**; jeśli w tym czasie pytał też ktoś inny, nie jest oznaczana. Przy kanale obok licznika jest znaczek **@N** z liczbą nieprzeczytanych wiadomości do Ciebie.""",
   """**Channels** are shared by all your radios: the same history, whatever slot the channel sits in on a given radio. You send from the radio selected in the top bar.
 
@@ -87,6 +89,8 @@ More: [[trouble|when something does not work]]."""),
 **Search:** the box above the conversation list searches the whole history (all channels and conversations). Type one or more words (all must appear; letter case and Polish diacritics do not matter) and narrow it if you like: channels or direct, sender, dates from-to. Clicking a result opens that conversation at the message and highlights it. Newest results come first (up to 100 at a time).
 
 **Unread:** the counter next to a channel or conversation disappears only when you open it (the program remembers this itself, so refreshing the page does not clear it). New messages in an open conversation have a coloured bar on the left and a **new messages** line. Clicking the counter itself or **Mark all as read** marks conversations without opening them.
+
+**Replying on a channel:** a message from someone else has a **↩** button. It inserts `@[Name] ` into the message box (the way people and bots address each other in MeshCore, which the program recognises as a message “to you”) and puts the cursor after it. Clicking again replaces the address instead of adding a second one. The message still has to fit the 160-byte limit together with the name.
 
 **Messages to you on channels:** a message that addresses you (e.g. a bot reply with `@[name]`, `@name` or just the name) gets an amber bar and the note **↩ to you**. A bot reply **without a name** that arrives within 45 s after your own message on the same channel is marked with a dashed bar as **probably for you**; if someone else asked in that time it is not marked. Next to the counter of a channel there is an **@N** marker with the number of unread messages addressed to you."""),
 
@@ -407,6 +411,8 @@ The version number (1.0.N) grows with every change. After an update the program 
 ]
 
 NEWS = [
+ ("1.0.70", ["Na kanale przy wiadomości od kogoś jest przycisk **↩**: wstawia `@[Nazwa] ` w polu pisania, żeby odpowiedzieć konkretnej osobie."],
+            ["On a channel, a message from someone else has a **↩** button: it inserts `@[Name] ` in the message box to reply to that person."]),
  ("1.0.69", ["Kreator radia bota wymaga pozycji (bot bez pozycji nie ma sensu): wpisana wygrywa, w przeciwnym razie zostaje pozycja radia, potem ze źródła, a gdy jej nie ma, kreator prosi o wpisanie. Zawsze włącza udostępnianie pozycji w anonsach. Bot: opcja **odpowiadaj też na wiadomości z moich innych radiów** (domyślnie wyłączona), do testów z własnego radia; radio bota nigdy nie odpowiada samemu sobie."],
             ["The bot radio wizard requires a position (a bot without a position makes no sense): a typed one wins, otherwise the radio's own stays, then the source's, and if there is none it asks you to enter one. It always turns on sharing the position in adverts. Bot: the option **also answer messages from my other radios** (off by default), for tests from your own radio; the bot radio never answers itself."]),
  ("1.0.68", ["Kreator radia bota nie zeruje już udostępniania pozycji w anonsach ani telemetrii: zmienia tylko tryb dodawania kontaktów, a pozostałe ustawienia zostają takie, jakie radio miało (albo z radia źródłowego)."],

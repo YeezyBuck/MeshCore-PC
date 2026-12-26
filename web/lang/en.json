@@ -1020,5 +1020,6 @@
  "Pozycja: brak (wpisz poniżej)": "Position: none (enter it below)",
  "tryb ręcznego dodawania i pozycja w anonsach": "manual add mode and position in adverts",
  "to radio nie ma pozycji, a bot bez pozycji nie ma sensu: wpisz szerokość i długość": "this radio has no position and a bot without a position makes no sense: enter latitude and longitude",
- "odpowiadaj też na wiadomości z moich innych radiów (np. do testów z Lily); radio bota nigdy nie odpowiada samemu sobie": "also answer messages from my other radios (e.g. for tests with Lily); the bot radio never answers itself"
+ "odpowiadaj też na wiadomości z moich innych radiów (np. do testów z Lily); radio bota nigdy nie odpowiada samemu sobie": "also answer messages from my other radios (e.g. for tests with Lily); the bot radio never answers itself",
+ "Odpowiedz: wstaw @[{name}] w polu pisania": "Reply: insert @[{name}] in the message box"
 }

@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.0.70",
+  "pl": [
+   "Na kanale przy wiadomości od kogoś jest przycisk **↩**: wstawia `@[Nazwa] ` w polu pisania, żeby odpowiedzieć konkretnej osobie."
+  ],
+  "en": [
+   "On a channel, a message from someone else has a **↩** button: it inserts `@[Name] ` in the message box to reply to that person."
+  ]
+ },
+ {
   "version": "1.0.69",
   "pl": [
    "Kreator radia bota wymaga pozycji (bot bez pozycji nie ma sensu): wpisana wygrywa, w przeciwnym razie zostaje pozycja radia, potem ze źródła, a gdy jej nie ma, kreator prosi o wpisanie. Zawsze włącza udostępnianie pozycji w anonsach. Bot: opcja **odpowiadaj też na wiadomości z moich innych radiów** (domyślnie wyłączona), do testów z własnego radia; radio bota nigdy nie odpowiada samemu sobie."
