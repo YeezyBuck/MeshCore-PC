@@ -197,6 +197,8 @@ Gdy pliki na dysku są nowsze niż działający program (po `git pull` albo aktu
 
 Numer wersji (1.0.N) rośnie z każdą zmianą. Po aktualizacji program pokazuje okienko **Co nowego**, a pełna lista jest na końcu tej pomocy.
 
+**Baza danych i przechowywanie** (karta pod aktualizacjami): pokazuje rozmiar pliku bazy, liczbę wpisów, rozmiar i najstarszy wpis każdej tabeli. Raz na dobę program sam usuwa stare wpisy **dziennika odbioru** (domyślnie starsze niż 30 dni) i **pomiarów** szumu i CRC (starsze niż 365 dni); tylko te dwie tabele rosną bez końca (mniej więcej 1 MB na dobę, ok. 300–470 MB rocznie bez przycinania). Wiadomości, węzły, kanały i zasięg zostają (zasięg ma własny limit roku). Okresy zmienisz na karcie (0 = nie przycinaj; obowiązują od następnego przycinania). **Przytnij teraz** robi to od ręki, a gdy naraz ma zniknąć dużo wpisów (5000 albo więcej), program najpierw robi kopię bazy w folderze kopii (zostają dwie ostatnie). Po przycięciu wolne miejsce w pliku jest używane ponownie, więc plik przestaje rosnąć; **Skompaktuj bazę** zmniejsza sam plik (na kilka sekund program przestaje odpowiadać i potrzebuje wolnego miejsca ok. 1,3 raza rozmiaru bazy). Przycinanie i kompaktowanie są zablokowane przy dostępie zdalnym.
+
 ## Serwer z Linuksem
 
 Program może działać całą dobę na serwerze z Linuksem (np. maszyna wirtualna w Proxmoksie z adapterem Bluetooth) i być dostępny w przeglądarce z każdego urządzenia w sieci lokalnej: `http://ADRES_SERWERA:8765`.
@@ -210,6 +212,10 @@ Program może działać całą dobę na serwerze z Linuksem (np. maszyna wirtual
 ## Dostęp zdalny
 
 Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloudflare, włączany na żądanie, chroniony hasłem i TOTP. Przy dostępie zdalnym część operacji (zmiana ustawień, instalacja aktualizacji, klucze) jest zablokowana. Przeczytaj SECURITY.md w repozytorium przed włączeniem.
+
+**Tailscale** (prywatna sieć, bez publicznego adresu) to druga, niezależna droga: wybierasz ją w instalatorze (albo instalujesz Tailscale sam), a w zakładce **Dostęp zdalny** zaznaczasz *pozwól na dostęp przez Tailscale* (wymaga hasła; domyślnie wyłączone, więc sama instalacja niczego nie otwiera). Dla HTTPS zaznacz *HTTPS przez Tailscale*. Żądania przez Tailscale mają te same zasady co tunel (hasło, blokady trybu bezpiecznego) i nie wymagają włączonego tunelu Cloudflare. Karta pokazuje, czy Tailscale jest zainstalowany i połączony, oraz adres do wpisania na telefonie.
+
+**Instalowanie i usuwanie z programu:** karta Cloudflare ma przyciski *Zainstaluj cloudflared* (pobranie oficjalnego pliku z GitHuba do folderu bin, z sumą SHA256 i, w Windowsie, podpisem Cloudflare; bez uprawnień administratora) i *Usuń cloudflared z programu* (kasuje plik i czyści zapisany token tunelu; ten z systemu zostaje; tylko przy wyłączonym tunelu). Karta Tailscale w Windowsie ma *Zainstaluj Tailscale (winget)* (Windows poprosi o zgodę administratora), *Odłącz od MeshCore* (wyłącza dostęp i HTTPS serve, program Tailscale zostaje) i *Odinstaluj Tailscale* (tylko jeśli zainstalował go MeshCore). Na Linuksie instalacja i odinstalowanie programu Tailscale wymagają roota, więc karta podaje polecenie. Z wiersza poleceń to samo robią `install.sh --remote-only --remote ...`, `install.sh --remote-remove ...` oraz `install.bat -RemoteOnly -Remote ...` i `install.bat -RemoveRemote ...`; program odinstalowujemy tylko, gdy to MeshCore go zainstalował (znacznik w danych).
 
 ## Kiedy coś nie działa
 
@@ -230,6 +236,10 @@ Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloud
 **Nie widać nowej funkcji po aktualizacji:** odśwież stronę klawiszami Ctrl+F5.
 
 ## Co nowego
+
+**1.0.73**
+
+- **Dostęp zdalny przez Tailscale** (prywatna sieć) obok tunelu Cloudflare: karta w zakładce Dostęp zdalny (status, adres, przełącznik dostępu i HTTPS), wybór przy instalacji w Windowsie i Linuksie (`-Remote` / `--remote`). Domyślnie wyłączony, wymaga hasła, ma te same blokady co tunel. Dodawanie i usuwanie później: przyciski w programie (cloudflared; Tailscale w Windowsie), `--remote-only` / `--remote-remove` i `-RemoteOnly` / `-RemoveRemote` w instalatorach; odinstalowanie pyta, co zrobić z dostępem zdalnym, a program Tailscale usuwamy tylko, gdy zainstalował go MeshCore. **Baza danych:** raz na dobę program sam przycina stare wpisy dziennika odbioru (30 dni) i pomiarów (365 dni); karta „Baza danych i przechowywanie” w zakładce Aktualizacje pokazuje rozmiary, pozwala zmienić okresy, przyciąć od ręki i skompaktować plik.
 
 **1.0.72**
 

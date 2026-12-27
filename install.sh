@@ -12,6 +12,9 @@
 #         --yes              nie pytaj o potwierdzenie instalacji pakietów
 #         --service NAZWA    nazwa usługi systemd (domyślnie meshcore; zmieniaj tylko przy kilku instalacjach)
 #         --repo URL         adres repozytorium dla --auto-update (domyślnie oficjalne)
+#         --remote TRYB      dostęp spoza sieci domowej: none | cloudflare | tailscale | both (bez opcji instalator zapyta; --yes = none)
+#         --remote-only      tylko dodaj dostęp zdalny wskazany w --remote (bez pakietów, środowiska i usługi); do doinstalowania później
+#         --remote-remove X  usuń dodatek dostępu zdalnego: cloudflare | tailscale | both (Tailscale jako program tylko, jeśli zainstalował go ten instalator)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -22,7 +25,7 @@ m() { if [ "$PL" = 1 ]; then echo "$1"; else echo "${2:-$1}"; fi; }   # m "po po
 die() { echo "$(m 'BŁĄD' 'ERROR'): $(m "$1" "${2:-$1}")" >&2; exit 1; }
 say() { echo "==> $(m "$1" "${2:-$1}")"; }
 
-SERVER=0; AUTO=0; SVC_USER=""; PORT=""; ASK_PW=1; YES=0
+SERVER=0; AUTO=0; SVC_USER=""; PORT=""; ASK_PW=1; YES=0; REMOTE=""; REMOTE_ONLY=0; REMOTE_REMOVE=""
 REPO="https://github.com/YeezyBuck/MeshCore-PC.git"
 SERVICE="meshcore"
 ARGS=("$@")
@@ -36,6 +39,9 @@ while [ $# -gt 0 ]; do
     --yes|-y) YES=1 ;;
     --repo) REPO="${2:-}"; shift ;;
     --service) SERVICE="${2:-}"; shift ;;
+    --remote) REMOTE="${2:-}"; shift ;;
+    --remote-only) REMOTE_ONLY=1 ;;
+    --remote-remove) REMOTE_REMOVE="${2:-}"; shift ;;
     -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "nieznana opcja: $1" "unknown option: $1" ;;
   esac
@@ -43,6 +49,8 @@ while [ $# -gt 0 ]; do
 done
 [ "$AUTO" = 1 ] && [ "$SERVER" = 0 ] && die "--auto-update działa tylko z --server" "--auto-update needs --server"
 [ -n "$PORT" ] && ! [[ "$PORT" =~ ^[0-9]+$ ]] && die "port musi być liczbą" "port must be a number"
+case "$REMOTE" in ""|none|cloudflare|tailscale|both) ;; *) die "--remote: none, cloudflare, tailscale albo both" "--remote: none, cloudflare, tailscale or both" ;; esac
+case "$REMOTE_REMOVE" in ""|cloudflare|tailscale|both) ;; *) die "--remote-remove: cloudflare, tailscale albo both" "--remote-remove: cloudflare, tailscale or both" ;; esac
 [ "$(uname -s)" = Linux ] || die "ten instalator jest tylko dla Linuksa (w Windowsie: install.bat)" "Linux only (Windows: install.bat)"
 
 # --- uprawnienia: --server potrzebuje roota; zwykła instalacja ma działać na koncie zwykłego użytkownika
@@ -73,6 +81,9 @@ if [ "$SERVER" = 1 ]; then
 fi
 run_as() { if [ "$SERVER" = 1 ]; then runuser -u "$SVC_USER" -- "$@"; else "$@"; fi; }
 SUDO=""; [ "$(id -u)" != 0 ] && SUDO="sudo"
+. "$ROOT/tools/linux/remote.sh"
+if [ -n "$REMOTE_REMOVE" ]; then do_remote_remove "$REMOTE_REMOVE"; exit 0; fi   # tylko usuwanie dodatku dostępu zdalnego
+if [ "$REMOTE_ONLY" = 1 ]; then do_remote_install; exit 0; fi                       # tylko doinstalowanie dostępu zdalnego
 
 # --- pakiety systemowe
 miss=()
@@ -106,6 +117,9 @@ run_as venv/bin/pip install -q -r requirements.txt
 chmod +x start.sh uninstall.sh 2>/dev/null || true
 mkdir -p data
 [ "$SERVER" = 1 ] && chown "$SVC_USER" data
+
+# --- dostęp zdalny (opcjonalny): Cloudflare (tunel) i/albo Tailscale (prywatna sieć); funkcje w tools/linux/remote.sh
+do_remote_install
 
 # --- tryb zwykły: koniec
 if [ "$SERVER" = 0 ]; then

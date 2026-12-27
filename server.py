@@ -3,11 +3,11 @@
 Uruchomienie: start.bat  ->  http://127.0.0.1:8765
 Wszystkie dane (historia, ustawienia, kopie) zostaja w folderze data/. Nic nie wychodzi poza komputer.
 """
-import asyncio, collections, glob, hashlib, ipaddress, json, math, os, random, re, sqlite3, subprocess, sys, time, traceback
+import asyncio, collections, glob, hashlib, ipaddress, json, math, os, random, re, shutil, sqlite3, subprocess, sys, time, traceback
 import aiohttp
 from aiohttp import web, WSMsgType
 from meshcore import MeshCore, EventType
-from remote import Remote, IS_REMOTE, PUBLIC_PATHS
+from remote import Remote, IS_REMOTE, PUBLIC_PATHS, ts_status, ts_set_https, ts_install, ts_remove
 from i18n import tr, set_from_request
 import updater
 
@@ -371,6 +371,104 @@ def prune_coverage():
     n = db.execute("delete from coverage where day < ?", (cut,)).rowcount
     db.commit()
     return n
+
+
+# ---------------------------------------------------------------- przechowywanie danych (housekeeping)
+RETENTION_DEFAULT = {"rxlog_days": 30, "samples_days": 365}  # 0 = bez przycinania; wiadomosci, wezly, kanaly i zasieg zostaja zawsze (zasieg ma wlasny limit)
+PRUNE_BATCH = 5000
+PRUNE_BACKUP_MIN = 5000  # gdy naraz ma zniknac wiecej wpisow, najpierw kopia bazy (zostaja dwie ostatnie)
+
+
+def retention_cfg():
+    r = dict(RETENTION_DEFAULT)
+    for k in r:
+        try:
+            v = int((CFG.get("retention") or {}).get(k, r[k]))
+        except (TypeError, ValueError):
+            v = r[k]
+        r[k] = v if v == 0 or 1 <= v <= 3650 else r[k]
+    return r
+
+
+def db_backup_before_prune():
+    path = os.path.join(BACKUPS, time.strftime("przed_przycinaniem_%Y%m%d_%H%M%S.db"))
+    dst = sqlite3.connect(path)
+    try:
+        db.backup(dst)
+    finally:
+        dst.close()
+    for f in sorted(glob.glob(os.path.join(BACKUPS, "przed_przycinaniem_*.db")))[:-2]:
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+    return os.path.basename(path)
+
+
+async def prune_old():
+    """Kasuje stare wpisy dziennika odbioru i pomiarow wg okresow przechowywania (porcjami, zeby nie blokowac programu)."""
+    r = retention_cfg()
+    out = {"rxlog": 0, "samples": 0, "backup": None}
+    plan = []
+    for table, days in (("rxlog", r["rxlog_days"]), ("samples", r["samples_days"])):
+        if days:
+            cut = now() - days * 86400
+            n = db.execute(f"select count(*) from {table} where ts < ?", (cut,)).fetchone()[0]
+            if n:
+                plan.append((table, cut, n))
+    if sum(p[2] for p in plan) >= PRUNE_BACKUP_MIN:
+        out["backup"] = db_backup_before_prune()
+    for table, cut, _ in plan:
+        while True:
+            n = db.execute(f"delete from {table} where rowid in (select rowid from {table} where ts < ? limit ?)", (cut, PRUNE_BATCH)).rowcount
+            db.commit()
+            out[table] += n
+            if n < PRUNE_BATCH:
+                break
+            await asyncio.sleep(0)
+    CFG["retention_last"] = {"ts": now(), **out}
+    save_config()
+    return out
+
+
+def db_overview():
+    page = db.execute("pragma page_size").fetchone()[0]
+    pages = db.execute("pragma page_count").fetchone()[0]
+    free = db.execute("pragma freelist_count").fetchone()[0]
+    tabs = [x[0] for x in db.execute("select name from sqlite_master where type='table' and name not like 'sqlite_%' order by name")]
+    owner = {x[0]: x[1] for x in db.execute("select name, tbl_name from sqlite_master where type='index'")}
+    exact, size = False, {}
+    try:  # dbstat bywa niedostepny (zalezy od kompilacji SQLite): wtedy szacujemy z dlugosci danych
+        for name, b in db.execute("select name, sum(pgsize) from dbstat group by name"):
+            t = owner.get(name, name)
+            size[t] = size.get(t, 0) + (b or 0)
+        exact = True
+    except sqlite3.Error:
+        size = {}
+    rows = []
+    for t in tabs:
+        cols = [x[1] for x in db.execute(f"pragma table_info({t})")]
+        n = db.execute(f"select count(*) from {t}").fetchone()[0]
+        oldest = newest = None
+        tc = "ts" if "ts" in cols else "first_seen" if "first_seen" in cols else None
+        if n and tc:
+            oldest, newest = db.execute(f"select min({tc}), max({tc}) from {t}").fetchone()
+        elif n and "day" in cols:
+            lo, hi = db.execute("select min(day), max(day) from coverage").fetchone()
+            oldest, newest = (time.mktime(time.strptime(lo, "%Y-%m-%d")), time.mktime(time.strptime(hi, "%Y-%m-%d"))) if lo and hi else (None, None)
+        payload = 0
+        if not exact and n:
+            payload = db.execute(f"select sum({'+'.join(f'coalesce(length({c}),0)+4' for c in cols)}) from {t}").fetchone()[0] or 0
+        rows.append({"name": t, "rows": n, "bytes": size.get(t, 0) if exact else payload, "oldest": oldest, "newest": newest})
+    if not exact:  # szacunek: udzial danych tabeli w zajetych stronach pliku
+        tot = sum(r["bytes"] for r in rows) or 1
+        used = (pages - free) * page
+        for r in rows:
+            r["bytes"] = int(r["bytes"] / tot * used)
+    rows.sort(key=lambda r: -r["bytes"])
+    wal = os.path.getsize(DB_PATH + "-wal") if os.path.exists(DB_PATH + "-wal") else 0
+    return {"file": os.path.getsize(DB_PATH), "wal": wal, "reclaimable": free * page, "exact": exact, "tables": rows, "retention": retention_cfg(),
+            "last": CFG.get("retention_last"), "disk_free": shutil.disk_usage(DATA).free}
 
 
 def cov_add(dev_id, key, ts, snr, rssi, direct):
@@ -4534,6 +4632,44 @@ async def op_tests(body):
 
 
 # ---------------------------------------------------------------- API: dostep zdalny (tylko lokalnie)
+async def op_db_info(body):
+    return db_overview()
+
+
+async def op_db_config(body):
+    r = retention_cfg()
+    for k in r:
+        if k in body:
+            try:
+                v = int(body[k])
+            except (TypeError, ValueError):
+                raise ValueError(tr("liczba dni: wpisz liczbę (0 = bez przycinania)"))
+            if not (v == 0 or 1 <= v <= 3650):
+                raise ValueError(tr("liczba dni: 1–3650 albo 0 (bez przycinania)"))
+            r[k] = v
+    CFG["retention"] = r
+    save_config()
+    return db_overview()
+
+
+async def op_db_prune(body):
+    out = await prune_old()
+    return {"result": out, "info": db_overview()}
+
+
+async def op_db_compact(body):
+    size = os.path.getsize(DB_PATH)
+    free = shutil.disk_usage(DATA).free
+    if free < size * 1.3:
+        raise ValueError(tr("za mało wolnego miejsca na dysku do kompaktowania (potrzeba ok. {mb} MB)", mb=int(size * 1.3 / 1e6)))
+    db.commit()
+    await asyncio.sleep(0)
+    db.execute("vacuum")  # krotka przerwa w pracy programu (sekundy); plik robi sie tak maly, jak dane
+    db.execute("pragma wal_checkpoint(truncate)")
+    after = os.path.getsize(DB_PATH)
+    return {"before": size, "after": after, "info": db_overview()}
+
+
 async def op_remote_status(body):
     return REMOTE.status()
 
@@ -4578,6 +4714,58 @@ async def op_remote_stop(body):
     return REMOTE.status()
 
 
+async def op_remote_ts_status(body):
+    try:
+        lan_bind = not ipaddress.ip_address(HOST).is_loopback  # czy serwer slucha tez poza tym komputerem (wtedy dziala adres Tailscale bez HTTPS)
+    except ValueError:
+        lan_bind = True
+    st = await ts_status(CFG["port"], lan_bind)
+    st["allow"] = bool(REMOTE.cfg.get("ts_allow"))
+    st["has_password"] = REMOTE.has_password()
+    st["safe"] = bool(REMOTE.cfg.get("safe"))
+    st["marker"] = os.path.exists(REMOTE.marker("tailscale"))  # nasz instalator go zainstalowal: tylko wtedy mozna go odinstalowac
+    st["platform"] = "windows" if os.name == "nt" else "linux"
+    return st
+
+
+async def op_remote_ts_config(body):
+    if "allow" in body:
+        if body["allow"] and not REMOTE.has_password():
+            raise ValueError(tr("najpierw ustaw hasło dostępu zdalnego"))
+        REMOTE.cfg["ts_allow"] = bool(body["allow"])
+        REMOTE.save()
+    msg = ""
+    if "https" in body:
+        msg = await ts_set_https(CFG["port"], bool(body["https"]))
+    st = await op_remote_ts_status({})
+    st["message"] = msg
+    return st
+
+
+async def op_remote_cf_install(body):
+    tag = await REMOTE.cf_install()
+    return {"version": tag, "status": REMOTE.status()}
+
+
+async def op_remote_cf_remove(body):
+    await REMOTE.cf_remove()
+    return REMOTE.status()
+
+
+async def op_remote_ts_install(body):
+    msg = await ts_install(REMOTE)
+    st = await op_remote_ts_status({})
+    st["message"] = msg
+    return st
+
+
+async def op_remote_ts_remove(body):
+    msg = await ts_remove(REMOTE, CFG["port"], bool(body.get("uninstall")))
+    st = await op_remote_ts_status({})
+    st["message"] = msg
+    return st
+
+
 async def op_remote_logout_all(body):
     REMOTE.sessions.clear()
     return True
@@ -4610,15 +4798,24 @@ async def guard(request, handler):
     """Tunel (naglowki Cloudflare): logowanie plus lista blokad. Siec lokalna (inny adres niz ten komputer): logowanie, bez blokad.
     Zadania z 127.0.0.1 bez naglowkow tunelu (przegladarka na tym samym komputerze) przechodza bez logowania."""
     set_from_request(request)
-    tunnel = Remote.is_remote_request(request)
-    lan = not tunnel and not LAN_OPEN and not is_loopback(request)
-    if not tunnel and not lan:
+    src = Remote.source(request)  # local | lan | cloudflare | tailscale | proxy
+    tunnel = src in ("cloudflare", "proxy")
+    ts = src == "tailscale"
+    lan = src == "lan" and not LAN_OPEN
+    if not tunnel and not ts and not lan:
         return await handler(request)
+    remote_like = tunnel or ts  # poza zwykla siecia lokalna: lista blokad jak przy tunelu
     path = request.path
     if tunnel:
         IS_REMOTE.set(True)
         if not REMOTE.active():
             return web.json_response({"ok": False, "error": tr("dostęp zdalny jest wyłączony")}, status=403)
+    elif ts:
+        IS_REMOTE.set(True)
+        if not REMOTE.cfg.get("ts_allow"):  # sama instalacja Tailscale niczego nie otwiera: trzeba to wlaczyc w zakladce Dostep zdalny
+            return web.json_response({"ok": False, "error": tr("dostęp przez Tailscale jest wyłączony (włącz go w zakładce Dostęp zdalny)")}, status=403)
+        if not REMOTE.has_password():
+            return web.json_response({"ok": False, "error": tr("najpierw ustaw hasło dostępu zdalnego")}, status=403)
     elif not REMOTE.has_password():
         msg = tr("dostęp z sieci lokalnej wymaga hasła: na serwerze uruchom python server.py --set-password")
         if path.startswith("/api/") or path == "/ws":
@@ -4635,7 +4832,7 @@ async def guard(request, handler):
         if path.startswith("/api/") or path == "/ws":
             return web.json_response({"ok": False, "error": tr("wymagane logowanie"), "login": True}, status=401)
         raise web.HTTPFound("/login")
-    if tunnel and path.startswith("/api/"):
+    if remote_like and path.startswith("/api/"):
         op = path[5:]
         if not REMOTE.op_allowed(op):
             why = " " + tr("(tryb bezpieczny)") if REMOTE.cfg["safe"] and op not in ("backup_restore",) else ""
@@ -4669,7 +4866,8 @@ async def handle_login(request):
         await asyncio.sleep(1)  # spowalnia zgadywanie
         return web.json_response({"ok": False, "error": str(e)}, status=401)
     resp = web.json_response({"ok": True})
-    resp.set_cookie("mc_sid", sid, httponly=True, secure=Remote.is_remote_request(request), samesite="Strict",
+    secure = Remote.source(request) == "cloudflare" or request.headers.get("X-Forwarded-Proto") == "https"  # zwykle http po adresie Tailscale: ciasteczko Secure nie zadzialaloby
+    resp.set_cookie("mc_sid", sid, httponly=True, secure=secure, samesite="Strict",
                     max_age=8 * 3600, path="/")
     return resp
 
@@ -4778,10 +4976,11 @@ async def sampler():
     await asyncio.sleep(20)
     last_poll, last_nb, last_prune = {}, {}, 0.0
     while True:
-        if now() - last_prune > 86400:  # raz na dobe: stare statystyki zasiegu
+        if now() - last_prune > 86400:  # raz na dobe: stare statystyki zasiegu, dziennik odbioru i pomiary
             last_prune = now()
             try:
                 prune_coverage()
+                await prune_old()
             except Exception:
                 traceback.print_exc()
         for d in list(devices.values()):

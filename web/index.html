@@ -610,10 +610,31 @@ canvas{width:100%;height:170px;display:block}
       <button class="b s" id="rlogoutall">Zakończ wszystkie sesje zdalne</button>
       <span class="mute" id="rinfo"></span>
     </div>
+    <div class="row">
+      <button class="b s" id="cfinst" hidden>Zainstaluj cloudflared</button>
+      <button class="b d s" id="cfrem" hidden>Usuń cloudflared z programu</button>
+      <span class="mute" id="cfst"></span>
+    </div>
     <div id="rqr"></div>
   </div>
   <div class="card">
-    <h3>Zabezpieczenia</h3>
+    <h3>Tailscale (prywatna sieć, bez publicznego adresu)</h3>
+    <div class="mute">Wejście tylko z twoich urządzeń w sieci Tailscale, szyfrowane. Obowiązuje to samo hasło i te same blokady zdalne co przy tunelu (tryb bezpieczny). Sama instalacja Tailscale niczego nie otwiera: dostęp trzeba tu włączyć. Nie wymaga włączania tunelu Cloudflare.</div>
+    <div class="row" style="margin-top:10px"><b id="tsstate">…</b> <span class="mute" id="tsinfo"></span></div>
+    <div class="row" id="tsurls"></div>
+    <div class="row">
+      <label><input type="checkbox" id="tsallow"> pozwól na dostęp przez Tailscale</label>
+      <label><input type="checkbox" id="tshttps"> HTTPS przez Tailscale (tailscale serve)</label>
+    </div>
+    <div class="row">
+      <button class="b s" id="tsinst" hidden>Zainstaluj Tailscale (winget)</button>
+      <button class="b s" id="tsdisc" hidden>Odłącz od MeshCore</button>
+      <button class="b d s" id="tsuninst" hidden>Odinstaluj Tailscale</button>
+    </div>
+    <div class="mute" id="tshelp" style="white-space:pre-wrap"></div>
+  </div>
+  <div class="card">
+    <h3>Zabezpieczenia (tunel Cloudflare i Tailscale)</h3>
     <div class="row">
       <label>Hasło (min. 12 znaków)<input type="password" id="rem_pw" autocomplete="new-password"></label>
       <button class="b" id="rem_setpw">Ustaw hasło</button>
@@ -663,6 +684,23 @@ canvas{width:100%;height:170px;display:block}
     <div class="row" id="uauto" hidden><label title="Program sam sprawdza GitHub co godzinę; gdy jest nowsza wersja, pobiera ją, instaluje i restartuje się (na 1–3 minuty). Nie restartuje w trakcie wysyłania wiadomości"><input type="checkbox" id="uautoc"> Instaluj aktualizacje automatycznie</label><span class="mute" id="uautoi"></span></div>
     <div id="ures" style="margin-top:10px"></div>
     <div id="ulast" style="margin-top:10px"></div>
+  </div>
+  <div class="card">
+    <h3>Baza danych i przechowywanie</h3>
+    <div class="mute">Raz na dobę program sam usuwa stare wpisy dziennika odbioru i pomiarów szumu i CRC (to jedyne tabele, które rosną bez końca). Wiadomości, węzły, kanały i zasięg zostają. Zmiana okresów działa od następnego przycinania.</div>
+    <div class="row" style="margin-top:10px"><b id="dbsize">…</b> <span class="mute" id="dbinfo"></span></div>
+    <table><thead><tr><th>Tabela</th><th>Wpisy</th><th>Rozmiar</th><th>Najstarszy wpis</th><th>Przechowywanie</th></tr></thead><tbody id="dbtab"></tbody></table>
+    <div class="row">
+      <label>dziennik odbioru: zostaw <input type="number" id="dbrx" min="0" max="3650" style="width:80px"> dni</label>
+      <label>pomiary (szum, CRC): zostaw <input type="number" id="dbsm" min="0" max="3650" style="width:80px"> dni</label>
+      <span class="mute">(0 = nie przycinaj)</span>
+    </div>
+    <div class="row">
+      <button class="b" id="dbsave">Zapisz</button>
+      <button class="b s" id="dbprune">Przytnij teraz</button>
+      <button class="b s" id="dbcompact">Skompaktuj bazę</button>
+      <span class="mute" id="dbres"></span>
+    </div>
   </div>
 </section>
 <section class="tab" id="t-log">
@@ -1971,7 +2009,32 @@ async function loadTests() {
 
 // ---------- dostęp zdalny
 let remTimer = null;
+async function loadTs() {
+  const s = await api('remote_ts_status'), url = $('#tsurls'); url.innerHTML = '';
+  const hlp = [];
+  if (!s.installed) {
+    $('#tsstate').textContent = t('⚪ Tailscale nie jest zainstalowany'); $('#tsinfo').textContent = '';
+    hlp.push(s.platform === 'windows' ? t('Zainstaluj go przyciskiem poniżej (winget; Windows poprosi o zgodę administratora) albo pobierz instalator z https://tailscale.com/download/windows.') : t('Linux (wymaga roota): w folderze programu uruchom ./install.sh --remote-only --remote tailscale (na serwerze dodaj --server).'));
+  } else if (!s.logged_in) {
+    $('#tsstate').textContent = t('🟡 Tailscale zainstalowany, ale niepołączony'); $('#tsinfo').textContent = s.state || s.error || '';
+    if (s.auth_url) url.append(t('Zaloguj się:') + ' ', el('a', {href: s.auth_url, target: '_blank', rel: 'noopener', textContent: s.auth_url}));
+    else hlp.push(t('Zaloguj to urządzenie: sudo tailscale up (Linux) albo aplikacja Tailscale (Windows).'));
+  } else {
+    $('#tsstate').textContent = t('🟢 Tailscale połączony') + (s.dns ? ': ' + s.dns : ''); $('#tsinfo').textContent = s.ip || '';
+    if (s.https_url) url.append(t('Adres HTTPS:') + ' ', el('a', {href: s.https_url, target: '_blank', rel: 'noopener', textContent: s.https_url}), '  ');
+    if (s.direct_url) url.append(t('Adres po IP (bez HTTPS):') + ' ', el('a', {href: s.direct_url, target: '_blank', rel: 'noopener', textContent: s.direct_url}));
+    if (!s.https_url && !s.direct_url) hlp.push(t('Brak adresu: włącz HTTPS przez Tailscale (poniżej) albo uruchom serwer z nasłuchem w sieci (MESHCORE_HOST=0.0.0.0).'));
+  }
+  if (!s.allow && s.installed) hlp.push(t('Dostęp przez Tailscale jest wyłączony: zaznacz „pozwól na dostęp” (wymaga ustawionego hasła).'));
+  if (s.installed && s.marker && s.platform !== 'windows') hlp.push(t('Odinstalowanie programu Tailscale (zainstalował go instalator MeshCore) wymaga roota: sudo apt remove tailscale.'));
+  $('#tsinst').hidden = s.installed || s.platform !== 'windows';
+  $('#tsdisc').hidden = !s.installed || !(s.allow || s.https_url);
+  $('#tsuninst').hidden = !(s.installed && s.marker && s.platform === 'windows');
+  $('#tsallow').checked = !!s.allow; $('#tshttps').checked = !!s.https_url; $('#tshttps').disabled = !s.logged_in;
+  $('#tshelp').textContent = hlp.join('\n');
+}
 async function loadRemote() {
+  loadTs().catch(() => {});
   const s = await api('remote_status');
   $('#rstate').textContent = s.active ? t('🟢 Dostęp zdalny WŁĄCZONY') + (s.sessions ? ' ' + t('(sesje zdalne: {n})', {n: s.sessions}) : '') : t('⚪ Dostęp zdalny wyłączony');
   const u = $('#rurl'); u.innerHTML = ''; $('#rqr').innerHTML = '';
@@ -1983,7 +2046,8 @@ async function loadRemote() {
   $('#rem_totpst').textContent = s.totp ? t('TOTP włączony') : t('TOTP wyłączony');
   $('#rem_safe').value = s.safe ? '1' : '0'; $('#rem_auto').value = s.auto_stop_min; $('#rem_mode').value = s.mode;
   $('#rem_named').hidden = s.mode !== 'named'; $('#rem_host').value = s.hostname || ''; $('#rem_tokenst').textContent = s.has_token ? t('token zapisany') : '';
-  if (!s.installed) $('#rinfo').textContent = t('Brak programu cloudflared (folder bin lub instalacja w systemie)');
+  $('#cfinst').hidden = s.installed; $('#cfrem').hidden = !s.cf_local || s.active; $('#cfrem').disabled = s.active;
+  $('#cfst').textContent = !s.installed ? t('Brak programu cloudflared: zainstaluj go przyciskiem (pobiera oficjalny plik z GitHuba i sprawdza sumę kontrolną i podpis).') : s.cf_local ? t('cloudflared jest w folderze programu.') : t('cloudflared jest zainstalowany w systemie (program go nie usunie).');
   clearTimeout(remTimer); if (state.tab === 'rem') remTimer = setTimeout(() => loadRemote().catch(() => {}), 10000);
 }
 
@@ -2086,7 +2150,23 @@ const updHow = kind => ({
   'linux-server': t('Serwer z Linuksem aktualizuje się sam: timer pobiera nową wersję z GitHuba co 5 minut, restartuje usługę i w razie błędu wraca do poprzedniej. Nic nie trzeba klikać.'),
   git: t('Ten folder to klon repozytorium git: zaktualizuj poleceniem git pull i zrestartuj program. Instalacja z programu jest tu wyłączona.'),
   zip: t('To rozpakowany ZIP bez instalatora: pobierz nowy ZIP z GitHuba i uruchom instalator (Windows: install.bat, Linux: ./install.sh; serwer: sudo ./install.sh --server --auto-update).')})[kind] || '';
+const fmtMB = b => b >= 1e8 ? (b / 1e9).toFixed(2) + ' GB' : b >= 1e5 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' kB';
+async function loadDb() {
+  const r = await api('db_info'), rt = r.retention;
+  $('#dbsize').textContent = t('Plik bazy: {size}', {size: fmtMB(r.file + r.wal)});
+  $('#dbinfo').textContent = t('Do odzyskania po skompaktowaniu: {free}. Wolne miejsce na dysku: {disk}.', {free: fmtMB(r.reclaimable), disk: fmtMB(r.disk_free)}) + (r.exact ? '' : ' ' + t('(rozmiary tabel są szacunkowe)'))
+    + (r.last ? ' ' + t('Ostatnie przycinanie: {when}, usunięto {n} wpisów.', {when: new Date(r.last.ts * 1000).toLocaleString(I18N.locale()), n: (r.last.rxlog || 0) + (r.last.samples || 0)}) : '');
+  const names = {rxlog: t('Dziennik odbioru'), messages: t('Wiadomości'), samples: t('Pomiary (szum, CRC)'), nodes: t('Węzły (znane repeatery i kontakty)'), coverage: t('Zasięg (statystyki dzienne)'),
+    radio_events: t('Zdarzenia radia'), radio_state: t('Stany radia'), channels: t('Kanały'), shared_channels: t('Kanały wspólne'), tests: t('Testy'), read_state: t('Stan przeczytania')};
+  const days = d => d ? t('{n} dni', {n: d}) : t('bez przycinania');
+  const keep = {rxlog: days(rt.rxlog_days), samples: days(rt.samples_days), coverage: t('{n} dni', {n: 365}), radio_events: t('ostatnie 500 na radio'), radio_state: t('ostatnie 60 na radio')};
+  const tb = $('#dbtab'); tb.innerHTML = '';
+  r.tables.forEach(x => tb.append(el('tr', {}, el('td', {textContent: names[x.name] || x.name}), el('td', {textContent: x.rows.toLocaleString(I18N.locale())}), el('td', {textContent: fmtMB(x.bytes)}),
+    el('td', {textContent: x.oldest ? new Date(x.oldest * 1000).toLocaleDateString(I18N.locale()) : '-'}), el('td', {textContent: keep[x.name] || t('bez przycinania')}))));
+  $('#dbrx').value = rt.rxlog_days; $('#dbsm').value = rt.samples_days;
+}
 async function loadUpdTab() {
+  loadDb().catch(() => {});
   const s = await api('update_status'); state.updKind = s.kind;
   $('#uver').textContent = t('Zainstalowana wersja: {v}', {v: s.version});
   const mode = $('#umode'); mode.innerHTML = '';
@@ -2136,6 +2216,15 @@ async function init() {
   $('#cfrom').onchange = () => loadContacts().catch(e => toast(e.message, true));
   B('#ccopy', async () => { const r = await api('contacts_copy', {from: state.sel, to: $('#ccopyto').value, only_fav: true}); toast(t('Skopiowano ulubionych: {n}', {n: r.copied})); });
   B('#ucheck', checkUpdates);
+  B('#dbsave', async () => { await api('db_config', {rxlog_days: +$('#dbrx').value, samples_days: +$('#dbsm').value}); toast(t('Zapisano')); loadDb().catch(() => {}); });
+  B('#dbprune', async () => {
+    if (!confirm(t('Usunąć teraz wpisy starsze niż ustawione okresy? Przy dużej liczbie wpisów program najpierw zrobi kopię bazy w folderze kopii.'))) return;
+    const r = await api('db_prune'); $('#dbres').textContent = t('Usunięto: dziennik odbioru {a}, pomiary {b}.', {a: r.result.rxlog, b: r.result.samples}) + (r.result.backup ? ' ' + t('Kopia: {f}', {f: r.result.backup}) : '');
+    toast(t('Gotowe')); loadDb().catch(() => {}); });
+  B('#dbcompact', async () => {
+    if (!confirm(t('Skompaktować bazę? Zmniejsza plik po usunięciu wpisów. Program przez kilka sekund nie będzie odpowiadał.'))) return;
+    toast(t('Kompaktuję bazę…')); const r = await api('db_compact'); $('#dbres').textContent = t('Plik: {a} → {b}', {a: fmtMB(r.before), b: fmtMB(r.after)});
+    toast(t('Gotowe')); loadDb().catch(() => {}); });
   $('#bdev').onchange = () => botChannels(''); B('#bsave', () => botSave()); B('#blref', loadBotTab);
   $('#brd').onchange = botRadioState;
   $('#bro').onchange = e => {
@@ -2176,6 +2265,13 @@ async function init() {
   B('#scanbtn', scan); B('#hlinks', openLinks);
   B('#rstart', async () => { toast(t('Uruchamiam tunel (do 40 s)…')); await api('remote_start'); toast(t('Dostęp zdalny włączony')); loadRemote(); });
   B('#rstop', async () => { await api('remote_stop'); toast(t('Dostęp zdalny wyłączony')); loadRemote(); });
+  B('#cfinst', async () => { toast(t('Pobieram cloudflared…')); const r = await api('remote_cf_install'); toast(t('cloudflared zainstalowany ({v})', {v: r.version})); loadRemote().catch(() => {}); });
+  B('#cfrem', async () => { if (!confirm(t('Usunąć cloudflared z folderu programu i wyczyścić zapisany token tunelu?'))) return; await api('remote_cf_remove'); toast(t('cloudflared usunięty')); loadRemote().catch(() => {}); });
+  B('#tsinst', async () => { if (!confirm(t('Zainstalować Tailscale przez winget? Windows poprosi o zgodę administratora (okno na pulpicie).'))) return; toast(t('Instaluję Tailscale (może potrwać kilka minut)…')); const r = await api('remote_ts_install'); toast(r.message); loadTs().catch(() => {}); });
+  B('#tsdisc', async () => { if (!confirm(t('Odłączyć Tailscale od MeshCore (wyłączyć dostęp i HTTPS serve)? Sam program Tailscale zostaje.'))) return; const r = await api('remote_ts_remove', {}); toast(r.message); loadTs().catch(() => {}); });
+  B('#tsuninst', async () => { if (!confirm(t('Odinstalować program Tailscale z tego komputera? To zrobi też Windows (zgoda administratora). Zainstalował go instalator MeshCore.'))) return; toast(t('Odinstalowuję Tailscale…')); const r = await api('remote_ts_remove', {uninstall: true}); toast(r.message); loadTs().catch(() => {}); });
+  $('#tsallow').onchange = e => api('remote_ts_config', {allow: e.target.checked}).then(() => { toast(t('Zapisano')); loadTs().catch(() => {}); }).catch(x => { toast(x.message, true); e.target.checked = !e.target.checked; });
+  $('#tshttps').onchange = e => { toast(t('Zmieniam ustawienie HTTPS w Tailscale (do 20 s)…')); api('remote_ts_config', {https: e.target.checked}).then(r => { toast(r.message || t('Zapisano')); loadTs().catch(() => {}); }).catch(x => { toast(x.message, true); loadTs().catch(() => {}); }); };
   B('#rlogoutall', async () => { await api('remote_logout_all'); toast(t('Sesje zdalne zakończone')); loadRemote(); });
   B('#rem_setpw', async () => { await api('remote_set_password', {password: $('#rem_pw').value}); $('#rem_pw').value = ''; toast(t('Hasło ustawione')); loadRemote(); });
   B('#rem_totp_on', async () => { const r = await api('remote_totp', {enable: true}); const box = $('#rem_totpbox'); box.innerHTML = '';

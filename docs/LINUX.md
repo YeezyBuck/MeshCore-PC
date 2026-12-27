@@ -18,7 +18,7 @@ sudo ./install.sh --server --auto-update    # serwer: usługa w tle, start z sys
 
 Skrypt doinstaluje brakujące pakiety (`apt`: python3, python3-venv, bluez, a z `--auto-update` także git i curl), utworzy
 środowisko `venv`, zainstaluje zależności i w trybie `--server` zapyta o hasło do panelu, założy usługę systemd `meshcore`
-i wypisze adres do wpisania w przeglądarce. Opcje: `--port N`, `--user NAZWA` (konto usługi), `--no-password`, `--yes`,
+i wypisze adres do wpisania w przeglądarce. Opcje: `--port N`, `--user NAZWA` (konto usługi), `--no-password`, `--remote none|cloudflare|tailscale|both` (dostęp spoza domu: bez opcji instalator zapyta), `--yes`,
 `--service NAZWA`, `--repo URL`. Instalator zna tylko `apt` (Debian, Ubuntu i pochodne); na innych systemach doinstaluj
 pakiety ręcznie. Sparowanie radia z PIN-em robisz potem w panelu (Urządzenia → „Paruj (PIN)”).
 Sekcje 2–5a poniżej opisują to samo krok po kroku, ręcznie.
@@ -131,6 +131,6 @@ Adresy radiów w `data/config.json` w Windowsie to adresy MAC; na Linuksie bywaj
 
 ## 7. Dostęp spoza domu (opcjonalnie)
 
-Zostaje jak dotąd: zakładka „Dostęp zdalny” (tunel Cloudflare, `cloudflared` w systemie). Tunel ma osobne,
+Zakładka „Dostęp zdalny” ma dwie niezależne drogi: tunel Cloudflare (`cloudflared` w `bin/` albo w systemie) i Tailscale (prywatna sieć). Instalator zapyta, którą zainstalować (albo `--remote ...`): `cloudflared` pobiera do `bin/`, a Tailscale instaluje oficjalnym skryptem (jako root, po potwierdzeniu) i prosi o zalogowanie linkiem. Sama instalacja niczego nie otwiera: dostęp przez Tailscale włączasz w zakładce („pozwól na dostęp przez Tailscale”, wymaga hasła; dla HTTPS zaznacz też „HTTPS przez Tailscale”). Dodawanie i usuwanie później: `./install.sh --server --remote-only --remote tailscale|cloudflare|both` doinstaluje tylko wybrany dodatek (bez pakietów i restartu usługi), a `./install.sh --server --remote-remove cloudflare|tailscale|both` go usuwa (program Tailscale tylko wtedy, gdy zainstalował go ten instalator: znacznik `data/.installed_by_meshcore.tailscale`; wcześniej zainstalowany Tailscale jest tylko odłączany od MeshCore). `uninstall.sh` pyta, co zrobić z dostępem zdalnym. Zakładka „Dostęp zdalny” potrafi pobrać i usunąć `cloudflared` sama; Tailscale na Linuksie wymaga roota, więc zakładka podaje polecenie. Tunel Cloudflare: Tunel ma osobne,
 bezpieczniejsze reguły (zablokowane parowanie, przywracanie kopii itd.). Przy tunelu z kontem (token) wpisz też nazwę hosta
 (taką jak w panelu Cloudflare), inaczej tunel się nie uruchomi. Program `cloudflared` może leżeć w `bin/` albo w systemie.

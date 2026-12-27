@@ -93,7 +93,7 @@ migracja danych już ruszyła, bazę i konfigurację. Gdy znajdzie dane wcześni
 wybierzesz nowy folder, pyta, czy użyć ich w miejscu, skopiować, czy zacząć od zera. Nowa instalacja tworzy świeże dane. Odinstalowanie:
 *Aplikacje i funkcje* albo `uninstall.bat`; dane zostają, chyba że poprosisz o ich usunięcie.
 
-Bez pytań: `install.bat -Silent -InstallDir D:\MeshCore [-DataDir D:\MeshCoreData] [-ReuseData inplace|copy|new] [-DesktopShortcut] [-InstallCloudflared]`.
+Bez pytań: `install.bat -Silent -InstallDir D:\MeshCore [-DataDir D:\MeshCoreData] [-ReuseData inplace|copy|new] [-DesktopShortcut] [-Remote none|cloudflare|tailscale|both]` (`-InstallCloudflared` nadal działa i znaczy `-Remote cloudflare`).
 Szczegóły: `powershell Get-Help .\tools\install.ps1 -Detailed`.
 
 ### Linux (Debian/Ubuntu)
@@ -147,6 +147,20 @@ różnią się między sieciami. Pamiętaj, że to nadawanie na prawdziwym, wsp�
 Pobierz `cloudflared` z [oficjalnych wydań](https://github.com/cloudflare/cloudflared/releases) do folderu `bin/`
 (Windows: `bin\cloudflared.exe`) albo zainstaluj w systemie. Na karcie **Dostęp zdalny** ustaw hasło (włącz też
 TOTP) i naciśnij **Włącz dostęp zdalny**. Najpierw przeczytaj [SECURITY.md](SECURITY.md).
+
+**Tailscale** (prywatna sieć, bez publicznego adresu) jest alternatywą albo dodatkiem. Wybierz go w instalatorze
+(`install.bat`/`install.sh` zapytają; bez pytań: `-Remote tailscale|both` w Windowsie, `--remote tailscale|both` na Linuksie)
+albo zainstaluj Tailscale sam. Na karcie **Dostęp zdalny** zaznacz *pozwól na dostęp przez Tailscale* (wymaga hasła; domyślnie
+wyłączone, więc sama instalacja Tailscale niczego nie otwiera). Dla HTTPS zaznacz *HTTPS przez Tailscale*. Żądania przez
+Tailscale mają te same zasady co tunel (hasło, blokady trybu bezpiecznego) i nie wymagają włączonego tunelu Cloudflare.
+
+**Dodawanie i usuwanie później.** Na karcie **Dostęp zdalny**: *Zainstaluj cloudflared* / *Usuń cloudflared* (pobranie z oficjalnego wydania na GitHubie
+do `bin/`, z sumą SHA256 i, w Windowsie, podpisem Cloudflare; bez uprawnień administratora) oraz, w Windowsie, *Zainstaluj Tailscale (winget)*
+(Windows poprosi o zgodę administratora), *Odłącz od MeshCore* i *Odinstaluj Tailscale*. Na Linuksie instalacja Tailscale wymaga roota, więc karta
+podaje polecenie. Z wiersza poleceń: `./install.sh --remote-only --remote tailscale|cloudflare|both` (na serwerze dodaj `--server`)
+i `./install.sh --remote-remove cloudflare|tailscale|both`; w Windowsie `install.bat -RemoteOnly -Remote ...` i `install.bat -RemoveRemote ...`.
+Sam program Tailscale usuwamy tylko wtedy, gdy zainstalował go nasz instalator (znacznik w `data/`); Tailscale, który miałeś wcześniej, jest tylko
+odłączany od MeshCore (dostęp wyłączony, HTTPS serve zdjęty). `uninstall.sh` / `uninstall.bat` pytają, co zrobić z dostępem zdalnym.
 
 ## Twoje dane zostają u ciebie
 

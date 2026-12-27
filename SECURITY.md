@@ -22,6 +22,19 @@ version does not start; it can restart only the `meshcore` service through a nar
 password (min. 12 characters, scrypt hash) and optionally TOTP, are rate limited, and some operations are always
 blocked. Prefer TOTP, the safe mode, and for a permanent address add Cloudflare Access in front.
 
+**Tailscale** is a second, optional way in (a private WireGuard network, no public address). Installing it opens nothing: access
+through Tailscale is off until you tick *allow access through Tailscale* in the Remote access tab, and it needs the same password.
+The program tells the source of a request by the socket address (the Tailscale range 100.64.0.0/10 and fd7a:115c:a1e0::/48) or by
+the headers `tailscale serve` adds; headers can only make a request stricter, never looser. Such requests get the same
+restrictions as the tunnel (blocked operations, safe mode), never the full access of the local network. Over plain HTTP by
+Tailscale address the session cookie is not marked Secure (the browser would not store it); `tailscale serve` (HTTPS) is
+preferred. The installers can install Tailscale (`--remote tailscale` on Linux with the official script run as root after you
+confirm, `-Remote tailscale` on Windows through `winget` with Windows asking for administrator approval).
+The Remote access tab can also install and remove `cloudflared` (download of the official release into `bin/`, SHA256 from the release and, on
+Windows, the Cloudflare signature checked; no administrator rights) and, on Windows, install Tailscale through `winget`; these operations,
+like the whole tab, are blocked over any remote access. A marker file in `data/` records what MeshCore installed itself: only that is ever
+uninstalled (the Tailscale program asks for confirmation, and a Tailscale you had before is only disconnected, never removed).
+
 **Installers.** `install.sh` (Linux) installs packages with `apt` (python3, python3-venv, bluez, optionally git and curl), libraries from PyPI,
 and in `--server` mode writes the systemd unit, a `sudoers` rule (only with `--auto-update`) and a service account if needed; it needs root only for `--server`.
 `install.bat` (Windows) downloads only: Python from python.org (pinned SHA256 and Python Software Foundation signature checked) or
@@ -52,6 +65,19 @@ może zrestartować tylko usługę `meshcore` przez wąską regułę `sudoers`.
 **Dostęp zdalny** jest wyłączony, dopóki nie uruchomisz go z aplikacji. Żądania z tunelu Cloudflare wymagają
 hasła (min. 12 znaków, skrót scrypt) i opcjonalnie TOTP, mają limit prób, a część operacji jest zawsze
 zablokowana. Włącz TOTP i tryb bezpieczny, a przy stałym adresie dodaj Cloudflare Access.
+
+**Tailscale** to drugi, opcjonalny sposób wejścia (prywatna sieć WireGuard, bez publicznego adresu). Sama instalacja niczego nie
+otwiera: dostęp przez Tailscale jest wyłączony, dopóki nie zaznaczysz *pozwól na dostęp przez Tailscale* na karcie Dostęp zdalny,
+i wymaga tego samego hasła. Program rozpoznaje źródło żądania po adresie gniazda (zakres Tailscale 100.64.0.0/10 i fd7a:115c:a1e0::/48)
+albo po nagłówkach, które dodaje `tailscale serve`; nagłówki mogą tylko zaostrzyć traktowanie żądania, nigdy je złagodzić. Takie
+żądania mają te same ograniczenia co tunel (zablokowane operacje, tryb bezpieczny), nigdy pełny dostęp sieci lokalnej. Przy zwykłym
+HTTP po adresie Tailscale ciasteczko sesji nie ma znacznika Secure (przeglądarka by go nie zapisała); lepiej użyć `tailscale serve`
+(HTTPS). Instalatory potrafią zainstalować Tailscale (`--remote tailscale` na Linuksie: oficjalny skrypt uruchamiany jako root po
+twoim potwierdzeniu; `-Remote tailscale` w Windowsie: przez `winget`, a Windows prosi o zgodę administratora).
+Karta Dostęp zdalny potrafi też zainstalować i usunąć `cloudflared` (pobranie oficjalnego wydania do `bin/`, z sumą SHA256 z wydania i, w Windowsie,
+podpisem Cloudflare; bez uprawnień administratora) oraz, w Windowsie, zainstalować Tailscale przez `winget`; te operacje, jak cała karta, są zablokowane
+przy każdym dostępie zdalnym. Plik-znacznik w `data/` zapisuje, co MeshCore zainstalował sam: tylko to wolno odinstalować (program Tailscale po
+potwierdzeniu, a Tailscale, który miałeś wcześniej, jest tylko odłączany, nigdy usuwany).
 
 **Instalatory.** `install.sh` (Linux) instaluje pakiety przez `apt` (python3, python3-venv, bluez, opcjonalnie git i curl), biblioteki z PyPI,
 a w trybie `--server` zapisuje jednostkę systemd, regułę `sudoers` (tylko z `--auto-update`) i w razie potrzeby konto usługi; root jest potrzebny tylko dla `--server`.

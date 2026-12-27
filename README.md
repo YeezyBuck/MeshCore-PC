@@ -93,7 +93,7 @@ migration had already started, the database and configuration. If it finds data 
 previous installation but you pick a new folder, it asks whether to use that data in place, copy it, or start fresh. A new installation creates
 fresh data. Uninstall from *Apps & features* or with `uninstall.bat`; your data is kept unless you ask to delete it.
 
-Unattended: `install.bat -Silent -InstallDir D:\MeshCore [-DataDir D:\MeshCoreData] [-ReuseData inplace|copy|new] [-DesktopShortcut] [-InstallCloudflared]`.
+Unattended: `install.bat -Silent -InstallDir D:\MeshCore [-DataDir D:\MeshCoreData] [-ReuseData inplace|copy|new] [-DesktopShortcut] [-Remote none|cloudflare|tailscale|both]` (`-InstallCloudflared` still works and means `-Remote cloudflare`).
 Details: `powershell Get-Help .\tools\install.ps1 -Detailed`.
 
 ### Linux (Debian/Ubuntu)
@@ -147,6 +147,20 @@ their commands differ between networks. Remember that it transmits on a real, sh
 Download `cloudflared` from the [official releases](https://github.com/cloudflare/cloudflared/releases) into the
 `bin/` folder (Windows: `bin\cloudflared.exe`) or install it on your system. Set a password in the **Remote access**
 tab (enable TOTP too) and press **Enable remote access**. Read [SECURITY.md](SECURITY.md) first.
+
+**Tailscale** (a private network, no public address) is the alternative or an addition. Choose it in the installer
+(`install.bat`/`install.sh` ask; unattended: `-Remote tailscale|both` on Windows, `--remote tailscale|both` on Linux) or install
+Tailscale yourself. In the **Remote access** tab tick *allow access through Tailscale* (a password is required; it is off by
+default, so installing Tailscale alone opens nothing). For HTTPS tick *HTTPS through Tailscale*. Requests that come through
+Tailscale follow the same rules as the tunnel (password, safe-mode restrictions) and do not need the Cloudflare tunnel to be on.
+
+**Adding or removing either later.** In the **Remote access** tab: *Install cloudflared* / *Remove cloudflared* (a download from the official
+GitHub release into `bin/`, with its SHA256 and, on Windows, the Cloudflare signature checked; no administrator rights) and, on Windows,
+*Install Tailscale (winget)* (Windows asks for administrator approval) plus *Disconnect from MeshCore* and *Uninstall Tailscale*. On Linux
+installing Tailscale needs root, so the tab shows the command. From the command line: `./install.sh --remote-only --remote tailscale|cloudflare|both`
+(add `--server` on a server) and `./install.sh --remote-remove cloudflare|tailscale|both`; on Windows `install.bat -RemoteOnly -Remote ...` and
+`install.bat -RemoveRemote ...`. The program removes the Tailscale program itself only if its own installer installed it (a marker in `data/`);
+a Tailscale you had before is only disconnected from MeshCore (access off, HTTPS serve removed). `uninstall.sh` / `uninstall.bat` ask what to do with remote access.
 
 ## Your data stays yours
 

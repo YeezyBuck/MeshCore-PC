@@ -19,7 +19,10 @@
 .PARAMETER Silent              bez pytan (przyjmuje wartosci domyslne)
 .PARAMETER NoShortcuts         bez skrotow
 .PARAMETER DesktopShortcut     skrot takze na pulpicie
-.PARAMETER InstallCloudflared  pobierz cloudflared (potrzebny tylko do dostepu zdalnego)
+.PARAMETER InstallCloudflared  to samo co -Remote cloudflare (pobierz cloudflared)
+.PARAMETER RemoteOnly          tylko dodaj dostep zdalny wskazany w -Remote do istniejacej instalacji (bez Pythona, bibliotek i kopiowania plikow)
+.PARAMETER RemoveRemote        usun dodatek dostepu zdalnego: cloudflare, tailscale albo both (Tailscale jako program tylko, jesli zainstalowal go ten instalator)
+.PARAMETER Remote              dostep spoza sieci domowej: none, cloudflare (tunel), tailscale (prywatna siec) albo both; bez parametru instalator zapyta (-Silent = none)
 .PARAMETER NoLaunch            nie uruchamiaj programu po instalacji
 .PARAMETER DryRun              nie instaluj Pythona ani cloudflared, tylko pokaz, co by zrobiono
 .PARAMETER Lang                pl albo en (domyslnie wg jezyka Windows)
@@ -34,6 +37,9 @@ param(
     [switch]$NoShortcuts,
     [switch]$DesktopShortcut,
     [switch]$InstallCloudflared,
+    [ValidateSet('', 'none', 'cloudflare', 'tailscale', 'both')][string]$Remote = '',
+    [switch]$RemoteOnly,
+    [ValidateSet('', 'none', 'cloudflare', 'tailscale', 'both')][string]$RemoveRemote = '',
     [switch]$NoLaunch,
     [switch]$DryRun,
     [string]$Lang,
@@ -252,12 +258,146 @@ function Restore-Program {
     }
 }
 
+# ---------------------------------------------------------------- dostep zdalny (Cloudflare i/albo Tailscale)
+# Sama instalacja niczego nie otwiera: wlaczenie jest w programie (zakladka Dostep zdalny), a kazde wejscie spoza sieci lokalnej wymaga hasla.
+# Znaczniki <dane>\.installed_by_meshcore.<narzedzie> mowia, ze to MY zainstalowalismy dane narzedzie, wiec tylko wtedy wolno je odinstalowac.
+function Get-RemoteChoice {
+    if ($Remote) { return $Remote }
+    if ($InstallCloudflared) { return 'cloudflare' }
+    if ($Silent) { return 'none' }
+    Say ''
+    Say (T 'Dostep zdalny (spoza sieci domowej), opcjonalnie:' 'Remote access (from outside the home network), optional:')
+    Say (T '  1) nie potrzebuje (tylko siec lokalna)          [domyslnie]' '  1) not needed (local network only)          [default]')
+    Say (T '  2) Cloudflare (tunel pod adresem https)' '  2) Cloudflare (tunnel at an https address)')
+    Say (T '  3) Tailscale (prywatna siec, bez publicznego adresu)' '  3) Tailscale (private network, no public address)')
+    Say (T '  4) oba' '  4) both')
+    switch ((Read-Host '> [1-4]').Trim()) { '2' { return 'cloudflare' } '3' { return 'tailscale' } '4' { return 'both' } default { return 'none' } }
+}
+function Find-Tailscale {
+    $c = Get-Command tailscale -ErrorAction SilentlyContinue
+    if ($c) { return $c.Source }
+    foreach ($p in @((Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'), (Join-Path ${env:ProgramFiles(x86)} 'Tailscale\tailscale.exe'))) { if ($p -and (Test-Path $p)) { return $p } }
+    return $null
+}
+function Set-Marker([string]$dataDir, [string]$name, [bool]$on) {
+    $f = Join-Path $dataDir ".installed_by_meshcore.$name"
+    if ($on) { New-Item -ItemType Directory -Force $dataDir | Out-Null; Set-Content -Path $f -Value '1' } elseif (Test-Path $f) { Remove-Item $f -Force }
+}
+function Test-Marker([string]$dataDir, [string]$name) { Test-Path (Join-Path $dataDir ".installed_by_meshcore.$name") }
+function Set-RemoteJson([string]$dataDir, [string]$key, $value) {
+    $p = Join-Path $dataDir 'remote.json'
+    if (-not (Test-Path $p)) { return }
+    try {
+        $j = Get-Content $p -Raw -Encoding UTF8 | ConvertFrom-Json
+        $j | Add-Member -NotePropertyName $key -NotePropertyValue $value -Force
+        [IO.File]::WriteAllText($p, ($j | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
+    } catch { Say ((T 'Nie udalo sie zmienic remote.json: ' 'Could not change remote.json: ') + $_.Exception.Message) 'Yellow' }
+}
+function Install-Cloudflared([string]$Target, [string]$DataDir) {
+    $cfExe = Join-Path $Target 'bin\cloudflared.exe'
+    if (Test-Path $cfExe) { Say (T 'cloudflared jest juz w folderze programu.' 'cloudflared is already in the program folder.'); return }
+    $cfSystem = Get-Command cloudflared -ErrorAction SilentlyContinue
+    if ($cfSystem) { Say ((T 'cloudflared znaleziony w systemie: ' 'cloudflared found on the system: ') + $cfSystem.Source); return }
+    Step 'cloudflared'
+    if ($DryRun) { Say (T '(DryRun) pobralbym najnowsze wydanie z GitHub i sprawdzil sume SHA256' '(DryRun) would download the latest release from GitHub and verify its SHA256'); return }
+    New-Item -ItemType Directory -Force $Work | Out-Null
+    $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/cloudflare/cloudflared/releases/latest' -Headers @{ 'User-Agent' = 'MeshCorePC-installer' }
+    $asset = $rel.assets | Where-Object { $_.name -eq 'cloudflared-windows-amd64.exe' } | Select-Object -First 1
+    if (-not $asset) { Say (T 'Nie znalazlem pliku cloudflared dla Windows. Pomijam.' 'Could not find the Windows cloudflared file. Skipping.') 'Yellow'; return }
+    New-Item -ItemType Directory -Force (Split-Path $cfExe) | Out-Null
+    $tmp = Join-Path $Work 'cloudflared.exe'
+    Say ((T 'Pobieram ' 'Downloading ') + $rel.tag_name)
+    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $tmp -UseBasicParsing
+    $expected = if ($asset.digest -match '^sha256:(.+)$') { $Matches[1].ToUpper() } else { $null }
+    $actual = (Get-FileHash $tmp -Algorithm SHA256).Hash
+    if (-not $expected) { Remove-Item $tmp -Force; Say (T 'GitHub nie podal sumy kontrolnej pliku: nie instaluje cloudflared.' 'GitHub gave no checksum for the file: not installing cloudflared.') 'Yellow' }
+    elseif ($expected -ne $actual) { Remove-Item $tmp -Force; Say (T 'Suma kontrolna cloudflared sie nie zgadza: nie instaluje go.' 'The cloudflared checksum does not match: not installing it.') 'Yellow' }
+    elseif (((Get-AuthenticodeSignature $tmp).Status -ne 'Valid') -or ((Get-AuthenticodeSignature $tmp).SignerCertificate.Subject -notlike '*Cloudflare*')) { Remove-Item $tmp -Force; Say (T 'Podpis cloudflared jest nieprawidlowy: nie instaluje go.' 'The cloudflared signature is not valid: not installing it.') 'Yellow' }
+    else { Move-Item $tmp $cfExe -Force; Set-Marker $DataDir 'cloudflared' $true; Say ((T 'cloudflared zainstalowany (suma SHA256 zgodna): ' 'cloudflared installed (SHA256 matches): ') + $rel.tag_name) 'Green' }
+}
+function Install-Tailscale([string]$DataDir) {
+    Step 'Tailscale'
+    $tsExe = Find-Tailscale
+    if ($tsExe) { Say ((T 'Tailscale znaleziony: ' 'Tailscale found: ') + $tsExe) }
+    elseif ($DryRun) { Say (T '(DryRun) zainstalowalbym Tailscale przez winget (pakiet Tailscale.Tailscale)' '(DryRun) would install Tailscale through winget (package Tailscale.Tailscale)') }
+    else {
+        $wg = Get-Command winget -ErrorAction SilentlyContinue
+        $go = $false
+        if ($wg) { $go = $Silent -or (Ask-YesNo 'Zainstalowac Tailscale przez winget (oficjalny pakiet Tailscale.Tailscale; Windows poprosi o zgode administratora)?' 'Install Tailscale through winget (the official Tailscale.Tailscale package; Windows will ask for administrator approval)?' $true) }
+        if ($go) {
+            & winget install --id Tailscale.Tailscale -e --accept-source-agreements --accept-package-agreements
+            if (Find-Tailscale) { Set-Marker $DataDir 'tailscale' $true }   # to my go zainstalowalismy: tylko wtedy wolno go pozniej odinstalowac
+            else { Say (T 'Nie udalo sie zainstalowac Tailscale przez winget. Pobierz instalator: https://tailscale.com/download/windows' 'Installing Tailscale through winget failed. Download the installer: https://tailscale.com/download/windows') 'Yellow' }
+        }
+        elseif (-not $wg) { Say (T 'Brak winget. Pobierz i zainstaluj Tailscale: https://tailscale.com/download/windows' 'winget is not available. Download and install Tailscale: https://tailscale.com/download/windows') 'Yellow' }
+        else { Say (T 'Pominieto Tailscale (mozesz zainstalowac go pozniej: https://tailscale.com/download/windows).' 'Skipped Tailscale (you can install it later: https://tailscale.com/download/windows).') }
+    }
+    Say (T 'Zaloguj sie do Tailscale w jego aplikacji (ikona przy zegarze), potem w MeshCore PC: zakladka Dostep zdalny -> Tailscale.' 'Sign in to Tailscale in its app (tray icon), then in MeshCore PC: Remote access tab -> Tailscale.')
+}
+function Install-Remote([string]$Sel, [string]$Target, [string]$DataDir) {
+    if ($Sel -in @('cloudflare', 'both')) { Install-Cloudflared $Target $DataDir }
+    if ($Sel -in @('tailscale', 'both')) { Install-Tailscale $DataDir }
+    if ($Sel -ne 'none') { Say (T 'Dostep zdalny wlaczysz w programie: zakladka Dostep zdalny (najpierw ustaw haslo). Do tego czasu nic nie jest wystawione na zewnatrz.' 'Turn remote access on in the program: Remote access tab (set a password first). Until then nothing is exposed.') }
+}
+function Remove-RemoteAccess([string]$What, [string]$Target, [string]$DataDir) {
+    if ($What -in @('cloudflare', 'both')) {
+        Step (T 'Usuwam cloudflared' 'Removing cloudflared')
+        $cfExe = Join-Path $Target 'bin\cloudflared.exe'
+        if ($DryRun) { Say (T '(DryRun) usunalbym bin\cloudflared.exe i wyczyscil token tunelu' '(DryRun) would delete bin\cloudflared.exe and clear the tunnel token') }
+        else {
+            Set-RemoteJson $DataDir 'token' ''
+            try { if (Test-Path $cfExe) { Remove-Item $cfExe -Force -ErrorAction Stop }; Set-Marker $DataDir 'cloudflared' $false
+                  Say (T 'cloudflared usuniety z folderu programu, zapisany token tunelu wyczyszczony (cloudflared z systemu zostaje).' 'cloudflared removed from the program folder, the saved tunnel token cleared (a cloudflared installed on the system stays).') 'Green' }
+            catch { Say (T 'Nie moge usunac cloudflared (uzywany?): wylacz tunel i zamknij program, potem sprobuj jeszcze raz.' 'Cannot remove cloudflared (in use?): turn the tunnel off and close the program, then try again.') 'Yellow' }
+        }
+    }
+    if ($What -in @('tailscale', 'both')) {
+        Step (T 'Odlaczam Tailscale od MeshCore' 'Disconnecting Tailscale from MeshCore')
+        if ($DryRun) { Say (T '(DryRun) wylaczylbym dostep przez Tailscale w programie, zdjal serve i (jesli instalowal go nasz instalator) odinstalowal przez winget' '(DryRun) would turn off Tailscale access in the program, remove serve and (if our installer installed it) uninstall it through winget') }
+        else {
+            Set-RemoteJson $DataDir 'ts_allow' $false
+            $ts = Find-Tailscale
+            if ($ts) { & $ts serve --https=443 off 2>$null | Out-Null }
+            if ((Test-Marker $DataDir 'tailscale') -and $ts) {
+                if ($Silent -or (Ask-YesNo 'Tailscale zainstalowal ten instalator. Odinstalowac program Tailscale z tego komputera?' 'This installer installed Tailscale. Uninstall the Tailscale program from this computer?' $true)) {
+                    if (Get-Command winget -ErrorAction SilentlyContinue) {
+                        & $ts logout 2>$null | Out-Null
+                        & winget uninstall --id Tailscale.Tailscale -e
+                        if (-not (Find-Tailscale)) { Set-Marker $DataDir 'tailscale' $false; Say (T 'Tailscale odinstalowany; dostep przez Tailscale w programie wylaczony.' 'Tailscale uninstalled; access through Tailscale turned off in the program.') 'Green' }
+                        else { Say (T 'Nie udalo sie odinstalowac Tailscale: zrob to w Ustawienia -> Aplikacje.' 'Could not uninstall Tailscale: do it in Settings -> Apps.') 'Yellow' }
+                    } else { Say (T 'Brak winget: odinstaluj Tailscale w Ustawienia -> Aplikacje.' 'winget is not available: uninstall Tailscale in Settings -> Apps.') 'Yellow' }
+                } else { Say (T 'Tailscale zostaje na komputerze; dostep przez niego w programie wylaczony.' 'Tailscale stays on the computer; access through it turned off in the program.') }
+            } else { Say (T 'Tailscale byl na tym komputerze wczesniej (albo juz go nie ma): nie odinstalowuje programu, tylko odlaczylem go od MeshCore (dostep wylaczony, HTTPS serve zdjety).' 'Tailscale was on this computer before (or is already gone): I do not uninstall the program, I only disconnected it from MeshCore (access off, HTTPS serve removed).') }
+        }
+    }
+}
+
 # ---------------------------------------------------------------- start
 Start-Transcript -Path ($Log + '.transcript') -ErrorAction SilentlyContinue | Out-Null
 Say ''
 Say ("MeshCore PC $Version - " + (T 'instalator' 'installer')) 'Green'
 Say ((T 'Dziennik: ' 'Log: ') + $Log)
 if ($DryRun) { Say (T '[DryRun] Python i cloudflared nie beda instalowane.' '[DryRun] Python and cloudflared will not be installed.') 'Yellow' }
+
+# tylko dostep zdalny: doinstalowanie albo usuniecie na istniejacej instalacji (bez Pythona, bibliotek i kopiowania plikow)
+if ($RemoteOnly -or $RemoveRemote) {
+    $rp0 = $null
+    try { $rp0 = Get-ItemProperty $RegKey -ErrorAction Stop } catch {}
+    $Target = if ($InstallDir) { [IO.Path]::GetFullPath($InstallDir).TrimEnd('\') } elseif ($rp0) { $rp0.InstallDir } else { $null }
+    if (-not $Target -or -not (Test-Path (Join-Path $Target 'server.py'))) { Fail (T 'Nie znaleziono instalacji MeshCore PC (uruchom najpierw zwykla instalacje).' 'No MeshCore PC installation found (run the normal installation first).') }
+    $ptr0 = Join-Path $Target 'datadir.txt'
+    $dd0 = if (Test-Path $ptr0) { [Environment]::ExpandEnvironmentVariables((Get-Content $ptr0 -Encoding UTF8 | Select-Object -First 1).Trim()) } else { Join-Path $Target 'data' }
+    New-Item -ItemType Directory -Force $Work | Out-Null
+    Say ((T 'Instalacja: ' 'Installation: ') + $Target)
+    if ($RemoveRemote -and $RemoveRemote -ne 'none') { Remove-RemoteAccess $RemoveRemote $Target $dd0 }
+    if ($RemoteOnly) {
+        $sel0 = Get-RemoteChoice
+        if ($sel0 -eq 'none') { Say (T 'Nic do zrobienia.' 'Nothing to do.') } else { Install-Remote $sel0 $Target $dd0 }
+    }
+    Say (T 'Gotowe.' 'Done.') 'Green'
+    Stop-Transcript | Out-Null
+    exit 0
+}
 
 # 1. wczesniejsza instalacja
 Step (T 'Szukam wczesniejszej instalacji' 'Looking for a previous installation')
@@ -461,35 +601,8 @@ if ($script:Rb -and (Test-Path $ub)) {
 if ($code -eq 3) { Fail (T 'Dane pochodza z nowszej wersji programu.' 'The data comes from a newer version of the program.') 3 }
 if ($code -ne 0) { Fail (T 'Aktualizacja danych nie powiodla sie. Kopia przed zmianami jest w folderze upgrade_backup.' 'Updating the data failed. A pre-change backup is in the upgrade_backup folder.') }
 
-# 10. cloudflared (opcjonalnie)
-$cfExe = Join-Path $Target 'bin\cloudflared.exe'
-$cfSystem = Get-Command cloudflared -ErrorAction SilentlyContinue
-if ($cfSystem -and -not $InstallCloudflared) { Say ((T 'cloudflared znaleziony w systemie: ' 'cloudflared found on the system: ') + $cfSystem.Source) }
-if (-not (Test-Path $cfExe) -and ($InstallCloudflared -or -not $cfSystem)) {
-    $want = $InstallCloudflared.IsPresent
-    if (-not $want -and -not $Silent) { $want = Ask-YesNo 'Pobrac cloudflared (potrzebny tylko do dostepu zdalnego przez internet)?' 'Download cloudflared (only needed for remote access over the internet)?' $false }
-    if ($want) {
-        Step (T 'cloudflared' 'cloudflared')
-        if ($DryRun) { Say (T '(DryRun) pobralbym najnowsze wydanie z GitHub i sprawdzil sume SHA256' '(DryRun) would download the latest release from GitHub and verify its SHA256') }
-        else {
-            $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/cloudflare/cloudflared/releases/latest' -Headers @{ 'User-Agent' = 'MeshCorePC-installer' }
-            $asset = $rel.assets | Where-Object { $_.name -eq 'cloudflared-windows-amd64.exe' } | Select-Object -First 1
-            if (-not $asset) { Say (T 'Nie znalazlem pliku cloudflared dla Windows. Pomijam.' 'Could not find the Windows cloudflared file. Skipping.') 'Yellow' }
-            else {
-                New-Item -ItemType Directory -Force (Split-Path $cfExe) | Out-Null
-                $tmp = Join-Path $Work 'cloudflared.exe'
-                Say ((T 'Pobieram ' 'Downloading ') + $rel.tag_name)
-                Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $tmp -UseBasicParsing
-                $expected = if ($asset.digest -match '^sha256:(.+)$') { $Matches[1].ToUpper() } else { $null }
-                $actual = (Get-FileHash $tmp -Algorithm SHA256).Hash
-                if (-not $expected) { Remove-Item $tmp -Force; Say (T 'GitHub nie podal sumy kontrolnej pliku: nie instaluje cloudflared.' 'GitHub gave no checksum for the file: not installing cloudflared.') 'Yellow' }
-                elseif ($expected -ne $actual) { Remove-Item $tmp -Force; Say (T 'Suma kontrolna cloudflared sie nie zgadza: nie instaluje go.' 'The cloudflared checksum does not match: not installing it.') 'Yellow' }
-                elseif (((Get-AuthenticodeSignature $tmp).Status -ne 'Valid') -or ((Get-AuthenticodeSignature $tmp).SignerCertificate.Subject -notlike '*Cloudflare*')) { Remove-Item $tmp -Force; Say (T 'Podpis cloudflared jest nieprawidlowy: nie instaluje go.' 'The cloudflared signature is not valid: not installing it.') 'Yellow' }
-                else { Move-Item $tmp $cfExe -Force; Say ((T 'cloudflared zainstalowany (suma SHA256 zgodna): ' 'cloudflared installed (SHA256 matches): ') + $rel.tag_name) 'Green' }
-            }
-        }
-    }
-}
+# 10. dostep zdalny (opcjonalnie): Cloudflare (tunel) i/albo Tailscale (prywatna siec); funkcje wyzej
+Install-Remote (Get-RemoteChoice) $Target $finalData
 
 # 11. skroty i wpis w rejestrze
 Step (T 'Skroty i rejestracja programu' 'Shortcuts and registration')

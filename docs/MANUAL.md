@@ -197,6 +197,8 @@ When the files on disk are newer than the running program (after `git pull` or a
 
 The version number (1.0.N) grows with every change. After an update the program shows a **What's new** window, and the full list is at the end of this help.
 
+**Database and retention** (the card below the updates): shows the size of the database file, the number of entries, and the size and oldest entry of every table. Once a day the program deletes old entries of the **receive log** (older than 30 days by default) and of the noise and CRC **measurements** (older than 365 days) by itself; only these two tables grow forever (roughly 1 MB per day, about 300–470 MB a year if never pruned). Messages, nodes, channels and coverage stay (coverage has its own one-year limit). You change the periods on the card (0 = do not prune; they apply from the next pruning). **Prune now** does it immediately, and when a lot of entries are about to disappear at once (5000 or more) the program first makes a copy of the database in the backup folder (the last two are kept). After pruning, the free space inside the file is reused, so the file stops growing; **Compact the database** shrinks the file itself (the program does not respond for a few seconds and needs free disk space of about 1.3 times the database size). Pruning and compacting are blocked over remote access.
+
 ## Linux server
 
 The program can run around the clock on a Linux server (e.g. a Proxmox virtual machine with a Bluetooth adapter) and be reached in a browser from any device on the local network: `http://SERVER_ADDRESS:8765`.
@@ -210,6 +212,10 @@ The program can run around the clock on a Linux server (e.g. a Proxmox virtual m
 ## Remote access
 
 Optional access to the program from a phone or another computer through a Cloudflare tunnel, started on demand and protected by a password and TOTP. Some operations (changing settings, installing updates, keys) are blocked over remote access. Read SECURITY.md in the repository before enabling it.
+
+**Tailscale** (a private network, no public address) is a second, independent way in: choose it in the installer (or install Tailscale yourself) and in the **Remote access** tab tick *allow access through Tailscale* (needs a password; off by default, so installing alone opens nothing). For HTTPS tick *HTTPS through Tailscale*. Requests through Tailscale follow the same rules as the tunnel (password, safe-mode restrictions) and do not need the Cloudflare tunnel to be on. The card shows whether Tailscale is installed and connected, and the address to type on your phone.
+
+**Installing and removing from the program:** the Cloudflare card has *Install cloudflared* (downloads the official file from GitHub into the bin folder, with its SHA256 and, on Windows, the Cloudflare signature checked; no administrator rights) and *Remove cloudflared from the program* (deletes the file and clears the saved tunnel token; one installed on the system stays; only while the tunnel is off). On Windows the Tailscale card has *Install Tailscale (winget)* (Windows asks for administrator approval), *Disconnect from MeshCore* (turns off access and HTTPS serve, the Tailscale program stays) and *Uninstall Tailscale* (only if MeshCore installed it). On Linux installing and uninstalling the Tailscale program need root, so the card shows the command. From the command line `install.sh --remote-only --remote ...`, `install.sh --remote-remove ...`, `install.bat -RemoteOnly -Remote ...` and `install.bat -RemoveRemote ...` do the same; the program is uninstalled only when MeshCore installed it (a marker in the data).
 
 ## When something does not work
 
@@ -230,6 +236,10 @@ Optional access to the program from a phone or another computer through a Cloudf
 **A new feature is not visible after an update:** refresh the page with Ctrl+F5.
 
 ## What's new
+
+**1.0.73**
+
+- **Remote access through Tailscale** (a private network) next to the Cloudflare tunnel: a card in the Remote access tab (status, address, access and HTTPS switches), chosen at install time on Windows and Linux (`-Remote` / `--remote`). Off by default, needs a password and has the same restrictions as the tunnel. Adding and removing later: buttons in the program (cloudflared; Tailscale on Windows), `--remote-only` / `--remote-remove` and `-RemoteOnly` / `-RemoveRemote` in the installers; uninstalling asks what to do with remote access, and the Tailscale program is removed only if MeshCore installed it. **Database:** once a day the program prunes old receive log entries (30 days) and measurements (365 days) by itself; the “Database and retention” card in the Updates tab shows the sizes, lets you change the periods, prune right away and compact the file.
 
 **1.0.72**
 

@@ -19,7 +19,7 @@ sudo ./install.sh --server --auto-update    # server: background service, starts
 The script installs missing packages (`apt`: python3, python3-venv, bluez, and with `--auto-update` also git and curl),
 creates the `venv` environment, installs the dependencies and, in `--server` mode, asks for the panel password, creates
 the `meshcore` systemd service and prints the address to open in a browser. Options: `--port N`, `--user NAME`
-(service account), `--no-password`, `--yes`, `--service NAME`, `--repo URL`. The installer only knows `apt` (Debian,
+(service account), `--no-password`, `--remote none|cloudflare|tailscale|both` (access from outside the home: the installer asks when it is not given), `--yes`, `--service NAME`, `--repo URL`. The installer only knows `apt` (Debian,
 Ubuntu and derivatives); on other systems install the packages by hand. You pair the radio with its PIN afterwards in
 the panel (Devices → "Pair (PIN)"). Sections 2–5a below describe the same thing step by step, by hand.
 
@@ -131,6 +131,6 @@ Radio addresses in `data/config.json` on Windows are MAC addresses; on Linux the
 
 ## 7. Access from outside your home (optional)
 
-As before: the "Remote access" tab (Cloudflare tunnel, `cloudflared` on the system or in `bin/`). The tunnel has its
+The "Remote access" tab has two independent ways in: the Cloudflare tunnel (`cloudflared` in `bin/` or on the system) and Tailscale (a private network). The installer asks which to install (or use `--remote ...`): it downloads `cloudflared` into `bin/` and installs Tailscale with the official script (as root, after you confirm) and asks you to sign in with a link. Installing opens nothing: you turn on Tailscale access in the tab ("allow access through Tailscale", needs a password; tick "HTTPS through Tailscale" for HTTPS too). Adding and removing later: `./install.sh --server --remote-only --remote tailscale|cloudflare|both` installs only the chosen extra (no packages, no service restart) and `./install.sh --server --remote-remove cloudflare|tailscale|both` removes it (the Tailscale program only if this installer installed it: marker `data/.installed_by_meshcore.tailscale`; a Tailscale you had before is only disconnected from MeshCore). `uninstall.sh` asks what to do with remote access. The Remote access tab can download and remove `cloudflared` by itself; Tailscale on Linux needs root, so the tab shows the command. The Cloudflare tunnel: The tunnel has its
 own, stricter rules (pairing, restoring backups etc. are blocked). With a named tunnel (a token) enter the host name
 too (the same as in the Cloudflare panel), otherwise the tunnel does not start.

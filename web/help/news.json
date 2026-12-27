@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.0.73",
+  "pl": [
+   "**Dostęp zdalny przez Tailscale** (prywatna sieć) obok tunelu Cloudflare: karta w zakładce Dostęp zdalny (status, adres, przełącznik dostępu i HTTPS), wybór przy instalacji w Windowsie i Linuksie (`-Remote` / `--remote`). Domyślnie wyłączony, wymaga hasła, ma te same blokady co tunel. Dodawanie i usuwanie później: przyciski w programie (cloudflared; Tailscale w Windowsie), `--remote-only` / `--remote-remove` i `-RemoteOnly` / `-RemoveRemote` w instalatorach; odinstalowanie pyta, co zrobić z dostępem zdalnym, a program Tailscale usuwamy tylko, gdy zainstalował go MeshCore. **Baza danych:** raz na dobę program sam przycina stare wpisy dziennika odbioru (30 dni) i pomiarów (365 dni); karta „Baza danych i przechowywanie” w zakładce Aktualizacje pokazuje rozmiary, pozwala zmienić okresy, przyciąć od ręki i skompaktować plik."
+  ],
+  "en": [
+   "**Remote access through Tailscale** (a private network) next to the Cloudflare tunnel: a card in the Remote access tab (status, address, access and HTTPS switches), chosen at install time on Windows and Linux (`-Remote` / `--remote`). Off by default, needs a password and has the same restrictions as the tunnel. Adding and removing later: buttons in the program (cloudflared; Tailscale on Windows), `--remote-only` / `--remote-remove` and `-RemoteOnly` / `-RemoveRemote` in the installers; uninstalling asks what to do with remote access, and the Tailscale program is removed only if MeshCore installed it. **Database:** once a day the program prunes old receive log entries (30 days) and measurements (365 days) by itself; the “Database and retention” card in the Updates tab shows the sizes, lets you change the periods, prune right away and compact the file."
+  ]
+ },
+ {
   "version": "1.0.72",
   "pl": [
    "`!path`: przemiennik o nieznanej nazwie jest pokazywany jako jego skrót (np. `42b2`) zamiast „?”."
