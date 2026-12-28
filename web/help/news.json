@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.0.74",
+  "pl": [
+   "Wiadomość, która dotarła zapisaną trasą (direct), ma w nagłówku „trasa zapisana” zamiast mylącego „255 hop”; odpowiedzi bota też nie wypisują takiej wartości."
+  ],
+  "en": [
+   "A message that arrived over a saved route (direct) shows “saved route” in its header instead of the misleading “255 hop”; bot replies no longer print such a value either."
+  ]
+ },
+ {
   "version": "1.0.73",
   "pl": [
    "**Dostęp zdalny przez Tailscale** (prywatna sieć) obok tunelu Cloudflare: karta w zakładce Dostęp zdalny (status, adres, przełącznik dostępu i HTTPS), wybór przy instalacji w Windowsie i Linuksie (`-Remote` / `--remote`). Domyślnie wyłączony, wymaga hasła, ma te same blokady co tunel. Dodawanie i usuwanie później: przyciski w programie (cloudflared; Tailscale w Windowsie), `--remote-only` / `--remote-remove` i `-RemoteOnly` / `-RemoveRemote` w instalatorach; odinstalowanie pyta, co zrobić z dostępem zdalnym, a program Tailscale usuwamy tylko, gdy zainstalował go MeshCore. **Baza danych:** raz na dobę program sam przycina stare wpisy dziennika odbioru (30 dni) i pomiarów (365 dni); karta „Baza danych i przechowywanie” w zakładce Aktualizacje pokazuje rozmiary, pozwala zmienić okresy, przyciąć od ręki i skompaktować plik."

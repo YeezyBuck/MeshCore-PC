@@ -2268,6 +2268,8 @@ def short_name(n, limit=14):
 
 def ping_text(sender, hops, snr):
     """Odpowiedz na !ping: krotka. Kto, ile skokow, SNR."""
+    if hops is not None and int(hops) >= 64:  # 255 = zapisana trasa (liczby skokow nie da sie odczytac): nie pokazujemy "255 hop"
+        hops = None
     out = f"\U0001F3D3 @[{sender}] pong!"
     out += " bezpośrednio" if hops == 0 else f" {hops} hop" if hops is not None else ""
     return out + (f" | SNR {snr:g} dB" if snr is not None else "")
@@ -2276,6 +2278,8 @@ def ping_text(sender, hops, snr):
 def path_text(sender, hops, snr, names=None, km=None):
     """Odpowiedz na !path: trasa przez przemienniki i odleglosc do nadawcy (gdy znamy). Dlugie nazwy i trasy skracamy, zeby calosc
     miescila sie w wiadomosci kanalowej."""
+    if hops is not None and int(hops) >= 64:
+        hops = None
     bits = []
     if snr is not None:
         bits.append(f"SNR {snr:g} dB")

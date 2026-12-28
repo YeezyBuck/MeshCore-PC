@@ -47,6 +47,8 @@ More: [when something does not work](#when-something-does-not-work).
 
 **Unread:** the counter next to a channel or conversation disappears only when you open it (the program remembers this itself, so refreshing the page does not clear it). New messages in an open conversation have a coloured bar on the left and a **new messages** line. Clicking the counter itself or **Mark all as read** marks conversations without opening them.
 
+**“saved route” instead of a hop count:** a private message that arrived over a saved route (direct) shows “saved route” in its header (the radio then reports the value 255). The list of repeaters is used up on the way, so neither the hop count nor the repeaters can be read; this is not an error. You see the real hop count on a message sent by flood (when the route was invalidated).
+
 **Replying on a channel:** a message from someone else has a **↩** button. It inserts `@[Name] ` into the message box (the way people and bots address each other in MeshCore, which the program recognises as a message “to you”) and puts the cursor after it. Clicking again replaces the address instead of adding a second one. The message still has to fit the 160-byte limit together with the name.
 
 **Messages to you on channels:** a message that addresses you (e.g. a bot reply with `@[name]`, `@name` or just the name) gets an amber bar and the note **↩ to you**. A bot reply **without a name** that arrives within 45 s after your own message on the same channel is marked with a dashed bar as **probably for you**; if someone else asked in that time it is not marked. Next to the counter of a channel there is an **@N** marker with the number of unread messages addressed to you.
@@ -236,6 +238,10 @@ Optional access to the program from a phone or another computer through a Cloudf
 **A new feature is not visible after an update:** refresh the page with Ctrl+F5.
 
 ## What's new
+
+**1.0.74**
+
+- A message that arrived over a saved route (direct) shows “saved route” in its header instead of the misleading “255 hop”; bot replies no longer print such a value either.
 
 **1.0.73**
 

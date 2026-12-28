@@ -47,6 +47,8 @@ Więcej: [kiedy coś nie działa](#kiedy-coś-nie-działa).
 
 **Nieprzeczytane:** licznik przy kanale albo rozmowie znika dopiero po jej otwarciu (program pamięta to po swojej stronie, więc odświeżenie strony go nie kasuje). Nowe wiadomości w otwartej rozmowie mają kolorową kreskę z lewej i linię **nowe wiadomości**. Kliknięcie w sam licznik albo **Oznacz wszystko jako przeczytane** oznacza rozmowy bez otwierania.
 
+**„trasa zapisana” zamiast liczby hopów:** wiadomość prywatna, która dotarła zapisaną trasą (direct), ma w nagłówku „trasa zapisana” (radio podaje wtedy wartość 255). Lista przemienników zużywa się po drodze, więc ani liczby hopów, ani repeaterów nie da się odczytać; to nie błąd. Prawdziwą liczbę hopów zobaczysz przy wiadomości wysłanej flood-em (gdy trasa została unieważniona).
+
 **Odpowiadanie na kanale:** przy wiadomości od kogoś jest przycisk **↩**. Wstawia on w polu pisania `@[Nazwa] ` (tak zwracają się do siebie ludzie i boty w MeshCore, a program rozpoznaje to jako wiadomość „do Ciebie”) i ustawia kursor za nim. Kolejne kliknięcie podmienia zwrot, nie dopisuje drugiego. Wiadomość wciąż mieści się w limicie 160 bajtów razem z nazwą.
 
 **Wiadomości do Ciebie na kanałach:** wiadomość, w której ktoś zwraca się do Ciebie (np. odpowiedź bota z `@[nazwa]`, `@nazwa` albo samą nazwą), ma bursztynową kreskę i dopisek **↩ do Ciebie**. Odpowiedź bota **bez nazwy**, która przyszła do 45 s po Twojej wiadomości na tym samym kanale, jest oznaczona przerywaną kreską jako **prawdopodobnie do Ciebie**; jeśli w tym czasie pytał też ktoś inny, nie jest oznaczana. Przy kanale obok licznika jest znaczek **@N** z liczbą nieprzeczytanych wiadomości do Ciebie.
@@ -236,6 +238,10 @@ Opcjonalny dostęp do programu z telefonu lub innego komputera przez tunel Cloud
 **Nie widać nowej funkcji po aktualizacji:** odśwież stronę klawiszami Ctrl+F5.
 
 ## Co nowego
+
+**1.0.74**
+
+- Wiadomość, która dotarła zapisaną trasą (direct), ma w nagłówku „trasa zapisana” zamiast mylącego „255 hop”; odpowiedzi bota też nie wypisują takiej wartości.
 
 **1.0.73**
 

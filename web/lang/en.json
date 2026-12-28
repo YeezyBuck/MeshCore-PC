@@ -1119,5 +1119,7 @@
  "Gotowe": "Done",
  "liczba dni: wpisz liczbę (0 = bez przycinania)": "number of days: enter a number (0 = do not prune)",
  "liczba dni: 1–3650 albo 0 (bez przycinania)": "number of days: 1–3650 or 0 (do not prune)",
- "za mało wolnego miejsca na dysku do kompaktowania (potrzeba ok. {mb} MB)": "not enough free disk space to compact (about {mb} MB needed)"
+ "za mało wolnego miejsca na dysku do kompaktowania (potrzeba ok. {mb} MB)": "not enough free disk space to compact (about {mb} MB needed)",
+ "trasa zapisana": "saved route",
+ "Wiadomość przyszła zapisaną trasą (direct): lista przemienników zużywa się po drodze, więc liczby hopów ani repeaterów nie da się odczytać.": "The message came over a saved route (direct): the list of repeaters is used up on the way, so neither the hop count nor the repeaters can be read."
 }

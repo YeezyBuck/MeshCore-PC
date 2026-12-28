@@ -1089,8 +1089,8 @@ function msgEl(m) {
   if (m.kind === 'dm') who = m.direction === 'out' ? t('Ja') + (via ? ' (' + via + ')' : '') + ' → ' + (m.peer_name || m.peer) : (m.peer_name || m.sender || m.peer) + ' → ' + t('ja');
   else if (m.direction === 'out') who = t('Ja') + (via ? ' (' + via + ')' : '') + ' → ' + chanLabel(state.chans[chanIds().indexOf(m.chan_key)] || state.chans[m.chan] || m.chan);
   const dev = m.direction === 'out' ? (others.length ? t('słyszał też: {list}', {list: others.join(', ')}) : '') : (devs.length ? t('odebrano: {list}', {list: devs.map(dn).join(', ')}) : '');
-  const meta = [who, fmtH(m.ts), m.hops != null && m.direction === 'in' ? m.hops + ' hop' : '', m.snr != null ? 'SNR ' + m.snr : '', dev, rel === 'direct' ? t('↩ do Ciebie') : rel === 'likely' ? t('↩ prawdopodobnie do Ciebie') : ''].filter(Boolean).join(' · ');
-  const sm = el('small', {textContent: meta});
+  const meta = [who, fmtH(m.ts), m.hops != null && m.direction === 'in' ? (m.hops === 255 ? t('trasa zapisana') : m.hops + ' hop') : '', m.snr != null ? 'SNR ' + m.snr : '', dev, rel === 'direct' ? t('↩ do Ciebie') : rel === 'likely' ? t('↩ prawdopodobnie do Ciebie') : ''].filter(Boolean).join(' · ');
+  const sm = el('small', {textContent: meta, title: m.hops === 255 && m.direction === 'in' ? t('Wiadomość przyszła zapisaną trasą (direct): lista przemienników zużywa się po drodze, więc liczby hopów ani repeaterów nie da się odczytać.') : ''});
   if (m.kind === 'chan' && m.direction === 'in' && m.sender) {  // odpowiedz: wstawia @[nazwa] w polu pisania
     const rb = el('button', {className: 'b s', textContent: '↩', title: t('Odpowiedz: wstaw @[{name}] w polu pisania', {name: m.sender}), style: 'margin-left:8px;padding:0 7px'});
     rb.onclick = ev => { ev.stopPropagation(); replyTo(m.sender); };
