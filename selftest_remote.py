@@ -158,7 +158,7 @@ async def main():
         rec("zrodlo: naglowek podszywajacy sie nie obniza rygoru (lan + Cloudflare = cloudflare)", src(Rq("192.168.1.2", **{"Cf-Ray": "x"})) == "cloudflare")
 
         # --- Tailscale: bramka, logowanie, blokady
-        T = {"Tailscale-User-Login": "jurek@example.com", "Content-Type": "application/json"}
+        T = {"Tailscale-User-Login": "user@example.com", "Content-Type": "application/json"}
         st, j, _ = await post(s, "state", headers=T)
         rec("Tailscale wylaczony (domyslnie): zadanie odrzucone", st == 403 and "Tailscale" in j.get("error", ""), f"{st} {j.get('error')}")
         st, j, _ = await post(s, "remote_ts_config", {"allow": True}, T)

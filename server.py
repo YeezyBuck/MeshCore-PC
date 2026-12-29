@@ -2828,7 +2828,7 @@ async def op_bot_radio_apply(body):
         try:
             plan[k] = float(str(v).replace(",", "."))
         except ValueError:
-            raise ValueError(tr("pozycja: wpisz liczby (np. 52.3247 i 21.0880)"))
+            raise ValueError(tr("pozycja: wpisz liczby (np. 52.2297 i 21.0122)"))
         if abs(plan[k]) > lim:
             raise ValueError(tr("pozycja poza zakresem"))
     if (plan["lat"] is None) != (plan["lon"] is None):

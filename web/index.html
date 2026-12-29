@@ -541,14 +541,14 @@ canvas{width:100%;height:170px;display:block}
         <button class="b s" id="bwread">Pokaż, co ma teraz</button>
       </div>
       <pre id="bwnow" class="mute" style="white-space:pre-wrap"></pre>
-      <div class="row"><label>nazwa radia <input id="bwname" value="ChairForceOneBOT" maxlength="31"></label></div>
+      <div class="row"><label>nazwa radia <input id="bwname" value="MeshCoreBOT" maxlength="31"></label></div>
       <div class="row">
         <label>skopiuj z radia <select id="bwsrc"></select></label>
         <label><input type="checkbox" id="bwcopy" checked> parametry radiowe, moc, pozycja, zakres, tryb haszy</label>
       </div>
       <div class="row">
-        <label>pozycja radia (wymagana, gdy radio jej nie ma): szerokość <input id="bwlat" size="9" placeholder="52.3247"></label>
-        <label>długość <input id="bwlon" size="9" placeholder="21.0880"></label>
+        <label>pozycja radia (wymagana, gdy radio jej nie ma): szerokość <input id="bwlat" size="9" placeholder="52.2297"></label>
+        <label>długość <input id="bwlon" size="9" placeholder="21.0122"></label>
         <span class="mute">(puste: zostaje pozycja radia; kreator zawsze włącza jej udostępnianie w anonsach, więc inni zobaczą ją na mapach)</span>
       </div>
       <div class="row"><span class="mute">kanały do skopiowania (z klucza kanału):</span><span id="bwchans"></span></div>
@@ -2235,7 +2235,7 @@ async function init() {
   B('#bscan', botScan);
   B('#bppos', async () => {
     const la = parseFloat($('#bplat').value.replace(',', '.')), lo = parseFloat($('#bplon').value.replace(',', '.'));
-    if (!isFinite(la) || !isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) throw new Error(t('pozycja: wpisz liczby (np. 52.3247 i 21.0880)'));
+    if (!isFinite(la) || !isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) throw new Error(t('pozycja: wpisz liczby (np. 52.2297 i 21.0122)'));
     const r = await api('settings_set', {device: $('#brd').value, settings: {coords: [la, lo]}});
     if ((r.failed || []).length) throw new Error(r.failed.join(', '));
     toast(t('Zapisano')); loadBotTab().catch(() => {});

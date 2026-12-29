@@ -999,7 +999,7 @@
  "(z kluczem)": "(with key)",
  "(bez klucza: radio go nie wydało)": "(without key: the radio did not provide it)",
  "pozycja (wpisana)": "position (entered)",
- "pozycja: wpisz liczby (np. 52.3247 i 21.0880)": "position: enter numbers (e.g. 52.3247 and 21.0880)",
+ "pozycja: wpisz liczby (np. 52.2297 i 21.0122)": "position: enter numbers (e.g. 52.2297 and 21.0122)",
  "pozycja poza zakresem": "position out of range",
  "pozycja: podaj obie współrzędne albo żadnej": "position: give both coordinates or none",
  "długość": "longitude",

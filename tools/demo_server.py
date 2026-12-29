@@ -290,7 +290,7 @@ OPS = {
     "radio_events": lambda b: [
         {"id": 5, "ts": NOW - 300, "device": "b", "kind": "restored", "data": {"name": "Alice", "key": "aabbccddeeff", "verified": False}},
         {"id": 7, "ts": NOW - 3598, "device": "b", "kind": "reset_suspected", "data": {"fields": ["name", "position"], "channels": 1, "contacts": 12}},
-        {"id": 6, "ts": NOW - 3599, "device": "b", "kind": "settings_changed", "data": {"changes": [{"field": "position", "old": [52.3247, 21.0882], "new": [0, 0]}, {"field": "name", "old": "DemoNode", "new": "MeshCore-1234"}]}},
+        {"id": 6, "ts": NOW - 3599, "device": "b", "kind": "settings_changed", "data": {"changes": [{"field": "position", "old": [52.2297, 21.0122], "new": [0, 0]}, {"field": "name", "old": "DemoNode", "new": "MeshCore-1234"}]}},
         {"id": 4, "ts": NOW - 3600, "device": "b", "kind": "channels_gone", "data": {"names": ["#bot"], "before": 3, "total": 2}},
         {"id": 3, "ts": NOW - 3601, "device": "b", "kind": "contacts_gone", "data": {"count": 12, "before": 40, "total": 28, "names": ["Bob", "Charlie", "Old-Mill-RPT"], "fav_names": ["Bob", "Charlie"], "fav_count": 2}},
         {"id": 2, "ts": NOW - 3602, "device": "b", "kind": "restarted", "data": {"previous": 93000, "uptime": 40}},
