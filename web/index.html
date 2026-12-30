@@ -1041,7 +1041,10 @@ function applyStatus(node, m) {
 // ---------- analizatory (litescope, letsmesh)
 const LITE = 'https://litescope.riko.dev/nodes/', MESH = 'https://analyzer.letsmesh.net/packets?';
 const liteUrl = key => LITE + key;
-const meshUrl = h => { h = String(h).trim(); return /^[0-9a-fA-F]{16}$/.test(h) ? MESH + 'packet_hash=' + h.toUpperCase() : MESH + 'packet_id=' + encodeURIComponent(h); };
+// region analizatora (domyślnie poland); bez niego letsmesh pokazuje domyślny region USA i pakiet "nie istnieje"
+const meshRegion = () => { try { return (localStorage.getItem('mc_mesh_region') || 'poland').trim().toLowerCase(); } catch (e) { return 'poland'; } };
+const meshUrl = h => { h = String(h).trim(); const rg = meshRegion() ? '&region=' + encodeURIComponent(meshRegion()) : '';
+  return /^[0-9a-fA-F]{16}$/.test(h) ? MESH + 'packet_hash=' + h.toUpperCase() + rg : MESH + 'packet_id=' + encodeURIComponent(h) + rg; };
 const linkEl = (url, text, title) => el('a', {href: url, target: '_blank', rel: 'noopener noreferrer', className: 'b s', textContent: text, title: title || url});
 function safeAnalyzerUrl(t) { try { const u = new URL(t.trim()); return (u.protocol === 'https:' && ['litescope.riko.dev', 'analyzer.letsmesh.net'].includes(u.hostname)) ? u.href : null; } catch (e) { return null; } }
 async function openLinks() {
@@ -1053,8 +1056,11 @@ async function openLinks() {
   const inp = el('input', {placeholder: t('hash pakietu (16 znaków), packet_id albo cały link')});
   const openPkt = el('button', {className: 'b', textContent: t('Otwórz pakiet w Letsmesh')});
   openPkt.onclick = () => { const v = inp.value.trim(); if (!v) return; const direct = safeAnalyzerUrl(v); window.open(direct || meshUrl(v), '_blank', 'noopener'); };
+  const reg = el('input', {value: meshRegion(), placeholder: 'poland', style: 'width:140px'});
+  reg.onchange = () => { try { localStorage.setItem('mc_mesh_region', reg.value.trim().toLowerCase()); } catch (e) {} };
   openModal(t('Analizatory'), el('div', {className: 'mute', textContent: t('Litescope: strona węzła po kluczu publicznym.')}), sel, openNode,
-    el('hr'), el('div', {className: 'mute', textContent: t('Letsmesh: pakiet po hashu lub packet_id. Dozwolone tylko litescope.riko.dev i analyzer.letsmesh.net.')}), inp, openPkt);
+    el('hr'), el('div', {className: 'mute', textContent: t('Letsmesh: pakiet po hashu lub packet_id. Dozwolone tylko litescope.riko.dev i analyzer.letsmesh.net.')}), inp, openPkt,
+    el('div', {className: 'mute', textContent: t('Region w Letsmesh (np. poland; puste = domyślny region strony):')}), reg);
 }
 const myNames = () => state.devices.map(d => d.node_name).filter(Boolean);
 // ---------- wiadomości skierowane do nas na kanałach (te same zasady co w testach #bot)
